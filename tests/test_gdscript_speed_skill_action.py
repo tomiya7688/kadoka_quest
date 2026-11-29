@@ -83,7 +83,10 @@ class SpeedSkillActionTests(unittest.TestCase):
     # {
     #   責務: [invoke: ケースを実Godotへ渡し、診断のない観測だけを返します]
     #   処理: [1: 専用JSONを書いてプローブを実行し、解析/実行診断と非ゼロ終了を失敗にします]
-    #   引数: [cases: プローブ専用ケースの列（list）]
+    #   引数: [
+    #     self: 専用領域の所有者
+    #     cases: プローブ専用ケースの列（list）
+    #   ]
     #   戻り値: [result: 各ケースの観測（list）]
     # }
     def invoke(self, cases):
@@ -109,6 +112,7 @@ class SpeedSkillActionTests(unittest.TestCase):
     #   責務: [python_action: 実Pythonの_take_actionでピオラを実行し、対象・倍率・期間・術者MPを返します]
     #   処理: [1: 生存友軍の列順を保ち、AI選択と乱数だけを固定して数値は実装そのものを使います]
     #   引数: [
+    #     self: 比較先の所有者
     #     case: 比較するプローブケース（dict）
     #     roll: randintが返す抽選値（int）
     #     dead: 戦闘前に倒れている味方ID（tuple）
