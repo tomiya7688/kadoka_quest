@@ -33,6 +33,15 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 138. ターン終了時の出血ダメージを追加
+
+status_end_turn_contract.gdとbattle_sessionのapply_end_turn_statusを追加しました。Pythonの_tick_end_turn_statusと同じく、出血は各最大HPの2%（切り捨て・最低1）で、一覧の重複は累積し、HPが0になった時点で残りを適用しません。出血以外の状態はダメージ0で保持します。Sessionは状態付き開始のround_finishedの間だけ、個体ごとに一ラウンド一回適用し、停止ラウンド・未設定・死亡/逃走済みは変更しません。
+
+検証: 新規テスト3件（168サブテスト）が実Godot 4.7.2で成功しました。最大HP6種×状態6種×HP最大5通りをPythonの実処理へ照合し、不正要求の拒否、一回制限、次ラウンドの再適用、停止/死亡/逃走/未設定の境界を確認しました。ラウンド終端の自動適用・Application入口・性能検査・他の継続効果・AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/engine/battle_session.gd、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+追加したファイル: gdscript/engine/status_end_turn_contract.gd、gdscript/tests/run_end_turn_status_probe.gd、tests/test_gdscript_end_turn_status.py、docs/GDScript終了時状態ダメージ契約.md。
+
 # 137. 速度強化スキル行動の専用性能検査
 
 check_gdscript_speed_skill.pyと実Godot計測（speed_skill_action_benchmark.gd）を追加しました。八行動ごとに新規Session・行動処理を構築し、予約取得・習得/MP検証・対象選択・MP消費・速度付与・完了と、八行動目の全員の期間経過までを一段階として測ります。固定八体の最終数値/速度・最後の行動結果・全正常件数・原本保持を独立に照合し、中央値3000us以内を要求します。

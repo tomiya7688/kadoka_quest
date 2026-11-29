@@ -27,6 +27,7 @@ const Statuses = preload("res://engine/battle_status_state.gd")
 const Speeds = preload("res://engine/battle_speed_state.gd")
 const SpeedUpdate = preload("res://engine/claimed_speed_update.gd")
 const StatusUpdates = preload("res://engine/claimed_status_updates.gd")
+const EndTurn = preload("res://engine/status_end_turn_contract.gd")
 var _teams: Dictionary = {"allies": [], "enemies": []}
 var _by_id: Dictionary = {"allies": {}, "enemies": {}}
 var _phase := "not_started"
@@ -39,6 +40,7 @@ var _statuses: RefCounted
 var _speeds: RefCounted
 var _status_updates: RefCounted
 var _speed_update: RefCounted
+var _end_turn_rounds: Dictionary = {"allies": {}, "enemies": {}}
 
 
 # {
@@ -248,6 +250,43 @@ func apply_speed_multiplier(ticket: Variant, target: Variant, request: Variant) 
 		return checked
 	return _speed_update.apply(_pending["ticket"], target, request,
 		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive())
+
+
+# {
+#   責務: [apply_end_turn_status: 終了済みラウンドの指定個体へ、最新状態から求めた終了時ダメージを一回だけ適用します]
+#   処理: [
+#     1: 専用開始・終了済みラウンド・対象の存在を確認し、死亡/逃走済みの個体は変更せず対象外にします
+#     2: 最新HP/最大HPと保持状態を純粋契約で予測し、合計ダメージを資源所有者へ適用します
+#     3: 適用または0ダメージの成功を、そのラウンドの個体単位で一回として記録します
+#   ]
+#   引数: [key: 対象のside/idだけの辞書（Variant）]
+#   戻り値: [result: entries/total/remaining_hp/aliveを持つ独立結果、対象外の通知、または資源を変更しない理由付き拒否（Dictionary）]
+# }
+func apply_end_turn_status(key: Variant) -> Dictionary:
+	# Python同様に戦闘が途中決着した停止ラウンドでは継続効果を実行せず、行動の予約や数値の順序は変更しません。
+	var checked := _resolve(key)
+	if not checked["ok"]:
+		return checked
+	if _statuses == null:
+		return _failure("status_not_configured")
+	if _phase != "round_finished":
+		return _failure("round_not_finished")
+	if _end_turn_rounds[key["side"]].get(key["id"]) == _round:
+		return _failure("end_turn_status_already_applied")
+	var owner = _by_id[key["side"]][key["id"]]
+	if not owner.alive():
+		return {"ok": true, "applied": false, "reason": "target_not_alive"}
+	var member: Dictionary = owner.snapshot()
+	var quoted := EndTurn.quote_end_turn({"current_hp": member["hp"], "max_hp": member["stats"]["hp"],
+		"status_effects": _statuses.read(key)["snapshot"]["status_effects"]})
+	if not quoted["ok"]:
+		return quoted
+	var damaged: Dictionary = owner.take_damage(quoted["total"])
+	if not damaged["ok"]:
+		return damaged
+	_end_turn_rounds[key["side"]][key["id"]] = _round
+	return {"ok": true, "applied": true, "scope": "status_end_turn_apply", "entries": quoted["entries"],
+		"total": quoted["total"], "hp": damaged["hp"], "alive": damaged["alive"]}
 
 
 # {
