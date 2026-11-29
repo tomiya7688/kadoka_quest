@@ -6,6 +6,7 @@ extends RefCounted
 const Preparation = preload("res://engine/physical_skill_context.gd")
 const Quote = preload("res://engine/heal_skill_contract.gd")
 const CureQuote = preload("res://engine/cure_heal_skill_contract.gd")
+const SpeedQuote = preload("res://engine/speed_buff_contract.gd")
 const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/stat_numbers.gd")
 
@@ -48,6 +49,20 @@ static func select(context: Dictionary, actor: Dictionary, skill_id: Variant) ->
 # }
 static func select_cure_heal(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
 	return _select(context, actor, skill_id, CureQuote)
+
+
+# {
+#   責務: [select_speed_buff: 習得済みの速度強化定義を、HP回復と共用の習得/装備検証で選びます]
+#   処理: [1: 共用の習得/装備検証へ、速度強化の純粋契約を定義検証として指定します]
+#   引数: [
+#     context: prepareの個体情報と定義索引。開始情報の原本とは独立しています（Variant）
+#     actor: 選択する参加者のsideとidだけを持つ辞書（Variant）
+#     skill_id: 選択を要求する速度強化スキルID（Variant）
+#   ]
+#   戻り値: [result: 独立したskill・duration条件・target_policy、または理由付き拒否。HP/MPは変更しません（Dictionary）]
+# }
+static func select_speed_buff(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
+	return _select(context, actor, skill_id, SpeedQuote)
 
 
 # {
