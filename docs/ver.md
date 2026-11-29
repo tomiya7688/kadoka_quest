@@ -33,6 +33,15 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 137. 速度強化スキル行動の専用性能検査
+
+check_gdscript_speed_skill.pyと実Godot計測（speed_skill_action_benchmark.gd）を追加しました。八行動ごとに新規Session・行動処理を構築し、予約取得・習得/MP検証・対象選択・MP消費・速度付与・完了と、八行動目の全員の期間経過までを一段階として測ります。固定八体の最終数値/速度・最後の行動結果・全正常件数・原本保持を独立に照合し、中央値3000us以内を要求します。
+
+検証: 標準20000段階・7サンプル・2000段階事前実行で一段階768.12us（上限3000us）でした。検証器テストは、実Godotの小反復結果と、完了数・最終状態・MP・時間の改ざん拒否を確認します。AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、tools/README.md、docs/GDScript速度強化スキル行動契約.md、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+追加したファイル: gdscript/tests/speed_skill_action_benchmark.gd、tools/performance-check/script/check_gdscript_speed_skill.py。
+
 # 136. 速度強化スキル行動をApplicationの状態付き開始へ接続
 
 battle_session_applicationの状態付き開始で、保存個体の習得から速度強化行動（speed_skill_action）を同じ候補Sessionへ構築し、全行動処理の設定と初回ラウンドが成功した後にだけ公開するようにしました。呼び出しはresolve_speed_skillで、要求を対象選択・期間の抽選・MP計算を行わず担当行動へ委譲します。従来のstartでは構築せず、not_initializedで拒否します。

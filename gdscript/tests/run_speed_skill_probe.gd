@@ -8,13 +8,14 @@ const Session = preload("res://engine/battle_session.gd")
 const SpeedAction = preload("res://engine/speed_skill_action.gd")
 const Application = preload("res://application/battle_session_application.gd")
 const Repository = preload("res://data/content_repository.gd")
+const Benchmark = preload("res://tests/speed_skill_action_benchmark.gd")
 
 
 # {
 #   責務: [_initialize: コマンドラインの専用JSONから各ケースを実行し、観測結果をBase64のJSONとして標準出力へ出します]
 #   処理: [
 #     1: 専用要求JSONをコマンドライン引数のパスから読みます
-#     2: 各ケースを新規Sessionで実行します
+#     2: 各ケースを新規Sessionで実行し、performance指定では八体の実行計測へ委譲します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）。要求形式の失敗時は非ゼロで終了します]
@@ -28,6 +29,10 @@ func _initialize() -> void:
 	var payload: Variant = JSON.parse_string(FileAccess.get_file_as_string(arguments[0]))
 	if not payload is Dictionary:
 		quit(2)
+		return
+	if payload.get("performance", false):
+		print("KADOKA_SPEED_SKILL_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(Benchmark.new().measure(payload))))
+		quit(0)
 		return
 	var results: Array = []
 	for request: Dictionary in payload.get("cases", []):

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import importlib.util
+import math
 import json
 import subprocess
 import tempfile
@@ -268,6 +270,42 @@ class SpeedSkillActionTests(unittest.TestCase):
         self.assertEqual(modern["steps"][2]["speeds"]["teams"]["allies"]["buddy"],
                          {"speed_multiplier": 1.5, "remaining_turns": 5, "baseline_multiplier": 0.7})
         self.assertEqual(legacy["steps"][1]["result"], {"ok": False, "reason": "not_initialized"})
+
+    # {
+    #   責務: [test_performance_validator_requires_real_actions_and_fixed_states: 性能検査は実行・終端経過・全反復・MP消費・有限時間を要求します]
+    #   処理: [1: 実Godotの小反復を取得し、結果の改ざんと端数反復を検証器が拒否するか確認します]
+    #   引数: [self: 専用要求先を所有するテストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_performance_validator_requires_real_actions_and_fixed_states(self):
+        path = fixture.ROOT / "tools/performance-check/script/check_gdscript_speed_skill.py"
+        spec = importlib.util.spec_from_file_location("speed_skill_performance", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        request = {"performance": True, "iterations": 16, "samples": 3, "warmup": 8}
+        file = self.folder / "request.json"
+        file.write_text(json.dumps(request), encoding="utf-8")
+        process = subprocess.run(
+            [str(fixture.GODOT), "--headless", "--path", str(fixture.ROOT / "gdscript"),
+             "--script", "res://tests/run_speed_skill_probe.gd", "--", str(file)],
+            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        line = next(line for line in process.stdout.splitlines() if line.startswith("KADOKA_SPEED_SKILL_RESULT="))
+        observed = json.loads(base64.b64decode(line.split("=", 1)[1]))
+        # 小反復は機能結果の採取だけに使い、性能合否は標準CLIの実測で別に判定します。
+        candidate = {**observed, "microseconds": 1000.0}
+        self.assertTrue(module.valid_result(candidate, request), observed)
+        for field, value in (("completed", 0), ("completed", True), ("last", {}), ("speeds", {}), ("numeric", {}),
+                             ("input_preserved", False), ("iterations", True), ("microseconds", float("nan")),
+                             ("microseconds", True), ("microseconds", -1), ("microseconds", 3001)):
+            self.assertFalse(module.valid_result({**candidate, field: value}, request), field)
+        changed = copy.deepcopy(candidate)
+        changed["speeds"]["teams"]["allies"]["member_0"]["remaining_turns"] = 4
+        self.assertFalse(module.valid_result(changed, request))
+        changed = copy.deepcopy(candidate)
+        changed["numeric"]["teams"]["enemies"][3]["mp"] = 100
+        self.assertFalse(module.valid_result(changed, request))
+        self.assertTrue(math.isfinite(observed["microseconds"]))
 
 
 if __name__ == "__main__":

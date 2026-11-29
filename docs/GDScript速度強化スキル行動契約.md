@@ -47,4 +47,6 @@ python -m pytest tests/test_gdscript_speed_skill_action.py
 
 実Godotの行動結果を、実Pythonの`_take_action`（AI選択と乱数だけを固定）と照合し、対象・倍率・残り期間・復元先・術者MPと`randint(3, 6)`の呼出を比べます。同値・死亡者・本人最小・MOD自己対象と、拒否後の資源保持・抽選値の保持/矛盾・JSON票・実行済み票の再送拒否・返却値編集後の独立性も確認します。
 
-Applicationの検証は、習得済みの保存個体（ball_slime Lv30）を専用開始し、抽選値の欠落拒否と同じ票での成功、従来開始での`not_initialized`を確認します。Godot未指定のskipを成功と扱いません。専用の性能検査・AI・戦闘画面・他の攻撃入口への補正・継続効果は未接続・未検証で、全スキル移植の完了ではありません。
+性能検査は`python tools/performance-check/script/check_gdscript_speed_skill.py`です。標準20000段階・7サンプル・2000段階事前実行で、八行動ごとの新規Session/行動構築・予約取得・検証・MP消費・対象選択・速度付与・完了・八体の終端経過を含む一段階中央値3000us以内を要求します。固定八体の最終数値/速度・最後の結果・全正常件数・原本保持を独立照合し、Godot未指定は終了コード2の未検証です。起動/I/O・AI・描画・保存は計測外です。
+
+Applicationの検証は、習得済みの保存個体（ball_slime Lv30）を専用開始し、抽選値の欠落拒否と同じ票での成功、従来開始での`not_initialized`を確認します。Godot未指定のskipを成功と扱いません。AI・戦闘画面・他の攻撃入口への補正・継続効果は未接続・未検証で、全スキル移植の完了ではありません。
