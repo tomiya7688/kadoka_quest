@@ -33,6 +33,14 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 136. 速度強化スキル行動をApplicationの状態付き開始へ接続
+
+battle_session_applicationの状態付き開始で、保存個体の習得から速度強化行動（speed_skill_action）を同じ候補Sessionへ構築し、全行動処理の設定と初回ラウンドが成功した後にだけ公開するようにしました。呼び出しはresolve_speed_skillで、要求を対象選択・期間の抽選・MP計算を行わず担当行動へ委譲します。従来のstartでは構築せず、not_initializedで拒否します。
+
+検証: 習得済みball_slime Lv30の専用開始で、抽選値欠落の拒否と同じ票での成功（最小倍率の味方への倍率1.5・期間5・復元先0.7）、従来開始のnot_initializedを実Godot 4.7.2で確認しました。テストは4件（5サブテスト）成功、実行速度保護・コメント検査・project rulesも成功しました。専用性能検査・AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/application/battle_session_application.gd、gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、docs/GDScript速度強化スキル行動契約.md、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+
 # 135. 速度強化スキル（ピオラ等）の行動をSessionへ接続
 
 speed_skill_action.gdを追加し、速度強化スキルを一回分の行動としてSessionへ接続しました。行動は、取得済み予約の確認・習得/許可装備の検証・MP消費・対象方針による生存友軍の選択・既存の予約付き速度付与・行動完了を同期実行します。対象は、方針が最小倍率なら生存友軍のうち現在の速度倍率が最小の個体（同値は参加者列の先頭、Pythonのminと同じ）、selfなら本人です。範囲期間の抽選値は乱数を生成せず、乱数の所有者が一回引いた値を行動票ごとに一件保持し、MP不足などの拒否後の再試行で引き直しや異なる値を許しません（duration_roll_conflict）。heal_skill_contextへは共用の習得/装備検証を使うselect_speed_buffを追加しました。

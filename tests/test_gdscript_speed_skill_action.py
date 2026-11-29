@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import test_gdscript_combatant as combatant
 import test_gdscript_roster as fixture
 import test_gdscript_turn_order as turn
 from kadoka_quest.core.battle import BattleEngine
@@ -242,6 +243,31 @@ class SpeedSkillActionTests(unittest.TestCase):
         self.assertEqual(done["spent_mp"], 3)
         self.assertEqual(observed["steps"][2]["speeds"]["teams"]["allies"]["caster"],
                          {"speed_multiplier": 2.0, "remaining_turns": 0, "baseline_multiplier": 2.0})
+
+    # {
+    #   責務: [test_application_entry_uses_saved_records_and_legacy_start_is_unconnected: 保存個体の専用開始から速度強化を実行し、従来開始では未接続のままであることを確認します]
+    #   処理: [1: 習得済みball_slimeと敵を専用開始/従来開始し、範囲期間の要求を同じ入口で成功/拒否させます]
+    #   引数: [self: Application調停を検証するテストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_application_entry_uses_saved_records_and_legacy_start_is_unconnected(self):
+        records = {"allies": [combatant.record("caster", "ball_slime", level=30), combatant.record("buddy", "slime", level=1)],
+                   "enemies": [combatant.record("foe", "slime", level=1)]}
+        order = [turn.key("allies", "caster"), turn.key("allies", "buddy"), turn.key("enemies", "foe")]
+        base = {"joined": True, "project_root": str(fixture.ROOT), "records": records, "order": order,
+                "multipliers": {"allies": {"caster": 1.0, "buddy": 0.7}, "enemies": {"foe": 1.0}}}
+        skill = {"kind": "skill", "skill_id": "piora", "duration_roll": 5}
+        cases = [{**base, "steps": [{"kind": "next"}, {"kind": "skill", "skill_id": "piora"}, skill]},
+                 {**base, "legacy": True, "steps": [{"kind": "next"}, skill]}]
+        modern, legacy = self.invoke(cases)
+        steps = [step["result"] for step in modern["steps"]]
+        self.assertTrue(modern["started"]["ok"], modern["started"])
+        self.assertEqual(steps[1]["reason"], "missing_speed_buff_duration_roll")
+        self.assertTrue(steps[2]["executed"], steps[2])
+        self.assertEqual(steps[2]["target"], turn.key("allies", "buddy"))
+        self.assertEqual(modern["steps"][2]["speeds"]["teams"]["allies"]["buddy"],
+                         {"speed_multiplier": 1.5, "remaining_turns": 5, "baseline_multiplier": 0.7})
+        self.assertEqual(legacy["steps"][1]["result"], {"ok": False, "reason": "not_initialized"})
 
 
 if __name__ == "__main__":

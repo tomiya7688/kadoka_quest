@@ -6,6 +6,8 @@ extends SceneTree
 
 const Session = preload("res://engine/battle_session.gd")
 const SpeedAction = preload("res://engine/speed_skill_action.gd")
+const Application = preload("res://application/battle_session_application.gd")
+const Repository = preload("res://data/content_repository.gd")
 
 
 # {
@@ -46,29 +48,42 @@ func _initialize() -> void:
 func _case(request: Dictionary) -> Dictionary:
 	var before := JSON.stringify(request)
 	var input := request.duplicate(true)
-	var session := Session.new()
+	var joined: bool = input.get("joined", false)
+	var session: RefCounted = Application.new(Repository.new(input["project_root"])) if joined else Session.new()
 	var statuses := {"allies": {}, "enemies": {}}
-	for side in ["allies", "enemies"]:
-		for member: Dictionary in input[side]:
-			statuses[side][member["identity"]["id"]] = []
-	var started := session.start_with_statuses(input["allies"], input["enemies"], statuses, input.get("multipliers"))
-	var action := SpeedAction.new(session)
-	var teams := {}
-	for side in ["allies", "enemies"]:
-		teams[side] = []
-		for member: Dictionary in input[side]:
-			teams[side].append({"snapshot": member, "skill_ids": input["learned"].get(side, {}).get(member["identity"]["id"], []),
-				"equipment": {}})
-	var configured := action.start(teams, input["skills"])
-	if started["ok"] and configured["ok"]:
-		session.begin_round(input["order"])
+	var started: Dictionary
+	var configured := {"ok": true}
+	var action: RefCounted = SpeedAction.new(session) if not joined else null
+	if joined:
+		# 保存個体レコードから状態付き開始し、Applicationが速度強化行動まで構築するかを観測します。
+		for side in ["allies", "enemies"]:
+			for record: Dictionary in input["records"][side]:
+				statuses[side][record["monster"]["id"]] = []
+		started = session.start_with_statuses(input["records"]["allies"], input["records"]["enemies"], input["order"], statuses, input.get("multipliers"))
+		if input.get("legacy", false):
+			session = Application.new(Repository.new(input["project_root"]))
+			started = session.start(input["records"]["allies"], input["records"]["enemies"], input["order"])
+	else:
+		for side in ["allies", "enemies"]:
+			for member: Dictionary in input[side]:
+				statuses[side][member["identity"]["id"]] = []
+		started = session.start_with_statuses(input["allies"], input["enemies"], statuses, input.get("multipliers"))
+		var teams := {}
+		for side in ["allies", "enemies"]:
+			teams[side] = []
+			for member: Dictionary in input[side]:
+				teams[side].append({"snapshot": member, "skill_ids": input["learned"].get(side, {}).get(member["identity"]["id"], []),
+					"equipment": {}})
+		configured = action.start(teams, input["skills"])
+		if started["ok"] and configured["ok"]:
+			session.begin_round(input["order"])
 	var steps: Array = []
 	var independent := true
 	for step: Dictionary in input.get("steps", []):
-		var value := _step(session, action, step)
+		var value := _step(session, action, step, joined)
 		var original := value.duplicate(true)
-		var numeric := session.snapshot()
-		var speeds := session.speeds()
+		var numeric: Dictionary = session.snapshot()
+		var speeds: Dictionary = session.speeds()
 		# 返却値を編集しても、Sessionの数値/速度が変わらないことを確認します。
 		_mutate(value)
 		independent = independent and numeric == session.snapshot() and speeds == session.speeds()
@@ -84,10 +99,11 @@ func _case(request: Dictionary) -> Dictionary:
 #     session: ケース専用のbattle_session（RefCounted）
 #     action: 速度強化行動処理（RefCounted）
 #     step: kind・skill_id・duration_roll等の専用操作（Dictionary）
+#     joined: Application経由で実行するか（bool）
 #   ]
 #   戻り値: [result: 委譲先の結果辞書（Dictionary）]
 # }
-func _step(session: RefCounted, action: RefCounted, step: Dictionary) -> Dictionary:
+func _step(session: RefCounted, action: RefCounted, step: Dictionary, joined: bool) -> Dictionary:
 	var pending: Variant = session.snapshot()["pending"]
 	var ticket: Variant = pending["ticket"].duplicate(true) if pending is Dictionary else null
 	match step["kind"]:
@@ -101,9 +117,9 @@ func _step(session: RefCounted, action: RefCounted, step: Dictionary) -> Diction
 				# JSON由来のfloat票でも内部票と同じ行動として扱われるか確認します。
 				for field in ["round", "slot"]:
 					skill_request["ticket"][field] = float(skill_request["ticket"][field])
-			return action.resolve(skill_request)
+			return session.resolve_speed_skill(skill_request) if joined else action.resolve(skill_request)
 		"raw":
-			return action.resolve(step["request"])
+			return session.resolve_speed_skill(step["request"]) if joined else action.resolve(step["request"])
 		"pay_mp":
 			return session.pay_mp(step["target"], step["cost"])
 		"restore_mp":

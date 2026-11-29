@@ -13,6 +13,7 @@
 #     _heal: 生存する味方1体のHP回復と術者MP消費を同じSessionへ反映するheal_skill_action.gd（RefCounted）
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
+#     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #   ]
 # }
 extends RefCounted
@@ -26,6 +27,7 @@ const Physical = preload("res://engine/physical_skill_action.gd")
 const Magic = preload("res://engine/magic_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
+const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 var _preparation: RefCounted
 var _repository: RefCounted
 var _session: RefCounted = Session.new()
@@ -37,6 +39,7 @@ var _self_magic: RefCounted
 var _drain_magic: RefCounted
 var _heal: RefCounted
 var _cure_heal: RefCounted
+var _speed_skill: RefCounted
 var _status_physical: RefCounted
 
 
@@ -154,6 +157,7 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 		return healing
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
+	var speed_skill: RefCounted
 	if with_statuses:
 		# 専用入口だけが治療付き行動を構築します。通常回復の治療拒否は解除しません。
 		cure_heal = Heal.new(candidate, true)
@@ -165,6 +169,11 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 		var status_checked: Dictionary = status_physical.start(prepared["teams"], skills["value"], initial_statuses)
 		if not status_checked["ok"]:
 			return status_checked
+		# 速度強化は速度所有者を持つ状態付き開始だけで構築し、MP消費・対象選択・付与は担当行動へ任せます。
+		speed_skill = SpeedSkill.new(candidate)
+		var speed_checked: Dictionary = speed_skill.start(prepared["teams"], skills["value"])
+		if not speed_checked["ok"]:
+			return speed_checked
 	# 戦闘呼び出し処理は、全行動処理/検査の設定と初回ラウンドが成功してから、候補の参照を一度に公開します。
 	var planned: Dictionary = candidate.begin_round(shuffle_order)
 	if not planned["ok"]:
@@ -179,6 +188,7 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 	_heal = heal
 	_cure_heal = cure_heal
 	_status_physical = status_physical
+	_speed_skill = speed_skill
 	return {"ok": true, "preparation": prepared, "session": snapshot()}
 
 
@@ -285,6 +295,17 @@ func resolve_drain_mp_skill(request: Variant) -> Dictionary:
 func resolve_heal_skill(request: Variant) -> Dictionary:
 	# 呼び出し層では回復対象を自動選択せず、指定対象の検証と回復量を担当行動へ任せます。
 	return {"ok": false, "reason": "not_initialized"} if _heal == null else _heal.resolve(request)
+
+
+# {
+#   責務: [resolve_speed_skill: 速度強化スキルの要求を検証し、MP消費・対象への速度付与・行動完了を担当行動へ委譲します]
+#   処理: [1: 状態付き開始で構築した行動処理へ要求を渡し、未構築なら資源を変更せず拒否します]
+#   引数: [request: ticket・skill_idと、範囲期間のときだけ必須のduration_rollを持つ要求（Variant）]
+#   戻り値: [result: 実消費MP・対象・期間・速度とSessionコピー、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_speed_skill(request: Variant) -> Dictionary:
+	# 呼び出し層は対象選択や期間の抽選を行わず、乱数の所有者が渡した抽選値を担当行動へ任せます。
+	return {"ok": false, "reason": "not_initialized"} if _speed_skill == null else _speed_skill.resolve(request)
 
 
 # {
