@@ -196,8 +196,7 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 	var attacked: Dictionary = _session.resolve_normal_attack(request)
 	if attacked["ok"] and attacked["executed"]:
 		var hurt := _member(before, target["side"], target["id"])
-		var after := _member(attacked["session"], target["side"], target["id"])
-		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), int(hurt["hp"]) - int(after["hp"])])
+		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), int(attacked["numbers"]["dealt"])])
 	return attacked
 
 
