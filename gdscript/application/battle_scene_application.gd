@@ -51,7 +51,7 @@ func _ready() -> void:
 # {
 #   責務: [start: 開始済みの戦闘Sessionを受け取り、最初の味方の手番か決着まで進めます。]
 #   処理: [
-#     1: 二重開始と未開始のSessionを拒否します
+#     1: シーンツリーへ追加する前の呼出し、二重開始、未開始のSessionを拒否します
 #     2: 敵の行動と乱数の関数を保持し、進行を始めます
 #   ]
 #   引数: [
@@ -62,6 +62,8 @@ func _ready() -> void:
 #   戻り値: [result: okと、拒否した場合はreasonを持つ辞書]
 # }
 func start(session: RefCounted, enemy_skill: Callable, roll: Callable) -> Dictionary:
+	if view == null:
+		return {"ok": false, "reason": "scene_not_ready"}
 	if _started:
 		return {"ok": false, "reason": "already_started"}
 	if session.snapshot()["phase"] == "not_started":

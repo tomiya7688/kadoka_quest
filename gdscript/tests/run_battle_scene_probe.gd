@@ -326,12 +326,16 @@ func _check_enemy_rejection() -> void:
 
 
 # {
-#   責務: [_check_start_refusal: 未開始のSessionと二重開始を拒否することを確認します。]
-#   処理: [1: 未開始Sessionでの開始と、開始済みシーンへの再開始を確認します。]
+#   責務: [_check_start_refusal: 追加前の呼出し、未開始のSession、二重開始を拒否することを確認します。]
+#   処理: [1: ツリー追加前の開始、未開始Sessionでの開始、開始済みシーンへの再開始を確認します。]
 #   引数: []
 #   戻り値: [result: なし]
 # }
 func _check_start_refusal() -> void:
+	var detached: Control = load("res://application/battle_scene_application.gd").new()
+	var early: Dictionary = _start(detached, _session(5, 5), "defend")
+	_check(not early["ok"] and early["reason"] == "scene_not_ready", "ツリー追加前の開始を拒否する")
+	detached.free()
 	var events: Array = []
 	var scene := _scene(events)
 	var idle = SessionApplication.new(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")))
