@@ -198,10 +198,12 @@ func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
 	dialogue_text.text = text
 	(dialogue.get_child(0) as ScrollContainer).scroll_vertical = 0
 	# 前回の選択肢は外して破棄し、今回の並びだけを残します。
+	# 理由: 外すだけで破棄しないと、古いボタンが次の会話の選択肢と一緒に残り、同じ番号が二重に通知されるためです。
 	for old in dialogue_choices.get_children():
 		dialogue_choices.remove_child(old)
 		old.queue_free()
 	# 選択肢ごとにボタンを作り、押下時に順番を通知する接続を付けます。
+	# 制約: 通知する番号は配列の順番で固定し、表示文字列では識別しないため、同じ文字の選択肢があっても取り違えません。
 	var buttons: Array[Control] = []
 	for index in choices.size():
 		var button := Style.button(str(choices[index]))
@@ -209,6 +211,7 @@ func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
 		dialogue_choices.add_child(button)
 		buttons.append(button)
 	# 選択肢がない会話だけ閉じるボタンを出し、選択肢があるときは十字キーで選ばせます。
+	# 理由: 閉じるボタンと選択肢が同時に操作対象になると、方向入力の行き先が二つになり、選択を誤らせるためです。
 	dismiss_button.visible = buttons.is_empty()
 	dialogue.show()
 	if not buttons.is_empty():
