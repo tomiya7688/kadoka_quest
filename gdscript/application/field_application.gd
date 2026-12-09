@@ -292,7 +292,8 @@ func load_saved_position(silent_missing: bool = false) -> bool:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _process(delta: float) -> void:
-	if session.world.is_empty() or password_session.active or roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible:
+	# 会話の選択肢が出ている間は、方向キーを選択肢のフォーカスへ渡し、探索位置を動かしません。
+	if session.world.is_empty() or password_session.active or roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
 		return
 	session.advance(delta)
 	var step: Vector2i = keyboard.movement_step(delta)

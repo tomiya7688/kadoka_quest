@@ -192,24 +192,37 @@ func _build_dialogue() -> void:
 #   戻り値: [result: なし]
 # }
 func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
+	# 話者名は空なら隠し、本文は表示のたびに先頭から読めるようにします。
 	dialogue_name.text = speaker
 	dialogue_name.visible = not speaker.is_empty()
 	dialogue_text.text = text
 	(dialogue.get_child(0) as ScrollContainer).scroll_vertical = 0
+	# 前回の選択肢は外して破棄し、今回の並びだけを残します。
 	for old in dialogue_choices.get_children():
 		dialogue_choices.remove_child(old)
 		old.queue_free()
+	# 選択肢ごとにボタンを作り、押下時に順番を通知する接続を付けます。
 	var buttons: Array[Control] = []
 	for index in choices.size():
 		var button := Style.button(str(choices[index]))
 		button.pressed.connect(_select_choice.bind(index))
 		dialogue_choices.add_child(button)
 		buttons.append(button)
+	# 選択肢がない会話だけ閉じるボタンを出し、選択肢があるときは十字キーで選ばせます。
 	dismiss_button.visible = buttons.is_empty()
 	dialogue.show()
 	if not buttons.is_empty():
 		Style.cycle_focus(buttons)
 		buttons[0].grab_focus.call_deferred()
+
+# {
+#   責務: [choices_open: 会話の選択肢が表示中で、利用者の方向入力が選択へ向いているかを返します。]
+#   処理: [1: 会話パネルが見えていて選択肢ボタンが一つ以上あるかを返します。]
+#   引数: []
+#   戻り値: [result: 選択肢の操作中ならtrue、閉じるボタンだけ・非表示ならfalse（bool）]
+# }
+func choices_open() -> bool:
+	return dialogue.visible and dialogue_choices.get_child_count() > 0
 
 # {
 #   責務: [_select_choice: 会話の選択肢が選ばれたことを通知し、会話パネルを閉じます。]
@@ -218,6 +231,7 @@ func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
 #   戻り値: [result: なし]
 # }
 func _select_choice(index: int) -> void:
+	# 先に通知して呼出元が次の会話を決められるようにし、その後でパネルを閉じます。
 	choice_selected.emit(index)
 	close_dialogue()
 
@@ -228,6 +242,7 @@ func _select_choice(index: int) -> void:
 #   戻り値: [result: なし]
 # }
 func close_dialogue() -> void:
+	# 会話で持っていたフォーカスを外してから隠し、次の画面へ残さないようにします。
 	get_viewport().gui_release_focus()
 	dialogue.hide()
 
