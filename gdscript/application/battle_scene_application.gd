@@ -1,0 +1,331 @@
+# {
+#   責務: [battle_scene_application: 開始済みの戦闘Sessionと戦闘画面の表示部品を仲介し、味方の操作で戦闘を決着まで進めます。]
+#   フィールド: [
+#     COMMANDS: 味方の手番で出すコマンド名の並び
+#     COMMAND_SKILLS: コマンド名と同じ並びのスキルid
+#     view: 戦闘画面の表示部品
+#     log_lines: 戦闘ログの行の並び
+#     _session: 開始済みの戦闘Session
+#     _enemy_skill: 敵の手番で使うスキルidを返す関数
+#     _roll: 0以上1以下の乱数を返す関数
+#     _ticket: 入力を待っている味方の行動予約
+#     _started: 戦闘の進行を開始したかどうか
+#     _waiting: 味方の入力を受け付けているかどうか
+#   ]
+# }
+extends Control
+
+const View = preload("res://ui/battle_view.gd")
+const Style = preload("res://ui/pixel_theme.gd")
+const Order = preload("res://engine/turn_order.gd")
+const Numbers = preload("res://engine/attack_numbers.gd")
+const COMMANDS := ["こうげき", "ぼうぎょ"]
+const COMMAND_SKILLS := ["attack", "defend"]
+signal battle_finished(winner: String)
+signal battle_halted(reason: String)
+var view: Control
+var log_lines: Array[String] = []
+var _session: RefCounted
+var _enemy_skill: Callable
+var _roll: Callable
+var _ticket: Dictionary = {}
+var _started := false
+var _waiting := false
+
+
+# {
+#   責務: [_ready: 画面全体へ表示部品を置き、コマンドの通知を受け取れるようにします。]
+#   処理: [1: テーマを設定し、表示部品を追加してコマンドの通知を接続します。]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Style.create()
+	view = View.new()
+	add_child(view)
+	view.command_selected.connect(_on_command_selected)
+
+
+# {
+#   責務: [start: 開始済みの戦闘Sessionを受け取り、最初の味方の手番か決着まで進めます。]
+#   処理: [
+#     1: シーンツリーへ追加する前の呼出し、二重開始、未開始のSessionを拒否します
+#     2: 敵の行動と乱数の関数を保持し、進行を始めます
+#   ]
+#   引数: [
+#     session: 開始済みの戦闘Session application
+#     enemy_skill: snapshotと行動予約を受け取り、敵が使うスキルidを返す関数
+#     roll: 0以上1以下の乱数を返す関数
+#   ]
+#   戻り値: [result: okと、拒否した場合はreasonを持つ辞書]
+# }
+func start(session: RefCounted, enemy_skill: Callable, roll: Callable) -> Dictionary:
+	if view == null:
+		return {"ok": false, "reason": "scene_not_ready"}
+	if _started:
+		return {"ok": false, "reason": "already_started"}
+	if session.snapshot()["phase"] == "not_started":
+		return {"ok": false, "reason": "session_not_started"}
+	_started = true
+	_session = session
+	_enemy_skill = enemy_skill
+	_roll = roll
+	_advance()
+	return {"ok": true}
+
+
+# {
+#   責務: [_advance: 味方の入力待ち、決着、停止のいずれかになるまで手番を進めます。]
+#   処理: [
+#     1: 行動予約を取り、敵の手番は受け取った関数の行動で解決します
+#     2: ラウンドの終端では次のラウンドを始めます
+#     3: 味方の手番では画面を更新して入力を待ちます
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _advance() -> void:
+	while true:
+		var step: Dictionary = _session.next_actor()
+		if not step["ok"]:
+			_halt(_reason_of(step))
+			return
+		match step["status"]:
+			"offered", "pending":
+				var pending: Dictionary = step["pending"]
+				# 解決の途中で止まった予約は再実行しません。二重適用を防ぐためです。
+				if pending["stage"] != "offered":
+					_halt("action_not_finished")
+					return
+				var ticket: Dictionary = pending["ticket"]
+				if ticket["actor"]["side"] == "allies":
+					_ticket = ticket
+					_waiting = true
+					_show(COMMANDS)
+					return
+				var skill := str(_enemy_skill.call(_session.snapshot(), ticket.duplicate(true)))
+				var enemy_result := _resolve(ticket, skill)
+				if not enemy_result["ok"]:
+					# 敵の拒否は同じ要求を繰り返すだけなので、進行を止めます。
+					_halt(_reason_of(enemy_result))
+					return
+			"between_rounds", "round_finished":
+				var begun: Dictionary = _session.begin_round(_shuffled_participants())
+				if not begun["ok"]:
+					_halt(_reason_of(begun))
+					return
+			"stopped":
+				_conclude()
+				return
+			_:
+				_halt("unknown_session_status")
+				return
+
+
+# {
+#   責務: [_on_command_selected: 味方が選んだコマンドを一度だけ受け付けます。]
+#   処理: [
+#     1: 入力待ちでない通知を無視します
+#     2: 入力待ちを解除し、ボタンの通知の外で解決するよう予約します
+#   ]
+#   引数: [index: コマンドの並びの番号]
+#   戻り値: [result: なし]
+# }
+func _on_command_selected(index: int) -> void:
+	if not _waiting or index < 0 or index >= COMMAND_SKILLS.size():
+		return
+	_waiting = false
+	# 解決後の画面更新はボタンを作り直すため、ボタン自身の通知の中では行いません。
+	_apply_command.call_deferred(index)
+
+
+# {
+#   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
+#   処理: [
+#     1: 選ばれたスキルを解決します
+#     2: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
+#   ]
+#   引数: [index: コマンドの並びの番号]
+#   戻り値: [result: なし]
+# }
+func _apply_command(index: int) -> void:
+	var result := _resolve(_ticket, COMMAND_SKILLS[index])
+	if result["ok"]:
+		_advance()
+		return
+	log_lines.append("こうどうできません（%s）" % _reason_of(result))
+	var pending: Variant = _session.snapshot()["pending"]
+	if pending == null or pending["stage"] != "offered":
+		_halt(_reason_of(result))
+		return
+	_waiting = true
+	_show(COMMANDS)
+
+
+# {
+#   責務: [_resolve: 一回の行動をSessionの入口へ渡し、実行した場合はログへ一行足します。]
+#   処理: [
+#     1: こうげきは対象と乱数を、ぼうぎょは予約とスキルidだけを渡します
+#     2: 実行された行動の内容を日本語の一行にします
+#   ]
+#   引数: [
+#     ticket: 現在の行動予約
+#     skill: スキルid
+#   ]
+#   戻り値: [result: Sessionの結果。未対応のスキルはunsupported_actionの拒否]
+# }
+func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
+	var before: Dictionary = _session.snapshot()
+	var actor: Dictionary = ticket["actor"]
+	var actor_name := _name_of(_member(before, actor["side"], actor["id"]))
+	if skill == "defend":
+		var defended: Dictionary = _session.resolve_basic_defend({"ticket": ticket, "skill_id": skill})
+		if defended["ok"] and defended["executed"]:
+			log_lines.append("%sはぼうぎょした。" % actor_name)
+		return defended
+	if skill != "attack":
+		return {"ok": false, "reason": "unsupported_action"}
+	var target := _first_opponent(before, actor["side"])
+	var request := {
+		"ticket": ticket,
+		"target": target,
+		"skill_id": skill,
+		"critical_roll": float(_roll.call()),
+		"variance": lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, float(_roll.call())),
+	}
+	var attacked: Dictionary = _session.resolve_normal_attack(request)
+	if attacked["ok"] and attacked["executed"]:
+		var hurt := _member(before, target["side"], target["id"])
+		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), int(attacked["numbers"]["dealt"])])
+	return attacked
+
+
+# {
+#   責務: [_reason_of: 拒否結果から、理由の識別子を取り出します。]
+#   処理: [1: reasonを返し、数値計算の拒否のようにreasonがない場合はerrorを返します。]
+#   引数: [result: okが偽のSessionの結果]
+#   戻り値: [result: 理由の識別子]
+# }
+func _reason_of(result: Dictionary) -> String:
+	return str(result.get("reason", result.get("error", "unknown")))
+
+
+# {
+#   責務: [_first_opponent: こうげきの対象として、相手陣営で最初に生存している個体を選びます。]
+#   処理: [1: snapshotの並び順で、生存して逃げていない相手のkeyを返します。]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot
+#     side: 行動する側の陣営
+#   ]
+#   戻り値: [result: sideとidを持つkey。相手がいない場合はidが空文字]
+# }
+func _first_opponent(state: Dictionary, side: String) -> Dictionary:
+	var other := "enemies" if side == "allies" else "allies"
+	for member: Dictionary in state["teams"][other]:
+		if _standing(member):
+			return {"side": other, "id": member["identity"]["id"]}
+	return {"side": other, "id": ""}
+
+
+# {
+#   責務: [_shuffled_participants: 次のラウンドへ渡す、生存している参加者の並びを乱数で作ります。]
+#   処理: [1: 生存している参加者の一覧を、受け取った乱数でFisher-Yatesの順に入れ替えます。]
+#   引数: []
+#   戻り値: [result: sideとidを持つkeyの並び。参加者を取得できない場合は空]
+# }
+func _shuffled_participants() -> Array:
+	var teams: Dictionary = _session.snapshot()["teams"]
+	var listed: Dictionary = Order.participants(teams["allies"], teams["enemies"])
+	if not listed["ok"]:
+		return []
+	var members: Array = listed["members"].duplicate(true)
+	for index in range(members.size() - 1, 0, -1):
+		var other := clampi(int(float(_roll.call()) * (index + 1)), 0, index)
+		var held: Variant = members[index]
+		members[index] = members[other]
+		members[other] = held
+	return members
+
+
+# {
+#   責務: [_conclude: Sessionが止まった戦闘の勝者を判定し、結果を表示して通知します。]
+#   処理: [
+#     1: 片方の陣営だけに生存個体がいる場合に、その陣営を勝者にします
+#     2: 結果の一行を足して操作を消し、決着を通知します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _conclude() -> void:
+	var teams: Dictionary = _session.snapshot()["teams"]
+	var allies_stand: bool = teams["allies"].any(_standing)
+	var enemies_stand: bool = teams["enemies"].any(_standing)
+	if allies_stand == enemies_stand:
+		_halt("battle_stopped_without_winner")
+		return
+	var winner := "allies" if allies_stand else "enemies"
+	log_lines.append("勝利しました。" if allies_stand else "敗北しました。")
+	_show([])
+	battle_finished.emit(winner)
+
+
+# {
+#   責務: [_halt: 進行できない状態で操作を消し、理由を通知します。]
+#   処理: [1: 入力待ちを解除して画面を更新し、停止を通知します。]
+#   引数: [reason: 停止の理由]
+#   戻り値: [result: なし]
+# }
+func _halt(reason: String) -> void:
+	_waiting = false
+	log_lines.append("戦闘を中断しました（%s）" % reason)
+	_show([])
+	battle_halted.emit(reason)
+
+
+# {
+#   責務: [_show: 現在のsnapshotと状態異常、コマンド、ログを表示部品へ渡します。]
+#   処理: [1: Sessionから読み取った内容で画面を一度更新します。]
+#   引数: [commands: 表示するコマンド名の並び]
+#   戻り値: [result: なし]
+# }
+func _show(commands: Array) -> void:
+	view.show_state(_session.snapshot(), _session.statuses(), commands, log_lines)
+
+
+# {
+#   責務: [_member: snapshotから指定の個体を探します。]
+#   処理: [1: 指定陣営でidが一致する個体を返します。]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot
+#     side: allies または enemies
+#     id: 個体id
+#   ]
+#   戻り値: [result: 個体の辞書。見つからない場合は空]
+# }
+func _member(state: Dictionary, side: String, id: String) -> Dictionary:
+	for member: Dictionary in state["teams"][side]:
+		if member["identity"]["id"] == id:
+			return member
+	return {}
+
+
+# {
+#   責務: [_name_of: ログに出す個体の表示名を返します。]
+#   処理: [1: identityの名前を返し、個体がない場合は?にします。]
+#   引数: [member: 個体の辞書]
+#   戻り値: [result: 表示名]
+# }
+func _name_of(member: Dictionary) -> String:
+	return str(member.get("identity", {}).get("name", "?"))
+
+
+# {
+#   責務: [_standing: 個体が戦闘に残っているかを判定します。]
+#   処理: [1: 生存していて逃げていない場合に真を返します。]
+#   引数: [member: 個体の辞書]
+#   戻り値: [result: 残っている場合は真]
+# }
+func _standing(member: Dictionary) -> bool:
+	return bool(member.get("alive", false)) and not bool(member.get("fled", false))

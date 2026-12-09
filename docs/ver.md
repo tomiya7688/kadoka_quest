@@ -33,6 +33,19 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 144. Godot版の戦闘画面を戦闘Sessionへ接続する
+
+Issue #194の続きとして、戦闘画面の表示部品を戦闘Sessionへ接続しました。味方の手番で「こうげき」「ぼうぎょ」を選ぶと行動を解決し、ラウンドを進めて、決着まで表示します。敵の行動と乱数は呼び出し側が渡します。フィールドからの遷移、行動対象の選択、敵AIは含みません。
+
+追加したファイル: gdscript/application/battle_scene_application.gd、gdscript/tests/run_battle_scene_probe.gd、tests/test_gdscript_battle_scene.py、docs/verification/README.md、docs/verification/2026-12-04-戦闘シーン接続.md。変更したファイル: docs/{戦闘シーン接続設計,CODEMAP,GAME_GUI,README,ver}.md。
+
+# 143. Godot版の戦闘シーン接続を設計する
+
+Issue #194の続きとして、戦闘画面の表示部品を戦闘Sessionへつなぐ設計を書きました。表示部品はまだどこからも呼ばれていません。実装は次の作業です。#135〜#137は未マージのPRが使っています。
+
+追加したファイル: docs/戦闘シーン接続設計.md、docs/README.md。変更したファイル: docs/ver.md。
+
+
 # 136. Godot版の戦闘画面の表示部品を追加する
 
 Issue #77と戦闘UIの子Issue #194に沿って、Godot版の戦闘画面の表示部品を追加しました。ver#135の時点でGodot版には戦闘Sessionの数値契約だけがあり、戦闘を表示する画面がありませんでした。Python版の戦闘UIは、Godot版が完成するまで変更しません。
