@@ -28,45 +28,83 @@ OUTBOUND_RE = re.compile(
 SEP = "[/" + re.escape(chr(92)) + "]+"  # スラッシュまたはバックスラッシュ（連続可）
 # ローカル絶対パス（個人環境のパスをコミット・外部へ出さない）
 LOCAL_PATH_RE = re.compile(
-    r"\b[A-Za-z]:"
-    + SEP
-    + r"Users"
-    + SEP
-    + r"|\bE:"
-    + SEP
-    + r"(?:projects|program_files)\b",
+    r"\b[A-Za-z]:" + SEP + r"Users" + SEP + r"|\bE:" + SEP + r"(?:projects|program_files)\b",
     re.I,
 )
 # 秘密らしい文字列（接頭辞だけでなく後続の文字数も見て誤検知を減らす）
-SECRET_RE = re.compile(
-    r"\bghp_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{10,}|\bAKIA[0-9A-Z]{10,}"
-)
+SECRET_RE = re.compile(r"\bghp_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{10,}|\bAKIA[0-9A-Z]{10,}")
 
 
-# {"責務":{"deny":"理由をstderrへ出して終了コード2で拒否する"},
-#  "処理":["理由を出力する","終了コード2で終了する"],
-#  "引数":{"msg":"拒否理由"},
-#  "戻り値":[],
-#  "副作用":{"stderr":"理由を出力","exit":"終了コード2"}}
+# {
+#   責務: [
+#     guard_cloud: クラウド用PreToolUseフックとして、sleep・ローカルパス・秘密らしい文字列を検査する
+#   ]
+#   フィールド: [
+#   ]
+# }
+
+
+# {
+#   責務: [
+#     deny: 理由をstderrへ出して終了コード2で拒否する
+#   ]
+#   処理: [
+#     1: 理由を[guard]付きでstderrへ出力する
+#     2: 終了コード2で終了する
+#   ]
+#   引数: [
+#     msg: 拒否理由（str）
+#   ]
+#   戻り値: [
+#     result: 戻り値なし（終了コード2で終了）
+#   ]
+# }
 def deny(msg):
     sys.stderr.write("[guard] " + msg + "\n")
     sys.exit(2)
 
 
-# {"責務":{"is_external":"外部送信しうるツール呼び出しかを判定する"},
-#  "処理":["Web系・MCP系は外部とみなす","シェルは通信を示す語を含むかで判定する"],
-#  "引数":{"tool":"ツール名","cmd":"シェルコマンド文字列"},
-#  "戻り値":{"external":"外部送信しうるならTrue"}}
+# {
+#   責務: [
+#     is_external: 外部送信しうるツール呼び出しかを判定する
+#   ]
+#   処理: [
+#     1: WebFetch・WebSearch・MCP系は外部とみなす
+#     2: シェルは通信を示す語を含むかで判定する
+#   ]
+#   引数: [
+#     tool: ツール名（str）
+#     cmd: シェルコマンド文字列（str）
+#   ]
+#   戻り値: [
+#     result: 外部送信しうるならTrue
+#   ]
+# }
 def is_external(tool, cmd):
     if tool in ("WebFetch", "WebSearch") or tool.startswith("mcp__"):
         return True
     return tool in ("Bash", "PowerShell") and bool(NET_RE.search(cmd))
 
 
-# {"責務":{"leak_kind":"コミット・送信しようとする入力に漏えいしやすい内容があるかを判定する"},
-#  "処理":["コミット・push・外部送信コマンドまたはWeb/MCP系ツールか確認する","ローカル絶対パスを探す","秘密らしい文字列を探す"],
-#  "引数":{"tool":"ツール名","cmd":"シェルコマンド文字列","inp":"ツール入力"},
-#  "戻り値":{"kind":"検出した種別の説明。無ければNone"}}
+# {
+#   責務: [
+#     leak_kind: コミット・送信しようとする入力に漏えいしやすい内容があるかを判定する
+#   ]
+#   処理: [
+#     1: コミット・push・外部送信コマンドまたはWeb/MCP系ツールか確認する
+#     2: ローカル絶対パスを探す
+#     3: 秘密らしい文字列を探す
+#     4: 見つからなければNoneを返す
+#   ]
+#   引数: [
+#     tool: ツール名（str）
+#     cmd: シェルコマンド文字列（str）
+#     inp: ツール入力（dict）
+#   ]
+#   戻り値: [
+#     result: 検出した種別の説明。無ければNone
+#   ]
+# }
 def leak_kind(tool, cmd, inp):
     if tool in ("Bash", "PowerShell"):
         # 通常コマンド（git add・ls・テスト実行など）は検査しない
@@ -84,12 +122,22 @@ def leak_kind(tool, cmd, inp):
     return None
 
 
-# {"責務":{"main":"標準入力のツール呼び出しを検査し、違反なら拒否する"},
-#  "処理":["入力JSONを読む","sleep待ちを検査する","ローカルパス・秘密らしい文字列を検査する","任意の遮断文字列を外部送信系で検査する"],
-#  "引数":[],
-#  "戻り値":[],
-#  "副作用":{"exit":"違反時は終了コード2"},
-#  "エラー":{"JSON解析失敗":"許可して理由をstderrへ出す"}}
+# {
+#   責務: [
+#     main: 標準入力のツール呼び出しを検査し、違反なら拒否する
+#   ]
+#   処理: [
+#     1: 入力JSONを読む
+#     2: sleep待ちを検査する
+#     3: ローカルパス・秘密らしい文字列を検査する
+#     4: 任意の遮断文字列を外部送信系で検査する
+#   ]
+#   引数: [
+#   ]
+#   戻り値: [
+#     result: 戻り値なし（違反時は終了コード2で終了）
+#   ]
+# }
 def main():
     try:
         data = json.load(sys.stdin)
@@ -102,9 +150,7 @@ def main():
     if tool in ("Bash", "PowerShell"):
         waits = [int(x) for x in SLEEP_RE.findall(cmd)]
         if waits and max(waits) > 5 and not inp.get("run_in_background"):
-            deny(
-                "5秒超のsleep待ちは禁止です。長い処理は run_in_background=true で実行し、終了通知を待ってください。"
-            )
+            deny("5秒超のsleep待ちは禁止です。長い処理は run_in_background=true で実行し、終了通知を待ってください。")
     kind = leak_kind(tool, cmd, inp)
     if kind:
         # 検出した値そのものは表示しない
@@ -112,11 +158,7 @@ def main():
             "コミット・push・外部送信の入力に%sが含まれる可能性があるため拒否しました。"
             "該当部分を取り除いてから再実行してください。" % kind
         )
-    block = [
-        t.strip().lower()
-        for t in os.environ.get("CLOUD_GUARD_BLOCK_TEXT", "").split(",")
-        if t.strip()
-    ]
+    block = [t.strip().lower() for t in os.environ.get("CLOUD_GUARD_BLOCK_TEXT", "").split(",") if t.strip()]
     if block and is_external(tool, cmd):
         text = json.dumps(inp, ensure_ascii=False).lower()
         if any(t in text for t in block):

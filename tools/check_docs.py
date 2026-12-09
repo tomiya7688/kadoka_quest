@@ -26,31 +26,77 @@ SUMMARY_KEYS = ("目的", "状態", "最終確認日")
 SKIP_DIRS = {"node_modules", ".git", "generated"}
 
 
-# {"責務":{"strip_code":"リンク検査の邪魔になるコードブロックとインラインコードを除く"},
-#  "処理":["コードフェンスを空にする","インラインコードを空にする"],
-#  "引数":{"text":"Markdown本文"},"戻り値":{"text":"コードを除いた本文"}}
+# {
+#   責務: [
+#     check_docs: 設計書ディレクトリのMarkdownについて、リンク切れ・目次到達性・要約見出しを検査するCLI
+#   ]
+#   フィールド: [
+#   ]
+# }
+
+
+# {
+#   責務: [
+#     strip_code: リンク検査の邪魔になるコードブロックとインラインコードを除く
+#   ]
+#   処理: [
+#     1: コードフェンスを空にする
+#     2: インラインコードを空にする
+#   ]
+#   引数: [
+#     text: Markdown本文（str）
+#   ]
+#   戻り値: [
+#     result: コードを除いた本文
+#   ]
+# }
 def strip_code(text):
     return INLINE_RE.sub("", FENCE_RE.sub("", text))
 
 
-# {"責務":{"collect":"docs配下のMarkdownを集める"},
-#  "処理":["再帰的に走査する","除外ディレクトリを飛ばす","POSIX形式の相対パスで返す"],
-#  "引数":{"root":"docsディレクトリ"},"戻り値":{"files":"Markdownの相対パス一覧(昇順)"}}
+# {
+#   責務: [
+#     collect: docs配下のMarkdownを集める
+#   ]
+#   処理: [
+#     1: 再帰的に走査する
+#     2: 除外ディレクトリを飛ばす
+#     3: POSIX形式の相対パスで返す
+#   ]
+#   引数: [
+#     root: docsディレクトリ（str）
+#   ]
+#   戻り値: [
+#     result: Markdownの相対パス一覧（昇順）
+#   ]
+# }
 def collect(root):
     out = []
     for cur, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for f in files:
             if f.lower().endswith(".md"):
-                out.append(
-                    os.path.relpath(os.path.join(cur, f), root).replace(os.sep, "/")
-                )
+                out.append(os.path.relpath(os.path.join(cur, f), root).replace(os.sep, "/"))
     return sorted(out)
 
 
-# {"責務":{"links_of":"1つの文書から検査対象の相対リンクを取り出す"},
-#  "処理":["コードを除く","リンク先を取り出す","外部URL・アンカーのみ・空を除く","アンカーとクエリを落とす"],
-#  "引数":{"text":"Markdown本文"},"戻り値":{"targets":"リンク先(デコード済み)の配列"}}
+# {
+#   責務: [
+#     links_of: 1つの文書から検査対象の相対リンクを取り出す
+#   ]
+#   処理: [
+#     1: コードを除く
+#     2: リンク先を取り出す
+#     3: 外部URL・アンカーのみ・空を除く
+#     4: アンカーとクエリを落とす
+#   ]
+#   引数: [
+#     text: Markdown本文（str）
+#   ]
+#   戻り値: [
+#     result: リンク先（デコード済み）の配列
+#   ]
+# }
 def links_of(text):
     targets = []
     for raw in LINK_RE.findall(strip_code(text)):
@@ -64,9 +110,21 @@ def links_of(text):
     return targets
 
 
-# {"責務":{"check_summary":"文書のH1と冒頭の要約(目的・状態・最終確認日)を検査する"},
-#  "処理":["H1の有無を見る","冒頭40行に要約キーが揃うか見る"],
-#  "引数":{"text":"Markdown本文"},"戻り値":{"problems":"警告メッセージの配列"}}
+# {
+#   責務: [
+#     check_summary: 文書のH1と冒頭の要約（目的・状態・最終確認日）を検査する
+#   ]
+#   処理: [
+#     1: H1の有無を見る
+#     2: 冒頭40行に要約キーが揃うか見る
+#   ]
+#   引数: [
+#     text: Markdown本文（str）
+#   ]
+#   戻り値: [
+#     result: 警告メッセージの配列
+#   ]
+# }
 def check_summary(text):
     problems = []
     if not re.search(r"^# \S", text, re.M):
@@ -78,9 +136,23 @@ def check_summary(text):
     return problems
 
 
-# {"責務":{"check_dir":"1つのdocsディレクトリを検査する"},
-#  "処理":["Markdownを集める","リンク切れを数える","目次から到達できる文書を幅優先で求める","見出し・要約を警告に集める"],
-#  "引数":{"root":"docsディレクトリ"},"戻り値":{"result":"(errors, warnings, 文書数)"}}
+# {
+#   責務: [
+#     check_dir: 1つのdocsディレクトリを検査する
+#   ]
+#   処理: [
+#     1: Markdownを集める
+#     2: リンク切れを数える
+#     3: 目次から到達できる文書を幅優先で求める
+#     4: 見出し・要約を警告に集める
+#   ]
+#   引数: [
+#     root: docsディレクトリ（str）
+#   ]
+#   戻り値: [
+#     result: (errors, warnings, 文書数)
+#   ]
+# }
 def check_dir(root):
     errors, warnings = [], []
     files = collect(root)
@@ -96,27 +168,16 @@ def check_dir(root):
         base = os.path.dirname(path)
         for t in links_of(text):
             if WIN_ABS_RE.match(t):
-                warnings.append(
-                    "%s: ローカル絶対パスのリンクはクラウドで辿れません -> %s"
-                    % (rel, t)
-                )
+                warnings.append("%s: ローカル絶対パスのリンクはクラウドで辿れません -> %s" % (rel, t))
                 continue
-            target = os.path.normpath(
-                os.path.join(os.getcwd(), t.lstrip("/"))
-                if t.startswith("/")
-                else os.path.join(base, t)
-            )
+            target = os.path.normpath(os.path.join(os.getcwd(), t.lstrip("/")) if t.startswith("/") else os.path.join(base, t))
             if not os.path.exists(target):
                 errors.append("%s: リンク切れ -> %s" % (rel, t))
             elif target.lower().endswith(".md"):
                 nxt = os.path.relpath(target, root).replace(os.sep, "/")
                 if not nxt.startswith(".."):  # docs外のリンクは到達性の対象にしない
                     graph[rel].add(nxt)
-        warnings.extend(
-            "%s: %s" % (rel, p)
-            for p in check_summary(text)
-            if rel.lower() != "readme.md" or "H1" in p
-        )
+        warnings.extend("%s: %s" % (rel, p) for p in check_summary(text) if rel.lower() != "readme.md" or "H1" in p)
     index = next((f for f in files if f.lower() == "readme.md"), None)
     if files and index is None:
         warnings.append("目次(README.md)がありません: %s" % root)
@@ -131,10 +192,23 @@ def check_dir(root):
     return errors, warnings, len(files)
 
 
-# {"責務":{"main":"引数を解釈して検査し、結果と終了コードを返す"},
-#  "処理":["対象ディレクトリを決める","各ディレクトリを検査する","結果を表示する","strictなら警告もエラーに数える"],
-#  "引数":{"argv":"コマンドライン引数"},"戻り値":{"code":"終了コード(0/1)"},
-#  "副作用":{"stdout":"検査結果の表示"}}
+# {
+#   責務: [
+#     main: 引数を解釈して検査し、結果と終了コードを返す
+#   ]
+#   処理: [
+#     1: 対象ディレクトリを決める
+#     2: 各ディレクトリを検査する
+#     3: 結果を表示する
+#     4: strictなら警告もエラーに数える
+#   ]
+#   引数: [
+#     argv: コマンドライン引数（list[str]）
+#   ]
+#   戻り値: [
+#     result: 終了コード（0/1/2）
+#   ]
+# }
 def main(argv):
     try:
         sys.stdout.reconfigure(encoding="utf-8")  # Windowsの文字化け対策

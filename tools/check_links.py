@@ -15,6 +15,32 @@ INLINE_CODE = re.compile(r"(`+)(.*?)(\1)")
 WINDOWS_PATH = re.compile(r"^[a-zA-Z]:[/\\]")
 
 
+# {
+#   責務: [
+#     check_links: 明示指定された指示文書のローカルMarkdownリンクの存在を検査するCLI
+#   ]
+#   フィールド: [
+#   ]
+# }
+
+
+# {
+#   責務: [
+#     check_document: 1つの文書のローカルリンク先の存在を検査する（リンク先は開かない）
+#   ]
+#   処理: [
+#     1: 文書を読む
+#     2: コードブロックとインラインコードを除く
+#     3: リンク先を外部・ネットワーク・ドライブ相対などに分類する
+#     4: ローカルパスの存在だけを確認する
+#   ]
+#   引数: [
+#     path: Markdownファイル（Path）
+#   ]
+#   戻り値: [
+#     result: 検査結果の辞書（missing・skipped・checked）
+#   ]
+# }
 def check_document(path: Path) -> dict:
     """Check link target existence only; never open the linked files."""
     result = {"document": str(path), "missing": [], "skipped": [], "checked": 0}
@@ -42,14 +68,10 @@ def check_document(path: Path) -> dict:
                 continue
             decoded = unquote(raw)
             if decoded[:2].replace("/", "\\") == "\\\\":
-                result["skipped"].append(
-                    {"line": number, "target": raw, "reason": "network path"}
-                )
+                result["skipped"].append({"line": number, "target": raw, "reason": "network path"})
                 continue
             if re.match(r"^[a-zA-Z]:(?![/\\])", decoded):
-                result["skipped"].append(
-                    {"line": number, "target": raw, "reason": "drive-relative path"}
-                )
+                result["skipped"].append({"line": number, "target": raw, "reason": "drive-relative path"})
                 continue
             if WINDOWS_PATH.match(raw):
                 raw_path = raw.split("#", 1)[0].split("?", 1)[0]
@@ -57,9 +79,7 @@ def check_document(path: Path) -> dict:
                 try:
                     parsed = urlsplit(raw)
                 except ValueError as exc:
-                    result["skipped"].append(
-                        {"line": number, "target": raw, "reason": str(exc)}
-                    )
+                    result["skipped"].append({"line": number, "target": raw, "reason": str(exc)})
                     continue
                 if parsed.scheme.lower() == "file":
                     result["skipped"].append(
@@ -74,9 +94,7 @@ def check_document(path: Path) -> dict:
                     continue
                 raw_path = parsed.path
             if not raw_path or any(ch in raw_path for ch in "*{}$"):
-                result["skipped"].append(
-                    {"line": number, "target": raw, "reason": "dynamic or empty path"}
-                )
+                result["skipped"].append({"line": number, "target": raw, "reason": "dynamic or empty path"})
                 continue
             target = Path(unquote(raw_path))
             if not target.is_absolute():
@@ -88,23 +106,33 @@ def check_document(path: Path) -> dict:
                 result["checked"] += 1
                 result["missing"].append({"line": number, "target": raw})
             except (OSError, ValueError) as exc:
-                result["skipped"].append(
-                    {"line": number, "target": raw, "reason": str(exc)}
-                )
+                result["skipped"].append({"line": number, "target": raw, "reason": str(exc)})
     return result
 
 
+# {
+#   責務: [
+#     main: 指定された文書を検査し、結果をJSONで出力する
+#   ]
+#   処理: [
+#     1: 引数を解析する
+#     2: 各文書を検査する
+#     3: 結果をJSONで表示する
+#     4: 問題があれば終了コード1を返す
+#   ]
+#   引数: [
+#   ]
+#   戻り値: [
+#     result: 終了コード（0/1）
+#   ]
+# }
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "documents", nargs="+", type=Path, help="Explicit Markdown files to inspect"
-    )
+    parser.add_argument("documents", nargs="+", type=Path, help="Explicit Markdown files to inspect")
     args = parser.parse_args()
     results = [check_document(path) for path in args.documents]
     print(json.dumps(results, ensure_ascii=False, indent=2))
-    return int(
-        any(item.get("error") or item["missing"] or item["skipped"] for item in results)
-    )
+    return int(any(item.get("error") or item["missing"] or item["skipped"] for item in results))
 
 
 if __name__ == "__main__":

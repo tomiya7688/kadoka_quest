@@ -12,9 +12,29 @@ NEXT_TEXT = (
 )
 
 
-# {"責務":{"main":"「次」だけの入力に読み替え指示を添える"},
-#  "処理":["入力JSONを読む","promptが「次」類なら追加文脈を出力する"],
-#  "引数":[],"戻り値":[],"副作用":{"stdout":"追加文脈のJSON"}}
+# {
+#   責務: [
+#     prompt_cloud: 単独の「次」を共通の読み替え指示に展開するUserPromptSubmitフック
+#   ]
+#   フィールド: [
+#   ]
+# }
+
+
+# {
+#   責務: [
+#     main: 「次」だけの入力に読み替え指示を添える
+#   ]
+#   処理: [
+#     1: 入力JSONを読む
+#     2: promptが「次」類なら追加文脈を出力する
+#   ]
+#   引数: [
+#   ]
+#   戻り値: [
+#     result: 戻り値なし（追加文脈をstdoutへ出力）
+#   ]
+# }
 def main():
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
