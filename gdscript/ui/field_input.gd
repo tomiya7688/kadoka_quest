@@ -92,12 +92,13 @@ func movement_step(delta: float) -> Vector2i:
 # }
 static func _pressed_direction() -> Vector2i:
 	# 斜め移動を生成せず、フィールドの一歩単位の操作へ合わせます。
-	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A):
+	# 物理キーのWASDと矢印に加え、十字キーとスティックのui_*割当も同じ方向として扱います。
+	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
 		return Vector2i.LEFT
-	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D):
+	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
 		return Vector2i.RIGHT
-	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
+	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
 		return Vector2i.UP
-	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
 		return Vector2i.DOWN
 	return Vector2i.ZERO

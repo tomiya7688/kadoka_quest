@@ -30,6 +30,8 @@ var field: Control
 #   戻り値: [result: なし]
 # }
 func _ready() -> void:
+	# 全画面の決定・取消は起動時の一度だけ割り当てを補い、テーマ生成の副作用に依存しません。
+	PixelTheme.ensure_gamepad_actions()
 	# 既存の検査と自動実行は環境変数でセーブ名を固定するため、従来どおりフィールドから始めます。
 	var configured_name := OS.get_environment("KADOKA_GDSCRIPT_SAVE_NAME")
 	if not configured_name.is_empty():
@@ -163,5 +165,7 @@ func start_field(name: String) -> void:
 #   戻り値: [result: なし]
 # }
 func _input(event: InputEvent) -> void:
+	# ゲームパッドの取消は、既存のEscape処理へ同じ経路で渡します。
+	event = PixelTheme.as_escape_key(event)
 	if view != null and event is InputEventKey and view.handle_key(event):
 		get_viewport().set_input_as_handled()
