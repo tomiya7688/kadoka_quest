@@ -75,22 +75,38 @@ func resolve(request: Variant) -> Dictionary:
 	if not claimed["ok"]:
 		return claimed
 	if not claimed["can_execute"]:
-		return {"ok": true, "executed": false, "reason": claimed["reason"], "session": claimed["session"]}
+		return {
+			"ok": true,
+			"executed": false,
+			"reason": claimed["reason"],
+			"session": claimed["session"]
+		}
 	var numbers: Dictionary = checked["numbers"]
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], numbers["mp_cost"])
 	if not paid["ok"]:
 		return _reject("action_payment_failed")
-	var applied: Dictionary = _session.apply_speed_multiplier(request["ticket"], checked["target"],
-		{"multiplier": numbers["multiplier"], "duration": checked["duration"]})
+	var applied: Dictionary = _session.apply_speed_multiplier(
+		request["ticket"],
+		checked["target"],
+		{"multiplier": numbers["multiplier"], "duration": checked["duration"]}
+	)
 	if not applied["ok"]:
 		return _reject("action_application_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
-	return {"ok": true, "executed": true, "scope": "explicit_speed_skill_only",
-		"ticket": request["ticket"].duplicate(true), "target": checked["target"].duplicate(true),
-		"numbers": numbers, "duration": checked["duration"], "spent_mp": paid["spent"],
-		"speed": applied["snapshot"], "session": finished["session"]}
+	return {
+		"ok": true,
+		"executed": true,
+		"scope": "explicit_speed_skill_only",
+		"ticket": request["ticket"].duplicate(true),
+		"target": checked["target"].duplicate(true),
+		"numbers": numbers,
+		"duration": checked["duration"],
+		"spent_mp": paid["spent"],
+		"speed": applied["snapshot"],
+		"session": finished["session"]
+	}
 
 
 # {
@@ -212,7 +228,15 @@ func _select_target(policy: String, actor: Dictionary, team: Array) -> Dictionar
 #   戻り値: [result: 行動票の比較用キー（String）]
 # }
 func _ticket_key(ticket: Dictionary) -> String:
-	return "%d:%d:%s:%s" % [int(ticket["round"]), int(ticket["slot"]), ticket["actor"]["side"], ticket["actor"]["id"]]
+	return (
+		"%d:%d:%s:%s"
+		% [
+			int(ticket["round"]),
+			int(ticket["slot"]),
+			ticket["actor"]["side"],
+			ticket["actor"]["id"]
+		]
+	)
 
 
 # {

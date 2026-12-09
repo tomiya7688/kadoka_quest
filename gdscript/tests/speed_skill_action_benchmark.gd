@@ -42,9 +42,15 @@ func _init() -> void:
 		for index in 4:
 			var id := "member_" + str(index)
 			var speed := (8 - index if side == "allies" else 4 - index) * 10
-			var snapshot := {"identity": {"id": id, "species_id": "slime", "name": id},
-				"stats": {"hp": 100, "mp": 100, "attack": 10, "defense": 10, "magic": 10, "speed": speed},
-				"hp": 100, "mp": 100, "alive": true, "fled": false}
+			var snapshot := {
+				"identity": {"id": id, "species_id": "slime", "name": id},
+				"stats":
+				{"hp": 100, "mp": 100, "attack": 10, "defense": 10, "magic": 10, "speed": speed},
+				"hp": 100,
+				"mp": 100,
+				"alive": true,
+				"fled": false
+			}
 			_snapshots[side].append(snapshot)
 			_teams[side].append({"snapshot": snapshot, "skill_ids": ["piora"], "equipment": {}})
 			_statuses[side][id] = []
@@ -73,10 +79,18 @@ func measure(payload: Dictionary) -> Dictionary:
 			_stage()
 		timings.append(float(Time.get_ticks_usec() - started) / iterations)
 	timings.sort()
-	return {"microseconds": timings[timings.size() / 2], "iterations": iterations, "samples": samples,
-		"warmup": warmup, "actors": 8, "completed": _completed, "last": _last,
-		"numeric": _session.snapshot(), "speeds": _session.speeds(),
-		"input_preserved": before == JSON.stringify([_snapshots, _teams, _order])}
+	return {
+		"microseconds": timings[timings.size() / 2],
+		"iterations": iterations,
+		"samples": samples,
+		"warmup": warmup,
+		"actors": 8,
+		"completed": _completed,
+		"last": _last,
+		"numeric": _session.snapshot(),
+		"speeds": _session.speeds(),
+		"input_preserved": before == JSON.stringify([_snapshots, _teams, _order])
+	}
 
 
 # {
@@ -92,28 +106,55 @@ func measure(payload: Dictionary) -> Dictionary:
 func _stage() -> void:
 	if _position == 8:
 		_session = Session.new()
-		assert(_session.start_with_statuses(_snapshots["allies"], _snapshots["enemies"], _statuses)["ok"])
+		assert(
+			(
+				_session
+				. start_with_statuses(_snapshots["allies"], _snapshots["enemies"], _statuses)["ok"]
+			)
+		)
 		_action = SpeedAction.new(_session)
 		assert(_action.start(_teams, _skills)["ok"])
 		assert(_session.begin_round(_order)["ok"])
 		_expected = {"teams": {"allies": {}, "enemies": {}}, "scope": "battle_speed_only"}
 		for side in ["allies", "enemies"]:
 			for index in 4:
-				_expected["teams"][side]["member_" + str(index)] = {"speed_multiplier": 1.0, "remaining_turns": 0, "baseline_multiplier": 1.0}
+				_expected["teams"][side]["member_" + str(index)] = {
+					"speed_multiplier": 1.0, "remaining_turns": 0, "baseline_multiplier": 1.0
+				}
 		_position = 0
 	var ticket: Dictionary = _session.next_actor()["pending"]["ticket"]
 	var actor: Dictionary = ticket["actor"]
-	var result: Dictionary = _action.resolve({"ticket": ticket, "skill_id": "piora", "duration_roll": 4})
+	var result: Dictionary = _action.resolve(
+		{"ticket": ticket, "skill_id": "piora", "duration_roll": 4}
+	)
 	# 期待は固定順と固定倍率だけから作り、製品の速度snapshotから逆算しません。
 	var applied := {"speed_multiplier": 1.5, "remaining_turns": 4, "baseline_multiplier": 1.0}
 	_expected["teams"][actor["side"]][actor["id"]] = applied.duplicate()
-	var verified: bool = result.get("ok") == true and result.get("executed") == true and result["target"] == actor \
-		and result["duration"] == 4 and result["spent_mp"] == 5 and result["speed"] == applied
+	var verified: bool = (
+		result.get("ok") == true
+		and result.get("executed") == true
+		and result["target"] == actor
+		and result["duration"] == 4
+		and result["spent_mp"] == 5
+		and result["speed"] == applied
+	)
 	if _position == 7:
 		for side in ["allies", "enemies"]:
 			for id in _expected["teams"][side]:
 				_expected["teams"][side][id]["remaining_turns"] = 3
-	verified = verified and _expected == _session.speeds() and _session.snapshot()["teams"][actor["side"] if actor["side"] == "allies" else "enemies"][int(actor["id"].substr(7))]["mp"] == 95
+	verified = (
+		verified
+		and _expected == _session.speeds()
+		and (
+			(
+				_session
+				. snapshot()["teams"][actor["side"] if actor["side"] == "allies" else "enemies"][int(
+					actor["id"].substr(7)
+				)]["mp"]
+			)
+			== 95
+		)
+	)
 	_last = result
 	if verified:
 		_completed += 1
