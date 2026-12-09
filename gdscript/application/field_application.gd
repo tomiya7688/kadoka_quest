@@ -316,6 +316,8 @@ func _process(delta: float) -> void:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _unhandled_key_input(event: InputEvent) -> void:
+	# 名簿・編成・プリセットは未処理入力で閉じるため、ゲームパッドの取消もここでEscapeへ揃えます。
+	event = PixelTheme.as_escape_key(event)
 	if password_session.active or party_view.visible or roster_view.visible or preset_view.visible or chrome.menu.visible:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or session.world.is_empty():
@@ -344,6 +346,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _input(event: InputEvent) -> void:
+	# ゲームパッドの取消を、キーボードのEscapeと同じ既存処理へ渡します。
+	event = PixelTheme.as_escape_key(event)
 	# GUIが操作を消費する前に、同一フレームの方向キー解放を探索入力へ記録します。
 	if event is InputEventKey and not event.pressed:
 		keyboard.observe_key_release(event)

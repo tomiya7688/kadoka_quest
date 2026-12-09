@@ -68,6 +68,16 @@ speed_skill_action.gdを追加し、速度強化スキルを一回分の行動�
 変更したファイル: gdscript/engine/heal_skill_context.gd、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
 追加したファイル: gdscript/engine/speed_skill_action.gd、gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、docs/GDScript速度強化スキル行動契約.md。
 
+# 137. Godot版の選択フォーカス規則を検査する
+
+Issue #77と選択フォーカスの子Issue #196に沿って、Godot版の選択部品が同じ規則で判別できることを検査しました。ボタン・入力欄・一覧のフォーカス輪郭は共通テーマで黄色(#FFE66D)に揃っていましたが、検査がなく、キーボードとゲームパッドの操作も確認していませんでした。
+
+実Godot 4.7.2で調べると、ui_acceptとui_cancelにはゲームパッド入力が割り当てられておらず、上下左右だけが動かせる状態でした。pixel_theme.gdのensure_gamepad_actionsが、テーマの生成時に決定へ下ボタン(A)、キャンセルへ右ボタン(B)を補います。既にゲームパッド入力がある環境では何も変えません。
+
+検証: gdscript/tests/run_focus_probe.gdで、輪郭の色・幅・内容を隠さないこと、未選択の枠が黄色でないこと、移動操作のキーボードとゲームパッドの割り当て、Tab循環を確認しました。未対応: 実ゲームパッドでの操作、各画面ごとの個別確認、戦闘・結果画面への適用。
+
+変更したファイル: gdscript/ui/pixel_theme.gd、docs/{GAME_GUI,ver}.md。追加したファイル: gdscript/tests/run_focus_probe.gd、tests/test_gdscript_focus.py。
+
 # 135. Godot版の会話枠を話者名の省略と選択肢に対応させる
 
 Issue #77と会話UIの子Issue #193に沿って、Godot版の会話枠に話者名の省略と選択肢を加えました。ver#134の時点でGodot版の会話枠は、話者名・本文・閉じるボタンだけで、選択肢を持てませんでした。話者名のない地の文でも空の名前の行が残りました。
