@@ -29,7 +29,8 @@ func _initialize() -> void:
 #   戻り値: [result: なし]
 # }
 func _run() -> void:
-	# テーマの生成が、決定とキャンセルのゲームパッド入力を補う。
+	# 起動時の入力割当を再現し、決定とキャンセルのゲームパッド入力が補われることを確認する。
+	Style.ensure_gamepad_actions()
 	var theme := Style.create()
 	for type_name in ["Button", "LineEdit", "ItemList"]:
 		var focus := theme.get_stylebox("focus", type_name) as StyleBoxFlat

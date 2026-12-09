@@ -25,7 +25,7 @@ const PixelButton = preload("res://ui/pixel_button.gd")
 #   戻り値: [result: 画面ツリーで共有するTheme]
 # }
 static func create() -> Theme:
-	ensure_gamepad_actions()
+	# InputMapの変更は起動時の一度だけに限り、テーマ生成のたびに全体入力を書き換えません。
 	var result := Theme.new()
 	# FontFileを複製し、他の利用者のフォント設定を変えずに16px格子へ揃えます。
 	var font := load("res://assets/fonts/DotGothic16-Regular.ttf").duplicate() as FontFile
@@ -77,13 +77,37 @@ static func create() -> Theme:
 static func ensure_gamepad_actions() -> void:
 	# 一部の実行環境ではui_accept/ui_cancelの既定にゲームパッドが含まれないため補います。
 	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		# ボタンでもスティックでも既に割り当て済みの操作は、追加の入力を足さず維持します。
 		var has_pad := false
 		for event in InputMap.action_get_events(pair[0]):
-			has_pad = has_pad or event is InputEventJoypadButton
-		if not has_pad:
-			var button := InputEventJoypadButton.new()
-			button.button_index = pair[1]
-			InputMap.action_add_event(pair[0], button)
+			has_pad = has_pad or event is InputEventJoypadButton or event is InputEventJoypadMotion
+		if has_pad:
+			continue
+		# 全デバイスの押下を受けるため、デバイス番号を-1（全デバイス）にします。
+		var button := InputEventJoypadButton.new()
+		button.button_index = pair[1]
+		button.device = -1
+		InputMap.action_add_event(pair[0], button)
+
+# {
+#   責務: [as_escape_key: ゲームパッドの取消ボタン押下を、既存のEscape処理へ渡す擬似キー入力へ変換します。]
+#   処理: [
+#     1: ui_cancelに割り当てた押下でなければ入力をそのまま返します
+#     2: 押下のゲームパッド入力を、Escapeの押下として扱うInputEventKeyにします
+#   ]
+#   引数: [event: 画面へ届いた入力]
+#   戻り値: [result: 変換後の入力。キーボード入力と変換不要な入力はそのまま返します（InputEvent）]
+# }
+static func as_escape_key(event: InputEvent) -> InputEvent:
+	# キーボードのEscapeは既存経路がそのまま処理するため変換しません。
+	if not event is InputEventJoypadButton or not event.is_action_pressed("ui_cancel"):
+		return event
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_ESCAPE
+	key.keycode = KEY_ESCAPE
+	key.pressed = true
+	key.echo = false
+	return key
 
 
 # {
