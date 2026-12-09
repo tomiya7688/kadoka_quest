@@ -292,7 +292,8 @@ func load_saved_position(silent_missing: bool = false) -> bool:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _process(delta: float) -> void:
-	if session.world.is_empty() or password_session.active or roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible:
+	# 会話の選択肢が出ている間は、方向キーを選択肢のフォーカスへ渡し、探索位置を動かしません。
+	if session.world.is_empty() or password_session.active or roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
 		return
 	session.advance(delta)
 	var step: Vector2i = keyboard.movement_step(delta)
@@ -315,6 +316,8 @@ func _process(delta: float) -> void:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _unhandled_key_input(event: InputEvent) -> void:
+	# 名簿・編成・プリセットは未処理入力で閉じるため、ゲームパッドの取消もここでEscapeへ揃えます。
+	event = PixelTheme.as_escape_key(event)
 	if password_session.active or party_view.visible or roster_view.visible or preset_view.visible or chrome.menu.visible:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or session.world.is_empty():
@@ -343,6 +346,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
 func _input(event: InputEvent) -> void:
+	# ゲームパッドの取消を、キーボードのEscapeと同じ既存処理へ渡します。
+	event = PixelTheme.as_escape_key(event)
 	# GUIが操作を消費する前に、同一フレームの方向キー解放を探索入力へ記録します。
 	if event is InputEventKey and not event.pressed:
 		keyboard.observe_key_release(event)
@@ -364,7 +369,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not roster_view.visible and not party_view.visible and not preset_view.visible and event.physical_keycode == KEY_ESCAPE and not event.echo:
 		if chrome.dialogue.visible:
-			chrome.dialogue.hide()
+			# 選択肢のボタンへ残ったフォーカスを手放してから会話枠を閉じます。
+			chrome.close_dialogue()
 		else:
 			chrome.toggle_menu()
 		keyboard.reset()

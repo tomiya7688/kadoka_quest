@@ -55,6 +55,61 @@ gdscript/ui/battle_view.gdのshow_stateは、戦闘Sessionのsnapshot・状態�
 
 変更したファイル: gdscript/ui/battle_view.gd、gdscript/tests/run_battle_view_probe.gd、tests/test_gdscript_battle_view.py、docs/{GAME_GUI,ver}.md。
 
+# 142. ターン終了時の出血ダメージを追加
+
+status_end_turn_contract.gdとbattle_sessionのapply_end_turn_statusを追加しました。Pythonの_tick_end_turn_statusと同じく、出血は各最大HPの2%（切り捨て・最低1）で、一覧の重複は累積し、HPが0になった時点で残りを適用しません。出血以外の状態はダメージ0で保持します。Sessionは状態付き開始のround_finishedの間だけ、個体ごとに一ラウンド一回適用し、停止ラウンド・未設定・死亡/逃走済みは変更しません。
+
+検証: 新規テスト3件（168サブテスト）が実Godot 4.7.2で成功しました。最大HP6種×状態6種×HP最大5通りをPythonの実処理へ照合し、不正要求の拒否、一回制限、次ラウンドの再適用、停止/死亡/逃走/未設定の境界を確認しました。ラウンド終端の自動適用・Application入口・性能検査・他の継続効果・AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/engine/battle_session.gd、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+追加したファイル: gdscript/engine/status_end_turn_contract.gd、gdscript/tests/run_end_turn_status_probe.gd、tests/test_gdscript_end_turn_status.py、docs/GDScript終了時状態ダメージ契約.md。
+
+# 141. 速度強化スキル行動の専用性能検査
+
+check_gdscript_speed_skill.pyと実Godot計測（speed_skill_action_benchmark.gd）を追加しました。八行動ごとに新規Session・行動処理を構築し、予約取得・習得/MP検証・対象選択・MP消費・速度付与・完了と、八行動目の全員の期間経過までを一段階として測ります。固定八体の最終数値/速度・最後の行動結果・全正常件数・原本保持を独立に照合し、中央値3000us以内を要求します。
+
+検証: 標準20000段階・7サンプル・2000段階事前実行で一段階768.12us（上限3000us）でした。検証器テストは、実Godotの小反復結果と、完了数・最終状態・MP・時間の改ざん拒否を確認します。AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、tools/README.md、docs/GDScript速度強化スキル行動契約.md、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+追加したファイル: gdscript/tests/speed_skill_action_benchmark.gd、tools/performance-check/script/check_gdscript_speed_skill.py。
+
+# 140. 速度強化スキル行動をApplicationの状態付き開始へ接続
+
+battle_session_applicationの状態付き開始で、保存個体の習得から速度強化行動（speed_skill_action）を同じ候補Sessionへ構築し、全行動処理の設定と初回ラウンドが成功した後にだけ公開するようにしました。呼び出しはresolve_speed_skillで、要求を対象選択・期間の抽選・MP計算を行わず担当行動へ委譲します。従来のstartでは構築せず、not_initializedで拒否します。
+
+検証: 習得済みball_slime Lv30の専用開始で、抽選値欠落の拒否と同じ票での成功（最小倍率の味方への倍率1.5・期間5・復元先0.7）、従来開始のnot_initializedを実Godot 4.7.2で確認しました。テストは4件（5サブテスト）成功、実行速度保護・コメント検査・project rulesも成功しました。専用性能検査・AI・画面は未接続・未検証です。
+
+変更したファイル: gdscript/application/battle_session_application.gd、gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、docs/GDScript速度強化スキル行動契約.md、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+
+# 139. 速度強化スキル（ピオラ等）の行動をSessionへ接続
+
+speed_skill_action.gdを追加し、速度強化スキルを一回分の行動としてSessionへ接続しました。行動は、取得済み予約の確認・習得/許可装備の検証・MP消費・対象方針による生存友軍の選択・既存の予約付き速度付与・行動完了を同期実行します。対象は、方針が最小倍率なら生存友軍のうち現在の速度倍率が最小の個体（同値は参加者列の先頭、Pythonのminと同じ）、selfなら本人です。範囲期間の抽選値は乱数を生成せず、乱数の所有者が一回引いた値を行動票ごとに一件保持し、MP不足などの拒否後の再試行で引き直しや異なる値を許しません（duration_roll_conflict）。heal_skill_contextへは共用の習得/装備検証を使うselect_speed_buffを追加しました。
+
+検証: 新規テスト3件（5サブテスト）が実Godot 4.7.2で成功し、実Pythonの_take_actionと対象・倍率・残り期間・復元先・術者MP・randint(3, 6)を照合しました。Application入口・AI・画面・専用性能検査は未接続・未検証です。
+
+変更したファイル: gdscript/engine/heal_skill_context.gd、docs/ワークフロー/GDScript移行実装単位.md、docs/CODEMAP.md、docs/ver.md。
+追加したファイル: gdscript/engine/speed_skill_action.gd、gdscript/tests/run_speed_skill_probe.gd、tests/test_gdscript_speed_skill_action.py、docs/GDScript速度強化スキル行動契約.md。
+
+# 137. Godot版の選択フォーカス規則を検査する
+
+Issue #77と選択フォーカスの子Issue #196に沿って、Godot版の選択部品が同じ規則で判別できることを検査しました。ボタン・入力欄・一覧のフォーカス輪郭は共通テーマで黄色(#FFE66D)に揃っていましたが、検査がなく、キーボードとゲームパッドの操作も確認していませんでした。
+
+実Godot 4.7.2で調べると、ui_acceptとui_cancelにはゲームパッド入力が割り当てられておらず、上下左右だけが動かせる状態でした。pixel_theme.gdのensure_gamepad_actionsが、テーマの生成時に決定へ下ボタン(A)、キャンセルへ右ボタン(B)を補います。既にゲームパッド入力がある環境では何も変えません。
+
+検証: gdscript/tests/run_focus_probe.gdで、輪郭の色・幅・内容を隠さないこと、未選択の枠が黄色でないこと、移動操作のキーボードとゲームパッドの割り当て、Tab循環を確認しました。未対応: 実ゲームパッドでの操作、各画面ごとの個別確認、戦闘・結果画面への適用。
+
+変更したファイル: gdscript/ui/pixel_theme.gd、docs/{GAME_GUI,ver}.md。追加したファイル: gdscript/tests/run_focus_probe.gd、tests/test_gdscript_focus.py。
+
+# 135. Godot版の会話枠を話者名の省略と選択肢に対応させる
+
+Issue #77と会話UIの子Issue #193に沿って、Godot版の会話枠に話者名の省略と選択肢を加えました。ver#134の時点でGodot版の会話枠は、話者名・本文・閉じるボタンだけで、選択肢を持てませんでした。話者名のない地の文でも空の名前の行が残りました。
+
+gdscript/ui/field_chrome.gdのshow_dialogueは、第三引数で選択肢の文字列の並びを受け取ります。話者名が空なら名前の行を隠し、選択肢があれば順に並べて先頭へフォーカスし、閉じるボタンを隠します。選択肢を決定すると、選ばれた0始まりの順番をchoice_selectedで通知して会話枠を閉じます。次の会話を表示する時は前回の選択肢を取り除きます。EscはEscとして通知なしで閉じ、フォーカスも手放します。既存の呼出し（話者名と本文だけ）は、選択肢を省略して従来どおり動作します。
+
+検証: gdscript/tests/run_pixel_ui_probe.gdへ、話者名なしの表示、選択肢の数・フォーカス・画面内配置、選択の通知と会話枠の閉鎖、次の会話への持ち越しがないことの7件を追加し、実Godot 4.7.2で成功しました。未対応: 選択結果に応じた会話の分岐・イベント実行（呼出し側の仕様が未定です）、一文字ずつの文字送り、実ウィンドウでの見え方。
+
+変更したファイル: gdscript/ui/field_chrome.gd、gdscript/application/field_application.gd、gdscript/tests/run_pixel_ui_probe.gd、docs/{GAME_GUI,ver}.md。
+
 # 134. Godot版のフィールド結果欄を一時通知にする
 
 Issue #77とフィールドHUDの子Issue #192に沿って、Godot版のフィールドの結果欄を一時通知にしました。ver#133の時点でGodot版のフィールドは、座標やデバッグキーを表示しない最小の表示でしたが、保存結果や調べた結果が次の通知まで画面下部に残り続けました。利用者は、古い通知を消す方法がなく、ゲーム世界を広く見られませんでした。
