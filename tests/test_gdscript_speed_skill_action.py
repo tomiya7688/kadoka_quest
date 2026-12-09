@@ -1,4 +1,5 @@
 """速度強化スキル行動の実MP消費・対象選択・期間保持を実GodotとPython正本で比較します。"""
+
 # {
 #   責務: [test_gdscript_speed_skill_action: ピオラ行動の数値互換・同値順・抽選値保持・拒否後の資源保持・独立コピーを検証します]
 #   フィールド: []
@@ -60,10 +61,15 @@ def make_case(steps, multipliers=None, skills=None, learned=("piora",)):
     enemies = [unit("foe", 1)]
     base = {"caster": 1.0, "slow": 1.0, "mid": 1.0, "fast": 1.0, **(multipliers or {})}
     document = skills or json.loads((fixture.ROOT / "data/skills/skills.json").read_text(encoding="utf-8"))
-    return {"allies": allies, "enemies": enemies, "skills": copy.deepcopy(document),
-            "learned": {"allies": {"caster": list(learned)}},
-            "multipliers": {"allies": base, "enemies": {"foe": 1.0}},
-            "order": turn.participants(allies, enemies), "steps": [{"kind": "next"}, *steps]}
+    return {
+        "allies": allies,
+        "enemies": enemies,
+        "skills": copy.deepcopy(document),
+        "learned": {"allies": {"caster": list(learned)}},
+        "multipliers": {"allies": base, "enemies": {"foe": 1.0}},
+        "order": turn.participants(allies, enemies),
+        "steps": [{"kind": "next"}, *steps],
+    }
 
 
 # {
@@ -96,9 +102,23 @@ class SpeedSkillActionTests(unittest.TestCase):
         path = self.folder / "request.json"
         path.write_text(json.dumps({"cases": cases}), encoding="utf-8")
         process = subprocess.run(
-            [str(fixture.GODOT), "--headless", "--path", str(fixture.ROOT / "gdscript"),
-             "--script", "res://tests/run_speed_skill_probe.gd", "--", str(path)],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+            [
+                str(fixture.GODOT),
+                "--headless",
+                "--path",
+                str(fixture.ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_speed_skill_probe.gd",
+                "--",
+                str(path),
+            ],
+            cwd=self.folder,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
         self.assertNotIn("SCRIPT ERROR", process.stderr)
         self.assertNotIn("ERROR:", process.stderr)
@@ -126,8 +146,12 @@ class SpeedSkillActionTests(unittest.TestCase):
         engine = BattleEngine(GameRepository(fixture.ROOT / "data"), [], [], learning_enabled=False)
         team = []
         for snapshot in case["allies"]:
-            entry = Combatant(MonsterRecord(copy.deepcopy(snapshot["identity"]), {"keep": [12, 34]}),
-                              copy.deepcopy(snapshot["stats"]), [], {})
+            entry = Combatant(
+                MonsterRecord(copy.deepcopy(snapshot["identity"]), {"keep": [12, 34]}),
+                copy.deepcopy(snapshot["stats"]),
+                [],
+                {},
+            )
             entry.hp, entry.mp = (0 if snapshot["identity"]["id"] in dead else snapshot["hp"]), snapshot["mp"]
             entry.speed_multiplier = case["multipliers"]["allies"][snapshot["identity"]["id"]]
             team.append(entry)
@@ -138,10 +162,14 @@ class SpeedSkillActionTests(unittest.TestCase):
         engine.rng.randint.return_value = roll
         engine._take_action(actor, [], [member for member in team if member.alive])
         target = next(member for member in team if member.timed_buff_turns)
-        return {"target": case["allies"][team.index(target)]["identity"]["id"],
-                "multiplier": target.speed_multiplier, "turns": target.timed_buff_turns["speed_multiplier"],
-                "baseline": target.timed_buff_baselines["speed_multiplier"], "mp": actor.mp,
-                "randint": [call.args for call in engine.rng.randint.call_args_list]}
+        return {
+            "target": case["allies"][team.index(target)]["identity"]["id"],
+            "multiplier": target.speed_multiplier,
+            "turns": target.timed_buff_turns["speed_multiplier"],
+            "baseline": target.timed_buff_baselines["speed_multiplier"],
+            "mp": actor.mp,
+            "randint": [call.args for call in engine.rng.randint.call_args_list],
+        }
 
     # {
     #   責務: [test_lowest_multiplier_target_and_numbers_match_python: 最小倍率・同値の先頭・死亡除外・期間/MPをPythonへ照合します]
@@ -169,8 +197,14 @@ class SpeedSkillActionTests(unittest.TestCase):
                 self.assertTrue(result.get("executed"), result)
                 self.assertEqual(result["target"], turn.key("allies", expected["target"]))
                 speed = observed["steps"][-1]["speeds"]["teams"]["allies"][result["target"]["id"]]
-                self.assertEqual(speed, {"speed_multiplier": expected["multiplier"],
-                                         "remaining_turns": expected["turns"], "baseline_multiplier": expected["baseline"]})
+                self.assertEqual(
+                    speed,
+                    {
+                        "speed_multiplier": expected["multiplier"],
+                        "remaining_turns": expected["turns"],
+                        "baseline_multiplier": expected["baseline"],
+                    },
+                )
                 self.assertEqual(result["duration"], roll)
                 self.assertEqual(result["spent_mp"], 20 - expected["mp"])
                 self.assertEqual(observed["steps"][-1]["numeric"]["teams"]["allies"][0]["mp"], expected["mp"])
@@ -233,18 +267,30 @@ class SpeedSkillActionTests(unittest.TestCase):
     # }
     def test_mod_self_buff_without_duration_and_unexpected_roll(self):
         skills = json.loads((fixture.ROOT / "data/skills/skills.json").read_text(encoding="utf-8"))
-        skills["skills"].append({"id": "mod_self", "display_name": "自己加速", "kind": "buff",
-                                 "speed_multiplier": 2, "mp_cost": 3, "target": "self"})
+        skills["skills"].append(
+            {
+                "id": "mod_self",
+                "display_name": "自己加速",
+                "kind": "buff",
+                "speed_multiplier": 2,
+                "mp_cost": 3,
+                "target": "self",
+            }
+        )
         steps = [{"kind": "skill", "skill_id": "mod_self", "duration_roll": 3}, {"kind": "skill", "skill_id": "mod_self"}]
-        observed = self.invoke([make_case(steps, skills=skills, learned=("piora", "mod_self"), multipliers={"caster": 1.1})])[0]
+        observed = self.invoke([make_case(steps, skills=skills, learned=("piora", "mod_self"), multipliers={"caster": 1.1})])[
+            0
+        ]
         self.assertEqual(observed["steps"][1]["result"]["reason"], "unexpected_speed_buff_duration_roll")
         done = observed["steps"][2]["result"]
         self.assertTrue(done["executed"], done)
         self.assertEqual(done["target"], CASTER)
         self.assertIsNone(done["duration"])
         self.assertEqual(done["spent_mp"], 3)
-        self.assertEqual(observed["steps"][2]["speeds"]["teams"]["allies"]["caster"],
-                         {"speed_multiplier": 2.0, "remaining_turns": 0, "baseline_multiplier": 2.0})
+        self.assertEqual(
+            observed["steps"][2]["speeds"]["teams"]["allies"]["caster"],
+            {"speed_multiplier": 2.0, "remaining_turns": 0, "baseline_multiplier": 2.0},
+        )
 
     # {
     #   責務: [test_application_entry_uses_saved_records_and_legacy_start_is_unconnected: 保存個体の専用開始から速度強化を実行し、従来開始では未接続のままであることを確認します]
@@ -253,22 +299,33 @@ class SpeedSkillActionTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_application_entry_uses_saved_records_and_legacy_start_is_unconnected(self):
-        records = {"allies": [combatant.record("caster", "ball_slime", level=30), combatant.record("buddy", "slime", level=1)],
-                   "enemies": [combatant.record("foe", "slime", level=1)]}
+        records = {
+            "allies": [combatant.record("caster", "ball_slime", level=30), combatant.record("buddy", "slime", level=1)],
+            "enemies": [combatant.record("foe", "slime", level=1)],
+        }
         order = [turn.key("allies", "caster"), turn.key("allies", "buddy"), turn.key("enemies", "foe")]
-        base = {"joined": True, "project_root": str(fixture.ROOT), "records": records, "order": order,
-                "multipliers": {"allies": {"caster": 1.0, "buddy": 0.7}, "enemies": {"foe": 1.0}}}
+        base = {
+            "joined": True,
+            "project_root": str(fixture.ROOT),
+            "records": records,
+            "order": order,
+            "multipliers": {"allies": {"caster": 1.0, "buddy": 0.7}, "enemies": {"foe": 1.0}},
+        }
         skill = {"kind": "skill", "skill_id": "piora", "duration_roll": 5}
-        cases = [{**base, "steps": [{"kind": "next"}, {"kind": "skill", "skill_id": "piora"}, skill]},
-                 {**base, "legacy": True, "steps": [{"kind": "next"}, skill]}]
+        cases = [
+            {**base, "steps": [{"kind": "next"}, {"kind": "skill", "skill_id": "piora"}, skill]},
+            {**base, "legacy": True, "steps": [{"kind": "next"}, skill]},
+        ]
         modern, legacy = self.invoke(cases)
         steps = [step["result"] for step in modern["steps"]]
         self.assertTrue(modern["started"]["ok"], modern["started"])
         self.assertEqual(steps[1]["reason"], "missing_speed_buff_duration_roll")
         self.assertTrue(steps[2]["executed"], steps[2])
         self.assertEqual(steps[2]["target"], turn.key("allies", "buddy"))
-        self.assertEqual(modern["steps"][2]["speeds"]["teams"]["allies"]["buddy"],
-                         {"speed_multiplier": 1.5, "remaining_turns": 5, "baseline_multiplier": 0.7})
+        self.assertEqual(
+            modern["steps"][2]["speeds"]["teams"]["allies"]["buddy"],
+            {"speed_multiplier": 1.5, "remaining_turns": 5, "baseline_multiplier": 0.7},
+        )
         self.assertEqual(legacy["steps"][1]["result"], {"ok": False, "reason": "not_initialized"})
 
     # {
@@ -286,18 +343,42 @@ class SpeedSkillActionTests(unittest.TestCase):
         file = self.folder / "request.json"
         file.write_text(json.dumps(request), encoding="utf-8")
         process = subprocess.run(
-            [str(fixture.GODOT), "--headless", "--path", str(fixture.ROOT / "gdscript"),
-             "--script", "res://tests/run_speed_skill_probe.gd", "--", str(file)],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+            [
+                str(fixture.GODOT),
+                "--headless",
+                "--path",
+                str(fixture.ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_speed_skill_probe.gd",
+                "--",
+                str(file),
+            ],
+            cwd=self.folder,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
         self.assertEqual(process.returncode, 0, process.stderr)
         line = next(line for line in process.stdout.splitlines() if line.startswith("KADOKA_SPEED_SKILL_RESULT="))
         observed = json.loads(base64.b64decode(line.split("=", 1)[1]))
         # 小反復は機能結果の採取だけに使い、性能合否は標準CLIの実測で別に判定します。
         candidate = {**observed, "microseconds": 1000.0}
         self.assertTrue(module.valid_result(candidate, request), observed)
-        for field, value in (("completed", 0), ("completed", True), ("last", {}), ("speeds", {}), ("numeric", {}),
-                             ("input_preserved", False), ("iterations", True), ("microseconds", float("nan")),
-                             ("microseconds", True), ("microseconds", -1), ("microseconds", 3001)):
+        for field, value in (
+            ("completed", 0),
+            ("completed", True),
+            ("last", {}),
+            ("speeds", {}),
+            ("numeric", {}),
+            ("input_preserved", False),
+            ("iterations", True),
+            ("microseconds", float("nan")),
+            ("microseconds", True),
+            ("microseconds", -1),
+            ("microseconds", 3001),
+        ):
             self.assertFalse(module.valid_result({**candidate, field: value}, request), field)
         changed = copy.deepcopy(candidate)
         changed["speeds"]["teams"]["allies"]["member_0"]["remaining_turns"] = 4

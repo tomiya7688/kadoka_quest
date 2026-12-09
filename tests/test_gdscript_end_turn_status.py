@@ -1,4 +1,5 @@
 """ターン終了時の出血ダメージ予測とSession適用を、実GodotとPython正本で比較します。"""
+
 # {
 #   責務: [test_gdscript_end_turn_status: 終了時ダメージの数値互換・順序・停止・一回適用・非変更境界を検証します]
 #   フィールド: []
@@ -52,9 +53,23 @@ class EndTurnStatusTests(unittest.TestCase):
         path = self.folder / "request.json"
         path.write_text(json.dumps({"cases": cases}), encoding="utf-8")
         process = subprocess.run(
-            [str(fixture.GODOT), "--headless", "--path", str(fixture.ROOT / "gdscript"),
-             "--script", "res://tests/run_end_turn_status_probe.gd", "--", str(path)],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+            [
+                str(fixture.GODOT),
+                "--headless",
+                "--path",
+                str(fixture.ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_end_turn_status_probe.gd",
+                "--",
+                str(path),
+            ],
+            cwd=self.folder,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
         self.assertNotIn("SCRIPT ERROR", process.stderr)
         self.assertNotIn("ERROR:", process.stderr)
@@ -106,12 +121,23 @@ class EndTurnStatusTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。不一致はassertionで報告します]
     # }
     def test_quote_matches_python_ticks(self):
-        lists = [[], ["bleeding"], [{"id": "bleeding"}, {"id": "bleeding", "removable": False}],
-                 ["poison", "bleeding", "sleep"], [{"id": "poison", "damage": 99}], ["bleeding"] * 3]
-        grid = [(hp, max_hp, effects) for max_hp, effects in itertools.product((1, 49, 50, 51, 100, 999), lists)
-                for hp in sorted({1, 2, 3, max(1, max_hp // 2), max_hp})]
-        cases = [{"op": "quote", "request": {"current_hp": hp, "max_hp": max_hp, "status_effects": effects}}
-                 for hp, max_hp, effects in grid]
+        lists = [
+            [],
+            ["bleeding"],
+            [{"id": "bleeding"}, {"id": "bleeding", "removable": False}],
+            ["poison", "bleeding", "sleep"],
+            [{"id": "poison", "damage": 99}],
+            ["bleeding"] * 3,
+        ]
+        grid = [
+            (hp, max_hp, effects)
+            for max_hp, effects in itertools.product((1, 49, 50, 51, 100, 999), lists)
+            for hp in sorted({1, 2, 3, max(1, max_hp // 2), max_hp})
+        ]
+        cases = [
+            {"op": "quote", "request": {"current_hp": hp, "max_hp": max_hp, "status_effects": effects}}
+            for hp, max_hp, effects in grid
+        ]
         for (hp, max_hp, effects), observed in zip(grid, self.invoke(cases)):
             with self.subTest(hp=hp, max_hp=max_hp, effects=effects):
                 result = observed["result"]
@@ -129,12 +155,18 @@ class EndTurnStatusTests(unittest.TestCase):
     # }
     def test_quote_rejects_invalid_requests(self):
         good = {"current_hp": 10, "max_hp": 100, "status_effects": ["bleeding"]}
-        bad = [("invalid_end_turn_request", [1]), ("unsupported_end_turn_request", {**good, "extra": 1}),
-               ("invalid_end_turn_hp", {**good, "current_hp": -1}), ("invalid_end_turn_hp", {**good, "current_hp": 1.5}),
-               ("invalid_end_turn_hp", {**good, "current_hp": True}), ("invalid_end_turn_hp", {**good, "current_hp": "5"}),
-               ("invalid_end_turn_max_hp", {**good, "max_hp": None}), ("invalid_end_turn_hp", {k: v for k, v in good.items() if k != "current_hp"}),
-               ("invalid_status_effects", {**good, "status_effects": "bleeding"}),
-               ("invalid_status_effects", {**good, "status_effects": ["bleeding", 3]})]
+        bad = [
+            ("invalid_end_turn_request", [1]),
+            ("unsupported_end_turn_request", {**good, "extra": 1}),
+            ("invalid_end_turn_hp", {**good, "current_hp": -1}),
+            ("invalid_end_turn_hp", {**good, "current_hp": 1.5}),
+            ("invalid_end_turn_hp", {**good, "current_hp": True}),
+            ("invalid_end_turn_hp", {**good, "current_hp": "5"}),
+            ("invalid_end_turn_max_hp", {**good, "max_hp": None}),
+            ("invalid_end_turn_hp", {k: v for k, v in good.items() if k != "current_hp"}),
+            ("invalid_status_effects", {**good, "status_effects": "bleeding"}),
+            ("invalid_status_effects", {**good, "status_effects": ["bleeding", 3]}),
+        ]
         observed = self.invoke([{"op": "quote", "request": request} for _, request in bad])
         for (reason, _), item in zip(bad, observed):
             self.assertEqual(item["result"], {"ok": False, "reason": reason})
@@ -148,16 +180,33 @@ class EndTurnStatusTests(unittest.TestCase):
     def test_session_applies_once_per_round_and_respects_boundaries(self):
         allies = [self.unit("bleeder", 30), self.unit("clean", 20), self.unit("dying", 10)]
         enemies = [self.unit("foe", 5)]
-        statuses = {"allies": {"bleeder": ["bleeding", "bleeding"], "clean": [], "dying": ["bleeding"]}, "enemies": {"foe": ["bleeding"]}}
+        statuses = {
+            "allies": {"bleeder": ["bleeding", "bleeding"], "clean": [], "dying": ["bleeding"]},
+            "enemies": {"foe": ["bleeding"]},
+        }
         order = turn.participants(allies, enemies)
-        bleeder, clean, dying, foe = (turn.key("allies", "bleeder"), turn.key("allies", "clean"),
-                                      turn.key("allies", "dying"), turn.key("enemies", "foe"))
-        steps = [{"kind": "end_turn", "target": bleeder},
-                 {"kind": "round"}, {"kind": "end_turn", "target": bleeder}, {"kind": "end_turn", "target": bleeder},
-                 {"kind": "end_turn", "target": clean}, {"kind": "end_turn", "target": foe},
-                 {"kind": "damage", "target": dying, "amount": 99}, {"kind": "end_turn", "target": dying},
-                 {"kind": "begin", "order": [bleeder, clean, foe]}, {"kind": "round"}, {"kind": "flee", "target": foe}, {"kind": "end_turn", "target": foe},
-                 {"kind": "end_turn", "target": {"side": "allies", "id": "ghost"}}, {"kind": "end_turn", "target": 3}]
+        bleeder, clean, dying, foe = (
+            turn.key("allies", "bleeder"),
+            turn.key("allies", "clean"),
+            turn.key("allies", "dying"),
+            turn.key("enemies", "foe"),
+        )
+        steps = [
+            {"kind": "end_turn", "target": bleeder},
+            {"kind": "round"},
+            {"kind": "end_turn", "target": bleeder},
+            {"kind": "end_turn", "target": bleeder},
+            {"kind": "end_turn", "target": clean},
+            {"kind": "end_turn", "target": foe},
+            {"kind": "damage", "target": dying, "amount": 99},
+            {"kind": "end_turn", "target": dying},
+            {"kind": "begin", "order": [bleeder, clean, foe]},
+            {"kind": "round"},
+            {"kind": "flee", "target": foe},
+            {"kind": "end_turn", "target": foe},
+            {"kind": "end_turn", "target": {"side": "allies", "id": "ghost"}},
+            {"kind": "end_turn", "target": 3},
+        ]
         case = {"op": "session", "allies": allies, "enemies": enemies, "statuses": statuses, "order": order, "steps": steps}
         legacy = {**copy.deepcopy(case), "legacy": True, "steps": [{"kind": "round"}, {"kind": "end_turn", "target": bleeder}]}
         modern, old = self.invoke([case, legacy])
