@@ -78,4 +78,4 @@ Useful compact helpers:
 - Run focused tests first, then the full required suite before reporting completion.
 - Run `git diff --check` for local Git work.
 - Report materially relevant untested areas as **Unverified** instead of continuing open-ended exploration.
-- Use a feature branch/PR for repository changes. Do not merge a PR unless the user explicitly asks.
+- Use a feature branch/PR for every repository change. Merge each work unit's PR into `main` after review and CI pass; do not wait for a separate merge request. If review findings or CI failures remain, fix them before merging. Issue closing remains under the user's direction.
