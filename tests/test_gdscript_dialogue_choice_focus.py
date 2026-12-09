@@ -1,4 +1,5 @@
 """会話の選択肢が出ている間、方向入力で探索位置が動かない条件をソースで確認します。"""
+
 # {
 #   責務: [test_gdscript_dialogue_choice_focus: 選択肢の操作中は探索の移動処理を止める条件と、判定関数の存在を検査します]
 #   フィールド: []
@@ -23,8 +24,8 @@ class DialogueChoiceFocusTests(unittest.TestCase):
     # }
     def test_field_process_stops_movement_while_choices_have_focus(self):
         source = (fixture.ROOT / "gdscript/application/field_application.gd").read_text(encoding="utf-8")
-        process = source[source.index("func _process(delta: float)"):]
-        process = process[:process.index("\n\n")]
+        process = source[source.index("func _process(delta: float)") :]
+        process = process[: process.index("\n\n")]
         self.assertIn("chrome.choices_open()", process)
         self.assertIn("return", process)
 
@@ -36,8 +37,8 @@ class DialogueChoiceFocusTests(unittest.TestCase):
     # }
     def test_choices_open_requires_visible_panel_and_buttons(self):
         source = (fixture.ROOT / "gdscript/ui/field_chrome.gd").read_text(encoding="utf-8")
-        body = source[source.index("func choices_open() -> bool:"):]
-        body = body[:body.index("\n\n")]
+        body = source[source.index("func choices_open() -> bool:") :]
+        body = body[: body.index("\n\n")]
         self.assertIn("dialogue.visible", body)
         self.assertIn("dialogue_choices.get_child_count() > 0", body)
 
