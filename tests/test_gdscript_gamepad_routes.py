@@ -68,6 +68,12 @@ class GamepadRouteTests(unittest.TestCase):
             self.assertIn(
                 "PixelTheme.as_escape_key(event)", self._function_body(source, "func _input(event: InputEvent) -> void:"), path
             )
+        # 名簿・編成・プリセットは未処理入力で閉じるため、フィールドの未処理経路でも取消を変換する。
+        field = (fixture.ROOT / "gdscript/application/field_application.gd").read_text(encoding="utf-8")
+        self.assertIn(
+            "PixelTheme.as_escape_key(event)",
+            self._function_body(field, "func _unhandled_key_input(event: InputEvent) -> void:"),
+        )
 
     # {
     #   責務: [test_dpad_and_stick_share_field_direction_path: 十字キーとスティックが探索の方向判定に含まれることを確認します]
