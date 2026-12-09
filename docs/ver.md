@@ -45,6 +45,7 @@ Issue #194の続きとして、戦闘画面の表示部品を戦闘Sessionへつ
 
 追加したファイル: docs/戦闘シーン接続設計.md、docs/README.md。変更したファイル: docs/ver.md。
 
+
 # 136. Godot版の戦闘画面の表示部品を追加する
 
 Issue #77と戦闘UIの子Issue #194に沿って、Godot版の戦闘画面の表示部品を追加しました。ver#135の時点でGodot版には戦闘Sessionの数値契約だけがあり、戦闘を表示する画面がありませんでした。Python版の戦闘UIは、Godot版が完成するまで変更しません。
