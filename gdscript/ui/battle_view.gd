@@ -79,30 +79,36 @@ func _ready() -> void:
 #   戻り値: [result: なし]
 # }
 func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array) -> void:
+	# 前回の表示を先に破棄し、古い枠や古いボタンが残らないようにします。
 	_clear(_enemy_row, enemy_cards)
 	_clear(_ally_column, ally_rows)
 	_clear(_command_column, command_buttons)
 	var teams: Dictionary = session.get("teams", {})
+	# 敵は大きな枠で、受け取った順に並べます。非辞書の要素は表示せず読み飛ばします。
 	for member: Variant in teams.get("enemies", []):
 		if not member is Dictionary:
 			continue
 		var card := _member_box(member, statuses, "enemies", true)
 		_enemy_row.add_child(card)
 		enemy_cards.append(card)
+	# 味方は一行ずつ並べ、敵と同じく非辞書の要素を読み飛ばします。
 	for member: Variant in teams.get("allies", []):
 		if not member is Dictionary:
 			continue
 		var row := _member_box(member, statuses, "allies", false)
 		_ally_column.add_child(row)
 		ally_rows.append(row)
+	# コマンドは番号付きで作り、押下時に番号を通知します。1つ目へ初期フォーカスを置きます。
 	for index in commands.size():
 		var button := Style.button(str(commands[index]))
 		button.pressed.connect(func(): command_selected.emit(index))
 		_command_column.add_child(button)
 		command_buttons.append(button)
 	if not command_buttons.is_empty():
+		# 十字キーの循環と初期フォーカスは、コマンドが一つ以上あるときだけ設定します。
 		Style.cycle_focus(command_buttons)
 		command_buttons[0].grab_focus.call_deferred()
+	# ログは直近の行数だけを表示し、古い行は切り捨てます。
 	var shown: Array = log_lines.slice(maxi(0, log_lines.size() - LOG_LINES))
 	log_label.text = "\n".join(PackedStringArray(shown.map(func(line): return str(line))))
 
@@ -117,6 +123,7 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 #   戻り値: [result: なし]
 # }
 func _clear(parent: Control, list: Array) -> void:
+	# 子を親から外してから破棄し、同じフレームで二重に描画されないようにします。
 	for child in parent.get_children():
 		parent.remove_child(child)
 		child.queue_free()
@@ -138,6 +145,7 @@ func _clear(parent: Control, list: Array) -> void:
 #   戻り値: [result: 個体の表示枠]
 # }
 func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: bool) -> Control:
+	# 一体分の枠を作り、名前・HP・MP・状態の順に子を追加します。
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	if large:
@@ -145,6 +153,7 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var identity: Dictionary = member.get("identity", {})
 	var stats: Dictionary = member.get("stats", {})
+	# 逃走と戦闘不能は、名前の後ろの文字と淡い色で区別します。
 	var state := ""
 	if member.get("fled", false):
 		state = "  (にげた)"
@@ -152,6 +161,10 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 		state = "  (たおれた)"
 	var name_label := Label.new()
 	name_label.text = str(identity.get("name", "?")) + state
+	# 長い名前は折り返し、枠の最小幅を押し広げないようにします。
+	name_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	name_label.custom_minimum_size.x = 0
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if large:
 		name_label.add_theme_font_size_override("font_size", 24)
 	if not state.is_empty():
@@ -159,6 +172,7 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 	box.add_child(name_label)
 	box.add_child(_bar("HP", member.get("hp", 0), stats.get("hp", 0)))
 	box.add_child(_bar("MP", member.get("mp", 0), stats.get("mp", 0)))
+	# 状態があるときだけ、表示名の並びを一行で添えます。
 	var effects: Array = _effects_of(statuses, side, identity.get("id", ""))
 	if not effects.is_empty():
 		var line := Label.new()
@@ -179,12 +193,14 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 #   戻り値: [result: 一行の表示枠]
 # }
 func _bar(caption: String, current: int, maximum: int) -> Control:
+	# ラベル・横棒・数値を左から一行に並べます。
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	var tag := Label.new()
 	tag.text = caption
 	tag.custom_minimum_size.x = 28
 	line.add_child(tag)
+	# 横棒は最大値を1以上に補正し、現在値を0から最大値の範囲へ収めて描きます。
 	var gauge := ProgressBar.new()
 	gauge.show_percentage = false
 	gauge.custom_minimum_size = Vector2(80, 12)
@@ -214,6 +230,7 @@ func _bar(caption: String, current: int, maximum: int) -> Control:
 #   戻り値: [result: 状態の並び]
 # }
 func _effects_of(statuses: Dictionary, side: String, id: Variant) -> Array:
+	# 陣営の辞書を確かめてから個体の並びを取り出し、型が違えば空を返します。
 	var teams: Variant = statuses.get("teams", {})
 	var side_map: Variant = teams.get(side, {}) if teams is Dictionary else {}
 	var list: Variant = side_map.get(id, []) if side_map is Dictionary else []
@@ -227,4 +244,7 @@ func _effects_of(statuses: Dictionary, side: String, id: Variant) -> Array:
 #   戻り値: [result: 表示名]
 # }
 func _effect_name(effect: Variant) -> String:
-	return str(effect.get("id", "?")) if effect is Dictionary else str(effect)
+	# 辞書は表示名を優先し、表示名がなければidを使います。文字列はそのまま表示します。
+	if effect is Dictionary:
+		return str(effect.get("display_name", effect.get("id", "?")))
+	return str(effect)
