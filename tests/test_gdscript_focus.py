@@ -4,11 +4,9 @@
 # }
 from __future__ import annotations
 
-import subprocess
-
 import pytest
 
-from test_gdscript_bootstrap import GODOT, ROOT, run_godot
+from test_gdscript_bootstrap import GODOT, import_project, run_godot
 
 
 # {
@@ -22,16 +20,6 @@ from test_gdscript_bootstrap import GODOT, ROOT, run_godot
 # }
 @pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
 def test_real_godot_focus_rules(tmp_path):
-    imported = subprocess.run(
-        [str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--editor", "--import", "--quit"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
-    )
-    assert imported.returncode == 0, imported.stdout + imported.stderr
+    import_project(tmp_path)
     result = run_godot("res://tests/run_focus_probe.gd", tmp_path)
     assert result == {"ok": True, "failures": []}

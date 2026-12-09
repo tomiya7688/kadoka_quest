@@ -77,6 +77,15 @@ func _run() -> void:
 	Input.parse_input_event(down)
 	await process_frame
 	await process_frame
+	# 実行時のフォーカス位置で確認し、設定上のパスが正しいだけでは通さない（移動処理の回帰検査）。
+	_check(second.has_focus() and not first.has_focus(), "ui_focus_nextで次の部品へ実際に移る")
+	var up := InputEventAction.new()
+	up.action = "ui_focus_next"
+	up.pressed = true
+	Input.parse_input_event(up)
+	await process_frame
+	await process_frame
+	_check(first.has_focus() and not second.has_focus(), "最後の部品の次で先頭へ循環する")
 	_check(first.focus_next == first.get_path_to(second) and second.focus_next == second.get_path_to(first), "フォーカス移動が部品内で循環")
 	print("KADOKA_FOCUS_RESULT=" + JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
 	print(
