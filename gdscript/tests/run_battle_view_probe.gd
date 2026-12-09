@@ -92,6 +92,16 @@ func _run() -> void:
 	view.show_state({"teams": {"enemies": [null, 3, _member("e9", "ゴースト", 1, 0)], "allies": []}}, {"teams": null}, [], [])
 	await process_frame
 	_check(view.enemy_cards.size() == 1 and view.ally_rows.is_empty(), "辞書でない個体と不正な状態異常を無視して描画")
+	# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
+	var long_name := "とても長い名前の敵と味方が画面の幅を押し広げないことを確かめるための文字列です"
+	view.show_state({"teams": {"enemies": [_member("e7", long_name, 30, 0), _member("e8", long_name, 30, 0), _member("e9", long_name, 30, 0)], "allies": [_member("a7", long_name, 30, 0)]}}, {}, ["こうげき", "にげる"], [])
+	await process_frame
+	await process_frame
+	var fits := true
+	for card in view.enemy_cards:
+		fits = fits and card.get_global_rect().end.x <= 960.0
+	fits = fits and view.ally_rows[0].get_global_rect().end.x <= 960.0 and view.command_buttons[1].get_global_rect().end.x <= 960.0
+	_check(fits, "長い名前でも敵・味方・コマンドが横幅960内に収まる")
 	print("KADOKA_BATTLE_VIEW_RESULT=" + JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
 	print(
 		"KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"ok": failures.is_empty(), "failures": failures}))

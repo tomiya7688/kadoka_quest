@@ -80,6 +80,7 @@ func _ready() -> void:
 # }
 func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array) -> void:
 	# 前回の表示を先に破棄し、古い枠や古いボタンが残らないようにします。
+	# 理由: 再表示のたびに追加し続けると、古い枠が残って表示と操作対象がずれるためです。
 	_clear(_enemy_row, enemy_cards)
 	_clear(_ally_column, ally_rows)
 	_clear(_command_column, command_buttons)
@@ -99,6 +100,7 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 		_ally_column.add_child(row)
 		ally_rows.append(row)
 	# コマンドは番号付きで作り、押下時に番号を通知します。1つ目へ初期フォーカスを置きます。
+	# 理由: 押したボタンを番号で返すと、画面の並びが変わっても呼び出し側は対象を特定できるためです。
 	for index in commands.size():
 		var button := Style.button(str(commands[index]))
 		button.pressed.connect(func(): command_selected.emit(index))
@@ -109,6 +111,7 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 		Style.cycle_focus(command_buttons)
 		command_buttons[0].grab_focus.call_deferred()
 	# ログは直近の行数だけを表示し、古い行は切り捨てます。
+	# 理由: 行数を絞らないと長い戦闘で表示域を超え、最新の出来事が見えなくなるためです。
 	var shown: Array = log_lines.slice(maxi(0, log_lines.size() - LOG_LINES))
 	log_label.text = "\n".join(PackedStringArray(shown.map(func(line): return str(line))))
 
@@ -146,6 +149,7 @@ func _clear(parent: Control, list: Array) -> void:
 # }
 func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: bool) -> Control:
 	# 一体分の枠を作り、名前・HP・MP・状態の順に子を追加します。
+	# 理由: 名前を先頭に置くと、どの個体の数値かを読み間違えずに済むためです。
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	if large:
@@ -162,6 +166,7 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 	var name_label := Label.new()
 	name_label.text = str(identity.get("name", "?")) + state
 	# 長い名前は折り返し、枠の最小幅を押し広げないようにします。
+	# 理由: 最小幅を名前の長さで決めると、長い名前の個体が画面外へ押し出されるためです。
 	name_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	name_label.custom_minimum_size.x = 0
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -194,6 +199,7 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 # }
 func _bar(caption: String, current: int, maximum: int) -> Control:
 	# ラベル・横棒・数値を左から一行に並べます。
+	# 理由: HP・MPの行を揃えると、味方の一覧を縦に比べやすくなるためです。
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	var tag := Label.new()
