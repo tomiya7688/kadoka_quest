@@ -26,9 +26,7 @@ func _initialize() -> void:
 	var results: Array = []
 	for request: Dictionary in payload.get("cases", []):
 		results.append(_quote(request) if request["op"] == "quote" else _session(request))
-	print(
-		"KADOKA_END_TURN_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"results": results}))
-	)
+	print("KADOKA_END_TURN_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"results": results})))
 	quit(0)
 
 
@@ -67,9 +65,7 @@ func _session(request: Dictionary) -> Dictionary:
 	if request.get("legacy", false):
 		started = session.start(request["allies"], request["enemies"])
 	else:
-		started = session.start_with_statuses(
-			request["allies"], request["enemies"], request["statuses"]
-		)
+		started = session.start_with_statuses(request["allies"], request["enemies"], request["statuses"])
 	session.begin_round(request["order"])
 	var steps: Array = []
 	for step: Dictionary in request["steps"]:
@@ -79,9 +75,7 @@ func _session(request: Dictionary) -> Dictionary:
 				# 全員の行動を取得・完了し、ラウンドを終端へ進めます。
 				var guard := 0
 				while session.snapshot()["phase"] == "round_active" and guard < 20:
-					var ticket: Dictionary = session.next_actor().get("pending", {}).get(
-						"ticket", {}
-					)
+					var ticket: Dictionary = session.next_actor().get("pending", {}).get("ticket", {})
 					if ticket.is_empty():
 						break
 					session.claim(ticket)

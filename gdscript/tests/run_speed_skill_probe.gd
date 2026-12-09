@@ -31,23 +31,13 @@ func _initialize() -> void:
 		quit(2)
 		return
 	if payload.get("performance", false):
-		print(
-			(
-				"KADOKA_SPEED_SKILL_RESULT="
-				+ Marshalls.utf8_to_base64(JSON.stringify(Benchmark.new().measure(payload)))
-			)
-		)
+		print("KADOKA_SPEED_SKILL_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(Benchmark.new().measure(payload))))
 		quit(0)
 		return
 	var results: Array = []
 	for request: Dictionary in payload.get("cases", []):
 		results.append(_case(request))
-	print(
-		(
-			"KADOKA_SPEED_SKILL_RESULT="
-			+ Marshalls.utf8_to_base64(JSON.stringify({"results": results}))
-		)
-	)
+	print("KADOKA_SPEED_SKILL_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"results": results})))
 	quit(0)
 
 
@@ -64,9 +54,7 @@ func _case(request: Dictionary) -> Dictionary:
 	var before := JSON.stringify(request)
 	var input := request.duplicate(true)
 	var joined: bool = input.get("joined", false)
-	var session: RefCounted = (
-		Application.new(Repository.new(input["project_root"])) if joined else Session.new()
-	)
+	var session: RefCounted = Application.new(Repository.new(input["project_root"])) if joined else Session.new()
 	var statuses := {"allies": {}, "enemies": {}}
 	var started: Dictionary
 	var configured := {"ok": true}
@@ -77,24 +65,16 @@ func _case(request: Dictionary) -> Dictionary:
 			for record: Dictionary in input["records"][side]:
 				statuses[side][record["monster"]["id"]] = []
 		started = session.start_with_statuses(
-			input["records"]["allies"],
-			input["records"]["enemies"],
-			input["order"],
-			statuses,
-			input.get("multipliers")
+			input["records"]["allies"], input["records"]["enemies"], input["order"], statuses, input.get("multipliers")
 		)
 		if input.get("legacy", false):
 			session = Application.new(Repository.new(input["project_root"]))
-			started = session.start(
-				input["records"]["allies"], input["records"]["enemies"], input["order"]
-			)
+			started = session.start(input["records"]["allies"], input["records"]["enemies"], input["order"])
 	else:
 		for side in ["allies", "enemies"]:
 			for member: Dictionary in input[side]:
 				statuses[side][member["identity"]["id"]] = []
-		started = session.start_with_statuses(
-			input["allies"], input["enemies"], statuses, input.get("multipliers")
-		)
+		started = session.start_with_statuses(input["allies"], input["enemies"], statuses, input.get("multipliers"))
 		var teams := {}
 		for side in ["allies", "enemies"]:
 			teams[side] = []
@@ -102,8 +82,7 @@ func _case(request: Dictionary) -> Dictionary:
 				teams[side].append(
 					{
 						"snapshot": member,
-						"skill_ids":
-						input["learned"].get(side, {}).get(member["identity"]["id"], []),
+						"skill_ids": input["learned"].get(side, {}).get(member["identity"]["id"], []),
 						"equipment": {}
 					}
 				)
@@ -155,17 +134,9 @@ func _step(session: RefCounted, action: RefCounted, step: Dictionary, joined: bo
 				# JSON由来のfloat票でも内部票と同じ行動として扱われるか確認します。
 				for field in ["round", "slot"]:
 					skill_request["ticket"][field] = float(skill_request["ticket"][field])
-			return (
-				session.resolve_speed_skill(skill_request)
-				if joined
-				else action.resolve(skill_request)
-			)
+			return session.resolve_speed_skill(skill_request) if joined else action.resolve(skill_request)
 		"raw":
-			return (
-				session.resolve_speed_skill(step["request"])
-				if joined
-				else action.resolve(step["request"])
-			)
+			return session.resolve_speed_skill(step["request"]) if joined else action.resolve(step["request"])
 		"pay_mp":
 			return session.pay_mp(step["target"], step["cost"])
 		"restore_mp":

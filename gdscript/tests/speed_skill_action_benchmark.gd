@@ -44,8 +44,7 @@ func _init() -> void:
 			var speed := (8 - index if side == "allies" else 4 - index) * 10
 			var snapshot := {
 				"identity": {"id": id, "species_id": "slime", "name": id},
-				"stats":
-				{"hp": 100, "mp": 100, "attack": 10, "defense": 10, "magic": 10, "speed": speed},
+				"stats": {"hp": 100, "mp": 100, "attack": 10, "defense": 10, "magic": 10, "speed": speed},
 				"hp": 100,
 				"mp": 100,
 				"alive": true,
@@ -106,12 +105,7 @@ func measure(payload: Dictionary) -> Dictionary:
 func _stage() -> void:
 	if _position == 8:
 		_session = Session.new()
-		assert(
-			(
-				_session
-				. start_with_statuses(_snapshots["allies"], _snapshots["enemies"], _statuses)["ok"]
-			)
-		)
+		assert(_session.start_with_statuses(_snapshots["allies"], _snapshots["enemies"], _statuses)["ok"])
 		_action = SpeedAction.new(_session)
 		assert(_action.start(_teams, _skills)["ok"])
 		assert(_session.begin_round(_order)["ok"])
@@ -124,9 +118,7 @@ func _stage() -> void:
 		_position = 0
 	var ticket: Dictionary = _session.next_actor()["pending"]["ticket"]
 	var actor: Dictionary = ticket["actor"]
-	var result: Dictionary = _action.resolve(
-		{"ticket": ticket, "skill_id": "piora", "duration_roll": 4}
-	)
+	var result: Dictionary = _action.resolve({"ticket": ticket, "skill_id": "piora", "duration_roll": 4})
 	# 期待は固定順と固定倍率だけから作り、製品の速度snapshotから逆算しません。
 	var applied := {"speed_multiplier": 1.5, "remaining_turns": 4, "baseline_multiplier": 1.0}
 	_expected["teams"][actor["side"]][actor["id"]] = applied.duplicate()
@@ -148,9 +140,7 @@ func _stage() -> void:
 		and (
 			(
 				_session
-				. snapshot()["teams"][actor["side"] if actor["side"] == "allies" else "enemies"][int(
-					actor["id"].substr(7)
-				)]["mp"]
+				. snapshot()["teams"][actor["side"] if actor["side"] == "allies" else "enemies"][int(actor["id"].substr(7))]["mp"]
 			)
 			== 95
 		)
