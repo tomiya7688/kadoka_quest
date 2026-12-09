@@ -125,23 +125,26 @@ func _run() -> void:
 	_check(view.enemy_cards.size() == 1 and view.ally_rows.is_empty(), "辞書でない個体と不正な状態異常を無視して描画")
 	# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
 	var long_name := "とても長い名前の敵と味方が画面の幅を押し広げないことを確かめるための文字列です"
-	view.show_state(
-		{
-			"teams":
+	(
+		view
+		. show_state(
 			{
-				# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
-				"enemies":
-				[
-					_member("e7", long_name, 30, 0),
-					_member("e8", long_name, 30, 0),
-					_member("e9", long_name, 30, 0)
-				],
-				"allies": [_member("a7", long_name, 30, 0)]
-			}
-		},
-		{},
-		["こうげき", "にげる"],
-		[]
+				"teams":
+				{
+					# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
+					"enemies":
+					[
+						_member("e7", long_name, 30, 0),
+						_member("e8", long_name, 30, 0),
+						_member("e9", long_name, 30, 0)
+					],
+					"allies": [_member("a7", long_name, 30, 0)]
+				}
+			},
+			{},
+			["こうげき", "にげる"],
+			[]
+		)
 	)
 	await process_frame
 	await process_frame
