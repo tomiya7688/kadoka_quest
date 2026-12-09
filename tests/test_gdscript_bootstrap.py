@@ -1,4 +1,5 @@
 """Execute the real Godot port against the Python reference; never substitute results."""
+
 # {
 #   責務: [test_gdscript_bootstrap: Execute the real Godot port against the Python reference; never substitute results.]
 #   フィールド: []
@@ -54,12 +55,22 @@ def run_godot(script: str, content_root: Path, fixture: Path | None = None) -> d
     if fixture is not None:
         command.extend(["--", str(fixture)])
     environment = dict(
-        os.environ, KADOKA_CONTENT_ROOT=str(content_root), KADOKA_SAVE_DIR=str(content_root / "savedata"),
-        KADOKA_GDSCRIPT_SAVE_ROOT=str(content_root / "savedata"), KADOKA_GDSCRIPT_SAVE_NAME="default",
+        os.environ,
+        KADOKA_CONTENT_ROOT=str(content_root),
+        KADOKA_SAVE_DIR=str(content_root / "savedata"),
+        KADOKA_GDSCRIPT_SAVE_ROOT=str(content_root / "savedata"),
+        KADOKA_GDSCRIPT_SAVE_NAME="default",
     )
     completed = subprocess.run(
-        command, cwd=content_root, env=environment, text=True, encoding="utf-8",
-        errors="replace", capture_output=True, timeout=30, check=False,
+        command,
+        cwd=content_root,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        timeout=30,
+        check=False,
     )
     if completed.returncode or "SCRIPT ERROR" in completed.stderr or "ERROR:" in completed.stderr:
         raise AssertionError(f"Godot failed ({completed.returncode}):\n{completed.stdout[-1000:]}\n{completed.stderr}")
@@ -68,8 +79,51 @@ def run_godot(script: str, content_root: Path, fixture: Path | None = None) -> d
         if line.startswith(prefix):
             # Windows Godot console output can use the active ANSI codepage.
             # The engine emits an ASCII envelope around UTF-8 JSON, not lossy text.
-            return json.loads(base64.b64decode(line[len(prefix):]).decode("utf-8"))
+            return json.loads(base64.b64decode(line[len(prefix) :]).decode("utf-8"))
     raise AssertionError(f"No real-engine result: {completed.stdout}\n{completed.stderr}")
+
+
+# {
+#   責務: [import_project: 実Godotのリソースimportを、同じ作業フォルダへ同時に書かないよう直列化して実行します。]
+#   処理: [
+#     1: 作業フォルダの排他ロックを、ディレクトリの作成が成功するまで待ちます。
+#     2: ロックを保持したままGodotの--importを実行し、終了コードとSCRIPT ERRORを検査します。
+#     3: 成否に関わらずロックを解放します。
+#   ]
+#   引数: [content_root: Godotを起動する作業フォルダ（Path）]
+#   戻り値: [result: なし。失敗時はAssertionErrorを送出します]
+# }
+def import_project(content_root: Path) -> None:
+    import subprocess
+    import tempfile
+    import time
+
+    # 理由: 複数のpytestが同じgdscriptフォルダの.godotキャッシュを同時に書くと、どちらかのimportが壊れるためです。
+    lock = Path(tempfile.gettempdir()) / "kadoka_godot_import.lock"
+    deadline = time.monotonic() + 300
+    while True:
+        try:
+            os.mkdir(lock)
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise AssertionError("Godotのimportロックが解放されません: " + str(lock))
+            time.sleep(0.2)
+    try:
+        imported = subprocess.run(
+            [str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--editor", "--import", "--quit"],
+            cwd=content_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+    finally:
+        os.rmdir(lock)
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    assert "SCRIPT ERROR" not in imported.stderr, imported.stderr
 
 
 # {
@@ -85,8 +139,12 @@ class GDScriptLayoutTests(unittest.TestCase):
     # }
     def test_language_boundaries_and_launchable_scene_exist(self) -> None:
         for relative in (
-            "python/README.md", "unity/README.md", "gdscript/README.md",
-            "gdscript/project.godot", "gdscript/scenes/field.tscn", "gdscript/scenes/title.tscn",
+            "python/README.md",
+            "unity/README.md",
+            "gdscript/README.md",
+            "gdscript/project.godot",
+            "gdscript/scenes/field.tscn",
+            "gdscript/scenes/title.tscn",
         ):
             self.assertTrue((ROOT / relative).is_file(), relative)
         # 起動はタイトル画面から始まり、タイトル画面がセーブ名を決めてからフィールド画面へ切り替えます。
@@ -165,8 +223,12 @@ class GDScriptRuntimeTests(unittest.TestCase):
         #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
         # }
         def add(
-            group: str, world: dict, operation: str, args: list,
-            visible: list | None = None, hidden: list | None = None,
+            group: str,
+            world: dict,
+            operation: str,
+            args: list,
+            visible: list | None = None,
+            hidden: list | None = None,
         ) -> None:
             rules = FieldEngine(world, cls.blocks)
             operations = {
@@ -179,10 +241,16 @@ class GDScriptRuntimeTests(unittest.TestCase):
             }
             cls.groups.setdefault(group, []).append(len(cls.cases))
             cls.expected.append({"value": operations[operation](), "mutated": False})
-            cls.cases.append({
-                "map": world, "blocks": cls.blocks, "operation": operation,
-                "args": args, "visible": visible or [], "hidden": hidden or [],
-            })
+            cls.cases.append(
+                {
+                    "map": world,
+                    "blocks": cls.blocks,
+                    "operation": operation,
+                    "args": args,
+                    "visible": visible or [],
+                    "hidden": hidden or [],
+                }
+            )
 
         world = {"width": 3, "height": 3, "tiles": [["path"] * 3 for _ in range(3)], "events": []}
         add("collision", world, "move", [0, 0, -1, 0, "front"])
@@ -193,10 +261,19 @@ class GDScriptRuntimeTests(unittest.TestCase):
         wall = dict(world, tiles=[["path", "wall", "missing"]] + world["tiles"][1:])
         add("collision", wall, "move", [0, 0, 1, 0, "front"])
         add("collision", wall, "move", [1, 0, 1, 0, "front"])
-        blocked = dict(world, events=[{
-            "id": "rock", "x": 1, "y": 0, "blocking": True,
-            "type": "transition", "activation": "interact",
-        }])
+        blocked = dict(
+            world,
+            events=[
+                {
+                    "id": "rock",
+                    "x": 1,
+                    "y": 0,
+                    "blocking": True,
+                    "type": "transition",
+                    "activation": "interact",
+                }
+            ],
+        )
         add("collision", blocked, "move", [0, 0, 1, 0, "front"])
         add("collision", blocked, "move", [0, 0, 1, 0, "front"], [character])
         rng = random.Random(111)
@@ -214,8 +291,12 @@ class GDScriptRuntimeTests(unittest.TestCase):
         for args in ((0, 0, "player_walkable"), (1, 0, "player_walkable"), (-1, 0, "enemy_walkable"), (0, 1, "missing")):
             add("queries", wall, "tile", list(args))
         for start, target in (
-            ([0, 0], [2, 0]), ([0, 1], [2, 1]), ([0, 0], [0, 2]),
-            ([0, 0], [2, 2]), ([0, 0], [0, 0]), ([2, 1], [0, 1]),
+            ([0, 0], [2, 0]),
+            ([0, 1], [2, 1]),
+            ([0, 0], [0, 2]),
+            ([0, 0], [2, 2]),
+            ([0, 0], [0, 0]),
+            ([2, 1], [0, 1]),
         ):
             add("queries", wall, "path", [start, target, "player_walkable"])
         fixture = cls.content / "contracts.json"
