@@ -63,12 +63,7 @@ func _run() -> void:
 		"teams":
 		{
 			"enemies": [_member("e1", "スライム", 30, 0), _member("e2", "ゴブリン", 0, 0)],
-			"allies":
-			[
-				_member("a1", "ゆうしゃ", 18, 5),
-				_member("a2", "まほう", 30, 10),
-				_member("a3", "にげた子", 9, 3, true)
-			],
+			"allies": [_member("a1", "ゆうしゃ", 18, 5), _member("a2", "まほう", 30, 10), _member("a3", "にげた子", 9, 3, true)],
 		},
 	}
 	var statuses := {"teams": {"allies": {"a1": ["poison", {"id": "sleep"}]}, "enemies": {}}}
@@ -82,28 +77,10 @@ func _run() -> void:
 	_check(view.enemy_cards[0].get_global_rect().position.y < ally_top, "敵を味方より上段に置く")
 	_check(ally_top < 540 and view.command_buttons[3].get_global_rect().end.y <= 540, "味方とコマンドが画面内")
 	_check(view.command_buttons[3].get_global_rect().end.x <= 960, "コマンドの右端が画面内")
-	_check(
-		(
-			_all_text(view.enemy_cards[0]).contains("スライム")
-			and _all_text(view.enemy_cards[0]).contains("30/30")
-		),
-		"敵の名前とHPを表示"
-	)
+	_check(_all_text(view.enemy_cards[0]).contains("スライム") and _all_text(view.enemy_cards[0]).contains("30/30"), "敵の名前とHPを表示")
 	_check(_all_text(view.enemy_cards[1]).contains("たおれた"), "倒れた敵の理由を表示")
-	_check(
-		(
-			_all_text(view.ally_rows[0]).contains("18/30")
-			and _all_text(view.ally_rows[0]).contains("5/10")
-		),
-		"味方のHP/MPを表示"
-	)
-	_check(
-		(
-			_all_text(view.ally_rows[0]).contains("poison")
-			and _all_text(view.ally_rows[0]).contains("sleep")
-		),
-		"状態を一行で表示"
-	)
+	_check(_all_text(view.ally_rows[0]).contains("18/30") and _all_text(view.ally_rows[0]).contains("5/10"), "味方のHP/MPを表示")
+	_check(_all_text(view.ally_rows[0]).contains("poison") and _all_text(view.ally_rows[0]).contains("sleep"), "状態を一行で表示")
 	_check(_all_text(view.ally_rows[2]).contains("にげた"), "逃げた味方の理由を表示")
 	_check(view.log_label.text == "3\n4\n5", "ログは最後の3行だけ")
 	_check(view.command_buttons[0].has_focus(), "先頭のコマンドへフォーカス")
@@ -111,16 +88,8 @@ func _run() -> void:
 	_check(picked == [2], "選んだコマンドの順番を通知")
 	view.show_state(session, {}, [], [])
 	await process_frame
-	_check(
-		view.command_buttons.is_empty() and view.log_label.text == "" and enemy_h > 0.0,
-		"再表示でコマンドとログを持ち越さない"
-	)
-	view.show_state(
-		{"teams": {"enemies": [null, 3, _member("e9", "ゴースト", 1, 0)], "allies": []}},
-		{"teams": null},
-		[],
-		[]
-	)
+	_check(view.command_buttons.is_empty() and view.log_label.text == "" and enemy_h > 0.0, "再表示でコマンドとログを持ち越さない")
+	view.show_state({"teams": {"enemies": [null, 3, _member("e9", "ゴースト", 1, 0)], "allies": []}}, {"teams": null}, [], [])
 	await process_frame
 	_check(view.enemy_cards.size() == 1 and view.ally_rows.is_empty(), "辞書でない個体と不正な状態異常を無視して描画")
 	# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
@@ -133,11 +102,7 @@ func _run() -> void:
 				{
 					# 長い名前でも枠や並びが広がって画面外へ出ないことを確認する（折り返し・最小幅の回帰検査）。
 					"enemies":
-					[
-						_member("e7", long_name, 30, 0),
-						_member("e8", long_name, 30, 0),
-						_member("e9", long_name, 30, 0)
-					],
+					[_member("e7", long_name, 30, 0), _member("e8", long_name, 30, 0), _member("e9", long_name, 30, 0)],
 					"allies": [_member("a7", long_name, 30, 0)]
 				}
 			},
@@ -157,19 +122,9 @@ func _run() -> void:
 		and view.command_buttons[1].get_global_rect().end.x <= 960.0
 	)
 	_check(fits, "長い名前でも敵・味方・コマンドが横幅960内に収まる")
+	print("KADOKA_BATTLE_VIEW_RESULT=" + JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
 	print(
-		(
-			"KADOKA_BATTLE_VIEW_RESULT="
-			+ JSON.stringify({"ok": failures.is_empty(), "failures": failures})
-		)
-	)
-	print(
-		(
-			"KADOKA_CONTRACT_RESULT="
-			+ Marshalls.utf8_to_base64(
-				JSON.stringify({"ok": failures.is_empty(), "failures": failures})
-			)
-		)
+		"KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
 	)
 	surface.queue_free()
 	await process_frame
