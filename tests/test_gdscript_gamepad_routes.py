@@ -1,4 +1,5 @@
 """ゲームパッドの取消・移動・起動時の割当が、キーボードと同じ経路へ入ることをソースで確認します。"""
+
 # {
 #   責務: [test_gdscript_gamepad_routes: テーマ生成の副作用除去、取消の擬似Escape変換、十字キーの移動判定を検査します]
 #   フィールド: []
@@ -64,7 +65,9 @@ class GamepadRouteTests(unittest.TestCase):
     def test_cancel_button_reaches_escape_routes(self):
         for path in ("gdscript/application/title_application.gd", "gdscript/application/field_application.gd"):
             source = (fixture.ROOT / path).read_text(encoding="utf-8")
-            self.assertIn("PixelTheme.as_escape_key(event)", self._function_body(source, "func _input(event: InputEvent) -> void:"), path)
+            self.assertIn(
+                "PixelTheme.as_escape_key(event)", self._function_body(source, "func _input(event: InputEvent) -> void:"), path
+            )
 
     # {
     #   責務: [test_dpad_and_stick_share_field_direction_path: 十字キーとスティックが探索の方向判定に含まれることを確認します]
