@@ -143,9 +143,8 @@ class GdscriptSkillChoiceTest(unittest.TestCase):
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
     # }
+    @unittest.skipUnless(GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real Godot skill choice check")
     def test_godot_choice_matches_python_reference(self) -> None:
-        if not GODOT:
-            self.fail("UNVERIFIED: set KADOKA_GODOT_EXECUTABLE to run the Godot skill choice check")
         cases = make_cases(seed=20260701, count=300)
         expected = []
         for case in cases:
