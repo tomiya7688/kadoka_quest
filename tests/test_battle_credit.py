@@ -12,6 +12,10 @@ from kadoka_quest.core.battle_credit import ActionRecord, actor_records, distrib
 from kadoka_quest.core.battle_evaluation import evaluate_contribution
 
 
+# {
+#   責務: [EvaluationTests: 寄与の評価が重みに従い有界であることを確認するテストです]
+#   フィールド: []
+# }
 class EvaluationTests(unittest.TestCase):
     """重みによって寄与の大きさが変わり、結果は有界であることを確認します。"""
 
@@ -41,6 +45,10 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(value, 1.0)
 
 
+# {
+#   責務: [CreditTests: 勝敗の配分が比率・符号・ゼロ寄与の扱いを保つことを確認するテストです]
+#   フィールド: []
+# }
 class CreditTests(unittest.TestCase):
     """勝敗の配分が、個体ごとの合計と符号を保つことを確認します。"""
 

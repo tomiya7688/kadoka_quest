@@ -8,17 +8,17 @@ from dataclasses import dataclass
 from typing import Iterable, Sequence
 
 
+# {
+#   責務: [ActionRecord: 一行動の寄与量と文脈を、個体ごとに保持する不変の記録を表す]
+#   フィールド: [
+#     actor_id: 行動した個体のID（str）
+#     skill_id: 実行したコマンド（スキル）のID（str）
+#     contribution: 評価で求めた寄与量（float）
+#     context_tags: 行動時点の文脈タグ（tuple[str, ...]）
+#   ]
+# }
 @dataclass(frozen=True)
 class ActionRecord:
-    # {
-    #   責務: [ActionRecord: 一行動の寄与量と文脈を、個体ごとに保持する不変の記録を表す]
-    #   フィールド: [
-    #     actor_id: 行動した個体のID（str）
-    #     skill_id: 実行したコマンド（スキル）のID（str）
-    #     contribution: 評価で求めた寄与量（float）
-    #     context_tags: 行動時点の文脈タグ（tuple[str, ...]）
-    #   ]
-    # }
     actor_id: str
     skill_id: str
     contribution: float

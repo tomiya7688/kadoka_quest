@@ -31,16 +31,16 @@ WEIGHT_KEYS = ("damage", "survival", "support", "mp_care")
 #   戻り値: [contribution: 寄与量（-1.0〜1.0、float）。入力は変更しない]
 # }
 def evaluate_contribution(weights: Mapping[str, Any], observation: Mapping[str, Any]) -> float:
-    def weight(key: str) -> float:
-        return float(weights.get(key, 0.5))
-
-    def value(key: str) -> float:
-        return float(observation.get(key, 0.0))
-
+    # 欠けた重みは中立の0.5、欠けた観測は0として扱う。
+    damage = float(weights.get("damage", 0.5))
+    survival = float(weights.get("survival", 0.5))
+    support = float(weights.get("support", 0.5))
+    mp_care = float(weights.get("mp_care", 0.5))
     total = (
-        weight("damage") * value("enemy_hp_loss_ratio")
-        + weight("survival") * (value("ally_hp_gain_ratio") + value("prevented_damage_ratio"))
-        + weight("support") * value("support_ratio")
-        - weight("mp_care") * value("mp_spent_ratio")
+        damage * float(observation.get("enemy_hp_loss_ratio", 0.0))
+        + survival
+        * (float(observation.get("ally_hp_gain_ratio", 0.0)) + float(observation.get("prevented_damage_ratio", 0.0)))
+        + support * float(observation.get("support_ratio", 0.0))
+        - mp_care * float(observation.get("mp_spent_ratio", 0.0))
     )
     return max(-1.0, min(1.0, total))
