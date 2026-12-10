@@ -33,6 +33,16 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 147. GDScriptのスキル選択（AI採点）を純粋契約として移植する
+
+Pythonの`BattleInference.choose`を`SkillChoiceContract.choose`として移植しました。乱数は呼び出し側が事前に引いた値の列で受け取り、Pythonの`uniform`と同じ式で揺らぎを作ります。速度強化スキル（種別`buff`）も同じ採点を受けます。
+
+検証: `tests/test_gdscript_skill_choice.py`が、全採点分岐を含む300ケースで実Godotの選択をPython参照と一件ずつ照合します。揺らぎの係数を外すと失敗することも確認しました。
+
+未接続: 戦闘シーン・AIへの接続。
+
+変更したファイル: gdscript/engine/skill_choice_contract.gd、gdscript/tests/run_skill_choice_probe.gd、tests/test_gdscript_skill_choice.py、docs/{GDScriptスキル選択契約,GDScript移行実装単位,CODEMAP,ver}.md。
+
 # 146. 終了時状態ダメージの専用性能検査を追加する
 
 出血付き八体のラウンド終端適用を、実GodotのSessionで測定する専用検査を追加しました。`check_gdscript_end_turn_status.py`は、一バッチ八回の`apply_end_turn_status`の中央値を3000us以内で確認します。
