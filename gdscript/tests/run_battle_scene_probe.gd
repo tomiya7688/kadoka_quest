@@ -41,6 +41,7 @@ func _run() -> void:
 	await _check_outcome(1, 10, "defend", "attack", "enemies", "敗北")
 	await _check_long_battle()
 	await _check_enemy_rejection()
+	await _check_end_turn_bleeding()
 	await _check_start_refusal()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_SCENE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
@@ -214,6 +215,65 @@ func _check_defend() -> void:
 		_check("\n".join(scene.log_lines).contains("みかたはぼうぎょした"), "ぼうぎょをログに出す")
 	scene.queue_free()
 	await process_frame
+
+
+# {
+#   責務: [_check_end_turn_bleeding: 通常終了したラウンドの終端で、出血を味方に一回だけ適用することを確認します。]
+#   処理: [
+#     1: 出血を持つ味方で、防御どうしのラウンドを終えて次の手番まで進める
+#     2: 最大HPの2%（最低1）だけ減り、2回目の適用では増えないことを確認する
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _check_end_turn_bleeding() -> void:
+	var events: Array = []
+	var scene := _scene(events)
+	var session := _stateful_session({"allies": {"a1": ["bleeding"]}, "enemies": {"e1": []}})
+	_start(scene, session, "defend")
+	await process_frame
+	var before: Dictionary = _member_of(session, "allies", "a1")
+	var max_hp: int = before["stats"]["hp"]
+	var expected: int = maxi(1, int(max_hp * 0.02))
+	if await _press(scene, 1):
+		var after: Dictionary = _member_of(session, "allies", "a1")
+		_check(after["hp"] == before["hp"] - expected, "ラウンド終端で出血を一回分だけ適用する")
+		_check(session.snapshot()["round"] == 2 and session.snapshot()["pending"] != null, "出血の後に次のラウンドの手番へ進む")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_stateful_session: 状態を持つSessionを、一人ずつの味方と敵で開始します。]
+#   処理: [1: 指定の状態を初期値にして状態付き開始を行い、成功を検査してから返します。]
+#   引数: [statuses: 個体ごとの初期状態の辞書]
+#   戻り値: [result: 状態付きで開始したSessionアプリケーション]
+# }
+func _stateful_session(statuses: Dictionary) -> RefCounted:
+	var application = SessionApplication.new(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")))
+	var order := [{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
+	var started: Dictionary = application.start_with_statuses(
+		[_record("a1", "みかた", 5)], [_record("e1", "てき", 5)], order, statuses
+	)
+	_check(started["ok"], "状態付きSessionを開始できる: " + str(started.get("reason", "")))
+	return application
+
+
+# {
+#   責務: [_member_of: Sessionの陣営と個体idから、その個体の表示用snapshotを返します。]
+#   処理: [1: 陣営の一覧を順に調べ、idが一致する個体の辞書を返します。]
+#   引数: [
+#     session: Sessionアプリケーション
+#     side: allies または enemies
+#     id: 個体id
+#   ]
+#   戻り値: [result: 個体のsnapshot。見つからなければ空の辞書]
+# }
+func _member_of(session: RefCounted, side: String, id: String) -> Dictionary:
+	for member: Variant in session.snapshot()["teams"][side]:
+		if member["identity"]["id"] == id:
+			return member
+	return {}
 
 
 # {

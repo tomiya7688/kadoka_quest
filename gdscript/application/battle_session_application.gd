@@ -213,6 +213,16 @@ func next_actor() -> Dictionary:
 
 
 # {
+#   責務: [apply_end_turn_status: 終了時状態ダメージの一回分の適用をbattle_session.gdの戦闘状態へ委譲します]
+#   処理: [1: 個体のside・idを渡し、通常終了したラウンドで未適用なら出血ダメージを適用させ、結果または拒否理由を返します]
+#   引数: [key: 対象のside/idだけの辞書（Variant）]
+#   戻り値: [result: 適用結果、対象外の通知、または拒否理由を含む結果（Dictionary）]
+# }
+func apply_end_turn_status(key: Variant) -> Dictionary:
+	return _session.apply_end_turn_status(key)
+
+
+# {
 #   責務: [resolve_normal_attack: 明示された通常攻撃要求の検証とHPへの反映をnormal_attack_action.gdの行動処理へ委譲します]
 #   処理: [1: 初期化済みのnormal_attack_action.gdの行動処理へ要求を渡し、未初期化なら理由not_initializedを返します]
 #   引数: [request: 通常攻撃の行動予約識別子ticket・対象・スキルID・会心判定値・威力の乱数を含む要求（Variant）]

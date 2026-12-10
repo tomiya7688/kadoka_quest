@@ -33,6 +33,14 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 145. 終了時の状態ダメージを戦闘シーンのラウンド終端へ接続する
+
+GDScriptの戦闘シーンは、通常終了したラウンドだけ、次の行動順を作る前に終了時の状態ダメージを適用するようになりました。Pythonの終端処理と同じく、味方を先に、敵を後に、一個体ずつ`apply_end_turn_status`を呼びます。途中決着したラウンドでは適用しません。状態を設定していない戦闘は、適用の対象が存在しないため省略します。
+
+検証: `gdscript/tests/run_battle_scene_probe.gd`に、出血を持つ味方で防御どうしのラウンドを終える検査を追加しました。最大HPの2%（最低1）だけ減ることを確認します。適用を外すと検査が失敗することも確認しました。
+
+変更したファイル: gdscript/application/battle_scene_application.gd、gdscript/application/battle_session_application.gd、gdscript/tests/run_battle_scene_probe.gd、docs/{GDScript終了時状態ダメージ契約,GDScript移行実装単位,ver}.md。
+
 # 144. Godot版の戦闘画面を戦闘Sessionへ接続する
 
 Issue #194の続きとして、戦闘画面の表示部品を戦闘Sessionへ接続しました。味方の手番で「こうげき」「ぼうぎょ」を選ぶと行動を解決し、ラウンドを進めて、決着まで表示します。敵の行動と乱数は呼び出し側が渡します。フィールドからの遷移、行動対象の選択、敵AIは含みません。

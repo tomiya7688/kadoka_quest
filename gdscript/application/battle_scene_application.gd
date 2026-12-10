@@ -112,6 +112,12 @@ func _advance() -> void:
 					_halt(_reason_of(enemy_result))
 					return
 			"between_rounds", "round_finished":
+				# 通常終了したラウンドだけ、次の行動順を作る前に終了時の状態ダメージを一回ずつ適用します。
+				if step["status"] == "round_finished":
+					var ticked: Dictionary = _apply_end_turn_statuses()
+					if not ticked["ok"]:
+						_halt(_reason_of(ticked))
+						return
 				var begun: Dictionary = _session.begin_round(_shuffled_participants())
 				if not begun["ok"]:
 					_halt(_reason_of(begun))
@@ -122,6 +128,34 @@ func _advance() -> void:
 			_:
 				_halt("unknown_session_status")
 				return
+
+
+# {
+#   責務: [_apply_end_turn_statuses: 通常終了したラウンドの終了時状態ダメージを味方・敵の順に一回ずつ適用します]
+#   処理: [
+#     1: 味方を先に、次に敵を、Sessionの並びのまま個体ごとに終了時の適用を依頼する
+#     2: 状態を設定していない戦闘は適用が存在しないため、そのまま成功として進める
+#     3: それ以外の拒否は理由を返し、呼出元で進行を止める
+#   ]
+#   引数: []
+#   戻り値: [result: okと、拒否した場合はreasonを持つ辞書]
+# }
+func _apply_end_turn_statuses() -> Dictionary:
+	# Pythonの終端処理と同じく味方を先に、敵を後に並べ、一個体ずつ適用します。
+	var teams: Dictionary = _session.snapshot()["teams"]
+	for side in ["allies", "enemies"]:
+		for member: Variant in teams.get(side, []):
+			if not member is Dictionary:
+				continue
+			var key := {"side": side, "id": str(member["identity"]["id"])}
+			var applied: Dictionary = _session.apply_end_turn_status(key)
+			if applied["ok"]:
+				continue
+			# 状態を設定していない戦闘では、適用の対象になる状態が存在しません。
+			if applied.get("reason") == "status_not_configured":
+				return {"ok": true}
+			return applied
+	return {"ok": true}
 
 
 # {
