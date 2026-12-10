@@ -36,25 +36,75 @@ SKILLS = [
 ]
 
 
+# {
+#   責務: [ScriptedRng: 事前乱数列を順に返すテスト用の乱数源を表します]
+#   フィールド: [
+#     _draws: 事前に引いた乱数列（list[float]）
+#     _cursor: 次に返す位置（int）
+#   ]
+# }
 class ScriptedRng:
     """事前乱数列を順に返し、random.Randomの uniform・choice と同じ式を使うテスト用の乱数源です。"""
 
+    # {
+    #   責務: [__init__: 乱数列と取り出し位置を初期化します]
+    #   処理: [1: 乱数列を保持し、位置を先頭にします]
+    #   引数: [
+    #     self: 処理対象インスタンス
+    #     draws: 事前に引いた乱数列（list[float]）
+    #   ]
+    #   戻り値: [result: なし（None）]
+    # }
     def __init__(self, draws: list[float]) -> None:
         self._draws = draws
         self._cursor = 0
 
+    # {
+    #   責務: [random: 次の事前乱数値を返し、位置を一つ進めます]
+    #   処理: [1: 位置の値を返して位置を進めます]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [value: 次の乱数値（float）]
+    # }
     def random(self) -> float:
         value = self._draws[self._cursor]
         self._cursor += 1
         return value
 
+    # {
+    #   責務: [uniform: random.uniformと同じ式で範囲内の値を返します]
+    #   処理: [1: low + (high - low) * random() を返します]
+    #   引数: [
+    #     self: 処理対象インスタンス
+    #     low: 下限（float）
+    #     high: 上限（float）
+    #   ]
+    #   戻り値: [value: 範囲内の値（float）]
+    # }
     def uniform(self, low: float, high: float) -> float:
         return low + (high - low) * self.random()
 
+    # {
+    #   責務: [choice: 事前乱数値で列から一つ選びます]
+    #   処理: [1: 乱数値に列の長さを掛けて位置を求め、その要素を返します]
+    #   引数: [
+    #     self: 処理対象インスタンス
+    #     sequence: 候補の列（Sequence）
+    #   ]
+    #   戻り値: [value: 選ばれた要素（Any）]
+    # }
     def choice(self, sequence):
         return sequence[min(int(self.random() * len(sequence)), len(sequence) - 1)]
 
 
+# {
+#   責務: [make_cases: 採点の全分岐を通す決定的なケース群を作ります]
+#   処理: [1: 乱数生成器でAI・候補・戦況・事前乱数列を作ります]
+#   引数: [
+#     seed: 乱数の種（int）
+#     count: 作るケース数（int）
+#   ]
+#   戻り値: [cases: ケースの一覧（list[dict]）]
+# }
 def make_cases(seed: int, count: int) -> list[dict]:
     """採点の全分岐（プロファイル・戦術・文脈・MP不足）を通す決定的なケース群を作ります。"""
     generator = random.Random(seed)
@@ -77,9 +127,22 @@ def make_cases(seed: int, count: int) -> list[dict]:
     return cases
 
 
+# {
+#   責務: [GdscriptSkillChoiceTest: 実Godotの選択結果を事前乱数列のPython参照と照合するテストです]
+#   フィールド: []
+# }
 class GdscriptSkillChoiceTest(unittest.TestCase):
     """実Godotの選択結果を、同じ事前乱数列でのPython参照と一件ずつ照合します。"""
 
+    # {
+    #   責務: [test_godot_choice_matches_python_reference: 300ケースの選択を実GodotとPython参照で一件ずつ照合します]
+    #   処理: [
+    #     1: 同じ事前乱数列でPython参照の選択を求めます
+    #     2: 実Godotの探査結果と照合し、選択の多様性を確認します
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
     def test_godot_choice_matches_python_reference(self) -> None:
         if not GODOT:
             self.fail("UNVERIFIED: set KADOKA_GODOT_EXECUTABLE to run the Godot skill choice check")
