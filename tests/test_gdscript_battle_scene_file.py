@@ -16,6 +16,10 @@ ROOT = fixture.ROOT
 
 
 @unittest.skipUnless(fixture.GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real battle scene file check")
+# {
+#   責務: [BattleSceneFileGodotTests: 戦闘シーンファイルを実Godotで読み込み、戦闘を開始できることを確認するテストです]
+#   フィールド: []
+# }
 class BattleSceneFileGodotTests(unittest.TestCase):
     setUp = fixture.GDScriptRosterTests.setUp
 
