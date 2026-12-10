@@ -33,6 +33,13 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 148. 個体同士の連携を行動学習で育てる設計を追加する
+
+同じ戦闘に出た個体どうしの絆を文脈タグにし、直後の行動の学習で連携を育てる設計を追加しました。報酬は個体自身の評価（見えた情報と個体の重み）で決め、勝敗は戦闘の終わりにまとめて反映します。
+
+検証: 設計書のみの変更です。実装と検証は後の作業で行います。
+
+変更したファイル: docs/AI連携学習設計.md、docs/{CODEMAP,ver}.md。
 # 147. GDScriptのスキル選択（AI採点）を純粋契約として移植する
 
 Pythonの`BattleInference.choose`を`SkillChoiceContract.choose`として移植しました。乱数は呼び出し側が事前に引いた値の列で受け取り、Pythonの`uniform`と同じ式で揺らぎを作ります。速度強化スキル（種別`buff`）も同じ採点を受けます。
