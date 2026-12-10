@@ -24,4 +24,4 @@ Godot版にはこの処理がなく、出血は[防御・素早さの補正](GDS
 python -m pytest tests/test_gdscript_end_turn_status.py
 ```
 
-最大HP・現在HP・出血の重複/未知状態の組合せを実Pythonの`_tick_end_turn_status`へ照合し、不正要求の拒否・入力保持・返却値の独立性・Session適用の一回制限・停止/死亡/逃走/未設定の境界を確認します。ラウンド終端の自動適用（`finish`による全員への一括適用）、Application入口、毒など他の継続効果、AI・戦闘画面は未接続です。専用の性能検査は未実施です。
+最大HP・現在HP・出血の重複/未知状態の組合せを実Pythonの`_tick_end_turn_status`へ照合し、不正要求の拒否・入力保持・返却値の独立性・Session適用の一回制限・停止/死亡/逃走/未設定の境界を確認します。戦闘シーン（`battle_scene_application.gd`）は、通常終了したラウンドだけ、味方・敵の順に`apply_end_turn_status`を一個体ずつ呼び、その後に次のラウンドを始めます。途中決着のラウンドでは適用しません。状態を設定していない戦闘は適用を省略します。`tests/test_gdscript_battle_scene.py`の`bleeding`検査で、防御どうしのラウンド終端に出血が一回だけ入ることを確認します。毒など他の継続効果、AIは未接続です。専用の性能検査は未実施です。
