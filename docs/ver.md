@@ -33,6 +33,14 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 146. 終了時状態ダメージの専用性能検査を追加する
+
+出血付き八体のラウンド終端適用を、実GodotのSessionで測定する専用検査を追加しました。`check_gdscript_end_turn_status.py`は、一バッチ八回の`apply_end_turn_status`の中央値を3000us以内で確認します。
+
+検証: 固定の適用結果（各2ダメージ・HP98・二回目の重複適用の拒否）を先に検証してから計測します。計測は既定で2000バッチ・7サンプル・事前200バッチで、結果は約208usでした。
+
+変更したファイル: gdscript/tests/run_end_turn_status_performance.gd、tools/performance-check/script/check_gdscript_end_turn_status.py、docs/{GDScript終了時状態ダメージ契約,GDScript移行実装単位,CODEMAP,ver}.md。
+
 # 145. 終了時の状態ダメージを戦闘シーンのラウンド終端へ接続する
 
 GDScriptの戦闘シーンは、通常終了したラウンドだけ、次の行動順を作る前に終了時の状態ダメージを適用するようになりました。Pythonの終端処理と同じく、味方を先に、敵を後に、一個体ずつ`apply_end_turn_status`を呼びます。途中決着したラウンドでは適用しません。状態を設定していない戦闘は、適用の対象が存在しないため省略します。
