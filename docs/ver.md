@@ -39,6 +39,8 @@ GDScriptの戦闘シーンは、通常終了したラウンドだけ、次の行
 
 検証: `gdscript/tests/run_battle_scene_probe.gd`に、出血を持つ味方で防御どうしのラウンドを終える検査を追加しました。最大HPの2%（最低1）だけ減ることを確認します。適用を外すと検査が失敗することも確認しました。
 
+出血で両陣営が同時に全滅した場合は、Pythonの判定順に合わせて味方の勝利にします（両陣営とも生存している停止だけ勝敗を作りません）。同時全滅の検査を追加し、判定を戻すと失敗することも確認しました。
+
 変更したファイル: gdscript/application/battle_scene_application.gd、gdscript/application/battle_session_application.gd、gdscript/tests/run_battle_scene_probe.gd、docs/{GDScript終了時状態ダメージ契約,GDScript移行実装単位,ver}.md。
 
 # 144. Godot版の戦闘画面を戦闘Sessionへ接続する

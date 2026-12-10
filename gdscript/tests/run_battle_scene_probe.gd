@@ -42,6 +42,7 @@ func _run() -> void:
 	await _check_long_battle()
 	await _check_enemy_rejection()
 	await _check_end_turn_bleeding()
+	await _check_simultaneous_bleeding_knockout()
 	await _check_start_refusal()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_SCENE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
@@ -246,14 +247,18 @@ func _check_end_turn_bleeding() -> void:
 # {
 #   責務: [_stateful_session: 状態を持つSessionを、一人ずつの味方と敵で開始します。]
 #   処理: [1: 指定の状態を初期値にして状態付き開始を行い、成功を検査してから返します。]
-#   引数: [statuses: 個体ごとの初期状態の辞書]
+#   引数: [
+#     statuses: 個体ごとの初期状態の辞書
+#     ally_level: 味方のレベル
+#     enemy_level: 敵のレベル
+#   ]
 #   戻り値: [result: 状態付きで開始したSessionアプリケーション]
 # }
-func _stateful_session(statuses: Dictionary) -> RefCounted:
+func _stateful_session(statuses: Dictionary, ally_level: int = 5, enemy_level: int = 5) -> RefCounted:
 	var application = SessionApplication.new(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")))
 	var order := [{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
 	var started: Dictionary = application.start_with_statuses(
-		[_record("a1", "みかた", 5)], [_record("e1", "てき", 5)], order, statuses
+		[_record("a1", "みかた", ally_level)], [_record("e1", "てき", enemy_level)], order, statuses
 	)
 	_check(started["ok"], "状態付きSessionを開始できる: " + str(started.get("reason", "")))
 	return application
@@ -274,6 +279,33 @@ func _member_of(session: RefCounted, side: String, id: String) -> Dictionary:
 		if member["identity"]["id"] == id:
 			return member
 	return {}
+
+
+# {
+#   責務: [_check_simultaneous_bleeding_knockout: 同じ速さの両者が同じラウンドの終端で出血により全滅した場合、味方の勝利になることを確認します。]
+#   処理: [
+#     1: 両者とも出血を持つレベル1で始め、毎ラウンド防御を選ぶ
+#     2: 決着の通知が届くまで進め、味方の勝利と、両者が戦闘不能になったことを確認する
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _check_simultaneous_bleeding_knockout() -> void:
+	var events: Array = []
+	var scene := _scene(events)
+	var session := _stateful_session({"allies": {"a1": ["bleeding"]}, "enemies": {"e1": ["bleeding"]}}, 1, 1)
+	_start(scene, session, "defend")
+	await process_frame
+	var rounds := 0
+	while events.is_empty() and rounds < 200 and scene.view.command_buttons.size() == 2:
+		(scene.view.command_buttons[1] as Button).pressed.emit()
+		await process_frame
+		await process_frame
+		rounds += 1
+	_check(events == ["finished:allies"], "同時に全滅しても味方の勝利になる: " + str(events))
+	_check(not _member_of(session, "allies", "a1")["alive"] and not _member_of(session, "enemies", "e1")["alive"], "両者とも戦闘不能になる")
+	scene.queue_free()
+	await process_frame
 
 
 # {

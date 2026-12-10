@@ -286,7 +286,7 @@ func _shuffled_participants() -> Array:
 # {
 #   責務: [_conclude: Sessionが止まった戦闘の勝者を判定し、結果を表示して通知します。]
 #   処理: [
-#     1: 片方の陣営だけに生存個体がいる場合に、その陣営を勝者にします
+#     1: 両陣営とも生存している停止だけ勝者を決めず、それ以外は敵側に生存者がいなければ味方を勝者にします
 #     2: 結果の一行を足して操作を消し、決着を通知します
 #   ]
 #   引数: []
@@ -296,11 +296,12 @@ func _conclude() -> void:
 	var teams: Dictionary = _session.snapshot()["teams"]
 	var allies_stand: bool = teams["allies"].any(_standing)
 	var enemies_stand: bool = teams["enemies"].any(_standing)
-	if allies_stand == enemies_stand:
+	if allies_stand and enemies_stand:
 		_halt("battle_stopped_without_winner")
 		return
-	var winner := "allies" if allies_stand else "enemies"
-	log_lines.append("勝利しました。" if allies_stand else "敗北しました。")
+	# Pythonの判定順に合わせ、敵側に生存者がいなければ味方の勝利とします（同時全滅も味方の勝利）。
+	var winner := "allies" if not enemies_stand else "enemies"
+	log_lines.append("勝利しました。" if winner == "allies" else "敗北しました。")
 	_show([])
 	battle_finished.emit(winner)
 
