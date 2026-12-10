@@ -33,6 +33,16 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 149. 連携学習の評価と寄与の計算を純粋関数として追加する
+
+行動の結果を個体の重みで寄与量にする評価（battle_evaluation）と、勝敗を個体ごとの寄与比率で各行動へ配る計算（battle_credit）を追加しました。戦闘フローにはまだ接続していません。
+
+検証: 重みによる寄与の違い、寄与の有界性、勝敗配分の比率と符号、寄与0の扱い、個体ごとの取り出しを、tests/test_battle_credit.pyの6件で確認しました。コメント検査は0 errors です。
+
+未接続: 戦闘の行動記録、勝敗での学習への反映、学習の文脈タグ（after_ally）。
+
+変更したファイル: src/kadoka_quest/core/battle_evaluation.py、src/kadoka_quest/core/battle_credit.py、tests/test_battle_credit.py、docs/ver.md。
+
 # 148. 個体同士の連携を行動学習で育てる設計を追加する
 
 同じ戦闘に出た個体どうしの絆を文脈タグにし、直後の行動の学習で連携を育てる設計を追加しました。報酬は個体自身の評価（見えた情報と個体の重み）で決め、勝敗は戦闘の終わりにまとめて反映します。

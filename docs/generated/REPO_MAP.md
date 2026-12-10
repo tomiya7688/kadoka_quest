@@ -751,11 +751,25 @@ class BattleEngine
 describe_battle_context(hp_ratio: float, ally_missing_hp_ratio: float, mp_ratio: float, living_allies: int, living_enemies: int, lowest_enemy_hp_ratio: float, actor_level: int, highest_enemy_level: int) -> tuple[str, ...]
 ```
 
+## kadoka_quest/core/battle_credit.py
+
+```text
+class ActionRecord
+distribute_outcome(records: Sequence[ActionRecord], outcome: float) -> list[float]
+actor_records(records: Iterable[ActionRecord], actor_id: str) -> list[ActionRecord]
+```
+
 ## kadoka_quest/core/battle_decision_explanation.py
 
 ```text
 class BattleDecisionExplanation
   describe(ai: dict[str, Any], skill: dict[str, Any], context_tags: Iterable[str]) -> str
+```
+
+## kadoka_quest/core/battle_evaluation.py
+
+```text
+evaluate_contribution(weights: Mapping[str, Any], observation: Mapping[str, Any]) -> float
 ```
 
 ## kadoka_quest/core/battle_inference.py
