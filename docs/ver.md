@@ -33,6 +33,14 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 151. 戦闘シーンを本体のシーンファイルとして開けるようにする
+
+scenes/battle.tscn を追加しました。戦闘シーン（battle_scene_application）を読み込み、戦闘Sessionを開始して、画面が操作できる状態になることを実Godotで確認します。
+
+検証: tests/test_gdscript_battle_scene_file.py が成功しました。フィールドからの遭遇での呼び出しは未接続です。
+
+変更したファイル: gdscript/scenes/battle.tscn、gdscript/tests/run_battle_scene_file_probe.gd、tests/test_gdscript_battle_scene_file.py、docs/ver.md。
+
 # 150. Python側の連携学習の純粋関数を取り消す
 
 GDScript移行の方針に合わせ、#149で追加したPython側の評価（battle_evaluation）と寄与の計算（battle_credit）、そのテストを取り除きました。連携学習はGDScript側で移植します。Python側の正本は変更しません。
