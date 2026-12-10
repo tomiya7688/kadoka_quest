@@ -40,6 +40,15 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 検証: 設計書のみの変更です。実装と検証は後の作業で行います。
 
 変更したファイル: docs/AI連携学習設計.md、docs/{CODEMAP,ver}.md。
+# 147. GDScriptのスキル選択（AI採点）を純粋契約として移植する
+
+Pythonの`BattleInference.choose`を`SkillChoiceContract.choose`として移植しました。乱数は呼び出し側が事前に引いた値の列で受け取り、Pythonの`uniform`と同じ式で揺らぎを作ります。速度強化スキル（種別`buff`）も同じ採点を受けます。
+
+検証: `tests/test_gdscript_skill_choice.py`が、全採点分岐を含む300ケースで実Godotの選択をPython参照と一件ずつ照合します。揺らぎの係数を外すと失敗することも確認しました。
+
+未接続: 戦闘シーン・AIへの接続。
+
+変更したファイル: gdscript/engine/skill_choice_contract.gd、gdscript/tests/run_skill_choice_probe.gd、tests/test_gdscript_skill_choice.py、docs/{GDScriptスキル選択契約,GDScript移行実装単位,CODEMAP,ver}.md。
 
 # 146. 終了時状態ダメージの専用性能検査を追加する
 
