@@ -33,6 +33,14 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 148. 個体同士の連携を行動学習で育てる設計を追加する
+
+同じ戦闘に出た個体どうしの絆を文脈タグにし、直後の行動の学習で連携を育てる設計を追加しました。報酬は個体自身の評価（見えた情報と個体の重み）で決め、勝敗は戦闘の終わりにまとめて反映します。
+
+検証: 設計書のみの変更です。実装と検証は後の作業で行います。
+
+変更したファイル: docs/AI連携学習設計.md、docs/{CODEMAP,ver}.md。
+
 # 146. 終了時状態ダメージの専用性能検査を追加する
 
 出血付き八体のラウンド終端適用を、実GodotのSessionで測定する専用検査を追加しました。`check_gdscript_end_turn_status.py`は、一バッチ八回の`apply_end_turn_status`の中央値を3000us以内で確認します。
