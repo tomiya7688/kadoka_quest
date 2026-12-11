@@ -681,7 +681,8 @@ func _handle_event(event: Dictionary) -> void:
 		register_church(event.get("revive"))
 	elif event.get("type") == "wild_contact":
 		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
-		start_wild_battle(randf(), randf())
+		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
+		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
 
@@ -689,7 +690,7 @@ func _handle_event(event: Dictionary) -> void:
 # {
 #   責務: [start_wild_battle: 現在のマップの出現表から野生の敵を一体決め、戦闘シーンを開いて戦闘を始めます]
 #   処理: [
-#     1: 戦闘中・他のモーダル表示中・出現表なし・パーティなしの場合は始めません
+#     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
 #     3: 先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #   ]
@@ -702,7 +703,7 @@ func _handle_event(event: Dictionary) -> void:
 func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	if battle_scene != null or session.world.is_empty() or password_session.active:
 		return false
-	if roster_view.visible or party_view.visible or preset_view.visible:
+	if roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
 		return false
 	var spawns: Variant = session.world.get("spawns", [])
 	var allies: Array = _party_records()
@@ -729,26 +730,29 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	add_child(battle_scene)
 	battle_scene.battle_finished.connect(_on_wild_battle_finished)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
+	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
+	var previous_status: String = status.text
+	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
 		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return randf()
 	)
 	if not started["ok"]:
 		_close_battle_scene()
+		status.text = previous_status
 		return false
-	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
 	return true
 
 
 # {
 #   責務: [_party_records: 保存済みパーティの先頭四体を、戦闘Sessionへ渡す個体レコード（monsterとai）にして返します]
-#   処理: [1: 所有個体一覧のパーティ項目から、レコードが存在するものだけを取り出します]
+#   処理: [1: 所有個体一覧のパーティ項目の先頭四件から、レコードが存在するものだけを取り出します]
 #   引数: []
 #   戻り値: [result: monsterとaiを持つ辞書の配列（Array）]
 # }
 func _party_records() -> Array:
 	var records: Array = []
-	for entry: Dictionary in owned_snapshot.get("party", []):
+	for entry: Dictionary in owned_snapshot.get("party", []).slice(0, 4):
 		var record: Variant = entry.get("record")
 		if record is Dictionary:
 			records.append({"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)})

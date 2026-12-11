@@ -38,7 +38,14 @@ func _initialize() -> void:
 	var field: Control = load(FIELD_SCENE).instantiate()
 	root.add_child(field)
 	await process_frame
-	var scene := {"opened": false, "closed": false, "enemy_species": "", "blocked_while_open": false}
+	var scene := {
+		"opened": false,
+		"closed": false,
+		"enemy_species": "",
+		"blocked_while_open": false,
+		"blocked_by_menu": false,
+		"party_cap": 0
+	}
 	field.open_map("fresh_forest")
 	var ally := {
 		"monster":
@@ -53,11 +60,20 @@ func _initialize() -> void:
 		},
 		"ai": {"schema_version": 1},
 	}
-	field.owned_snapshot = {"records": {}, "party": [{"id": "a1", "record": ally}], "warnings": []}
+	var party: Array = []
+	for index in range(5):
+		var member: Dictionary = ally.duplicate(true)
+		member["monster"]["id"] = "a%d" % (index + 1)
+		party.append({"id": member["monster"]["id"], "record": member})
+	field.owned_snapshot = {"records": {}, "party": party, "warnings": []}
+	field.chrome.menu.visible = true
+	scene["blocked_by_menu"] = not field.start_wild_battle(0.0, 0.0) and field.battle_scene == null
+	field.chrome.menu.visible = false
 	scene["opened"] = field.start_wild_battle(0.0, 0.0) and field.battle_scene != null
 	if scene["opened"]:
 		var snapshot: Dictionary = field.battle_scene._session.snapshot()
 		scene["enemy_species"] = str(snapshot["teams"]["enemies"][0]["identity"]["species_id"])
+		scene["party_cap"] = snapshot["teams"]["allies"].size()
 		scene["blocked_while_open"] = not field.start_wild_battle(0.0, 0.0)
 		field.battle_scene.battle_finished.emit("allies")
 		scene["closed"] = field.battle_scene == null

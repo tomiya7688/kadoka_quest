@@ -174,6 +174,8 @@ class WildEncounterGodotTests(unittest.TestCase):
         self.assertTrue(payload["scene"]["opened"], payload)
         self.assertEqual(payload["scene"]["enemy_species"], "slime")
         self.assertTrue(payload["scene"]["blocked_while_open"])
+        self.assertTrue(payload["scene"]["blocked_by_menu"])
+        self.assertEqual(payload["scene"]["party_cap"], 4)
         self.assertTrue(payload["scene"]["closed"])
 
 
