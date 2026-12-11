@@ -421,7 +421,9 @@ func _input(event: InputEvent) -> void:
 			open_owned_roster()
 	elif roster_view.visible:
 		if event.physical_keycode == KEY_ESCAPE:
-			roster_view.hide()
+			# ステータスの子ページを開いている場合は、先に一覧へ戻します。
+			if not roster_view.close_detail():
+				roster_view.hide()
 		elif event.physical_keycode == KEY_E and not event.echo:
 			begin_party_edit()
 		else:
