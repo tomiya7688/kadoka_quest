@@ -2,6 +2,12 @@
 #   責務: [roster_view: Read-only projection and explicit editor entry. No persistence or AI decisions.]
 #   フィールド: [
 #     edit_button: edit・button（Button）
+#     detail_button: 先頭の個体のステータスを開くボタン（Button）
+#     status_view: 1体分の状態を表示する子ページ（VBoxContainer）
+#     _help: 一覧の操作説明（Label）
+#     _actions: 一覧の操作ボタンの行（HBoxContainer）
+#     _records: 一覧と同じ順番の個体レコード（Array）
+#     _position: 子ページで表示中の個体の順番（int、0始まり）
 #     heading: heading（Label）
 #     scrolling: scrolling（ScrollContainer）
 #     body: body（Label）
@@ -13,7 +19,14 @@ extends PanelContainer
 signal edit_requested
 signal close_requested
 const Style = preload("res://ui/pixel_theme.gd")
+const StatusView = preload("res://ui/status_view.gd")
 var edit_button: Button
+var detail_button: Button
+var status_view: StatusView
+var _help: Label
+var _actions: HBoxContainer
+var _records: Array = []
+var _position := 0
 
 var heading: Label
 var scrolling: ScrollContainer
@@ -31,20 +44,24 @@ func _ready() -> void:
 	var column := Style.modal_column(self)
 	heading = Label.new()
 	column.add_child(heading)
-	var help := Label.new()
-	help.text = "↑↓ / PageUp・Down  スクロール    E  編成    Esc  閉じる"
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(help)
-	var actions := HBoxContainer.new()
-	column.add_child(actions)
+	_help = Label.new()
+	_help.text = "↑↓ / PageUp・Down  スクロール    E  編成    Esc  閉じる"
+	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_help)
+	_actions = HBoxContainer.new()
+	column.add_child(_actions)
 	edit_button = Style.button("パーティを編成する")
 	edit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	edit_button.pressed.connect(func(): edit_requested.emit())
-	actions.add_child(edit_button)
+	_actions.add_child(edit_button)
+	detail_button = Style.button("くわしく見る")
+	detail_button.disabled = true
+	detail_button.pressed.connect(open_detail)
+	_actions.add_child(detail_button)
 	var close_button := Style.button("探索へ戻る")
 	close_button.pressed.connect(func(): close_requested.emit())
-	actions.add_child(close_button)
-	Style.cycle_focus([edit_button, close_button])
+	_actions.add_child(close_button)
+	Style.cycle_focus([edit_button, detail_button, close_button])
 	scrolling = ScrollContainer.new()
 	scrolling.custom_minimum_size.y = 220
 	scrolling.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -56,6 +73,14 @@ func _ready() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_constant_override("line_spacing", 6)
 	scrolling.add_child(body)
+	# 子ページは同じモーダル内に置き、開閉の判定を探索画面へ増やしません。
+	status_view = StatusView.new()
+	status_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	status_view.hide()
+	column.add_child(status_view)
+	status_view.previous_requested.connect(func(): _show_record_at(_position - 1))
+	status_view.next_requested.connect(func(): _show_record_at(_position + 1))
+	status_view.back_requested.connect(close_detail)
 
 
 # {
@@ -66,6 +91,10 @@ func _ready() -> void:
 # }
 func show_snapshot(snapshot: Dictionary) -> void:
 	var records: Dictionary = snapshot.get("records", {})
+	# 子ページは一覧と同じ順番で切り替え、読み直した後は必ず一覧から始めます。
+	_records = records.values()
+	detail_button.disabled = _records.is_empty()
+	_set_detail_visible(false)
 	heading.text = "パーティ・保有個体（%d体）" % records.size()
 	var lines: PackedStringArray = ["現在パーティ（最大4枠）"]
 	for index in 4:
@@ -73,7 +102,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 		var record: Variant = entry.get("record")
 		var text := "空き枠"
 		if record is Dictionary:
-			text = _record_summary(record)
+			text = StatusView.summary_text(record)
 		elif entry.get("id") != null:
 			text = "読込不可: " + str(entry["id"])
 		lines.append("%d. %s" % [index + 1, text])
@@ -81,7 +110,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	for id: String in records:
 		var record: Dictionary = records[id]
 		var ai: Dictionary = record["ai"]
-		lines.append(_record_summary(record) + "\n  ID: " + id)
+		lines.append(StatusView.summary_text(record) + "\n  ID: " + id)
 		lines.append(_progression_summary(record.get("progression", {})))
 		lines.append("  装備: %s / AI: %s・%s / 戦闘経験: %s回\n" % [
 			str(record["monster"].get("equipment_id")) if record["monster"].get("equipment_id") != null else "なし",
@@ -98,18 +127,6 @@ func show_snapshot(snapshot: Dictionary) -> void:
 
 
 # {
-#   責務: [_record_summary: 所有個体台帳・表示の個体レコード・summaryを求める]
-#   処理: [1: 所有個体台帳・表示の個体レコード・summaryを求める]
-#   引数: [record: 個体レコード（Dictionary）]
-#   戻り値: [result: 所有個体台帳・表示の個体レコード・summaryを求めるための結果（String）]
-# }
-static func _record_summary(record: Dictionary) -> String:
-	var monster: Dictionary = record["monster"]
-	return "%s（%s） Lv.%d / ＋%d" % [monster["name"], record["species"].get("display_name", monster["species_id"]),
-		int(monster.get("level", 1)), monster.get("plus_choices", []).size()]
-
-
-# {
 #   責務: [_progression_summary: 所有個体台帳・表示のprogression・summaryを求める]
 #   処理: [1: 所有個体台帳・表示のprogression・summaryを求める]
 #   引数: [progression: progression（Dictionary）]
@@ -118,58 +135,94 @@ static func _record_summary(record: Dictionary) -> String:
 static func _progression_summary(progression: Dictionary) -> String:
 	if not progression.get("ok", false):
 		return "  基礎能力値/習得スキル: 読込不可（完成能力値ではありません）"
-	var lines: PackedStringArray = ["  基礎能力値（＋/装備補正前）: " + _stats_text(progression["stats"]),
-		"  Lv習得スキルID（＋追加前）: " + _skill_text(progression["skill_ids"])]
+	var lines: PackedStringArray = ["  基礎能力値（＋/装備補正前）: " + StatusView.stats_text(progression["stats"]),
+		"  Lv習得スキルID（＋追加前）: " + StatusView.skill_text(progression["skill_ids"])]
 	var modified: Dictionary = progression.get("modifiers", {})
 	if not modified.get("ok", false):
 		lines.append("  補正後能力値: 読込不可（基礎値を補正後の代用にしません）: " + str(modified.get("message", "未構築")))
 	else:
-		lines.append("  補正後能力値（＋/装備）: " + _stats_text(modified["stats"]))
-		lines.append("  使用可能スキルID（Lv習得＋＋追加）: " + _skill_text(modified["skill_ids"]))
+		lines.append("  補正後能力値（＋/装備）: " + StatusView.stats_text(modified["stats"]))
+		lines.append("  使用可能スキルID（Lv習得＋＋追加）: " + StatusView.skill_text(modified["skill_ids"]))
 		for note in modified.get("warnings", []):
 			lines.append("  注意: " + str(note))
 	return "\n".join(lines)
 
 
 # {
-#   責務: [_stats_text: 所有個体台帳・表示の能力値・文字列を求める]
-#   処理: [1: 所有個体台帳・表示の能力値・文字列を求める]
-#   引数: [stats: 能力値（Dictionary）]
-#   戻り値: [result: 所有個体台帳・表示の能力値・文字列を求めるための結果（String）]
+#   責務: [open_detail: 先頭の個体のステータスを子ページで開きます。]
+#   処理: [
+#     1: 個体がない場合は何もしません
+#     2: 一覧の部品を隠し、先頭の個体を表示して子ページへフォーカスします
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
 # }
-static func _stats_text(stats: Dictionary) -> String:
-	return "HP %d / MP %d / 攻 %d / 防 %d / 速 %d / 魔 %d" % [
-		stats["hp"], stats["mp"], stats["attack"], stats["defense"], stats["speed"], stats["magic"]]
+func open_detail() -> void:
+	if _records.is_empty():
+		return
+	_set_detail_visible(true)
+	_show_record_at(0)
+	# 隠した一覧のボタンからフォーカスが失われるため、子ページへ移します。
+	status_view.next_button.grab_focus()
 
 
 # {
-#   責務: [_skill_text: 所有個体台帳・表示のスキル・文字列を求める]
-#   処理: [1: 所有個体台帳・表示のスキル・文字列を求める]
-#   引数: [ids: 識別子一覧（Array）]
-#   戻り値: [result: 所有個体台帳・表示のスキル・文字列を求めるための結果（String）]
+#   責務: [close_detail: 子ページを閉じて一覧へ戻します。]
+#   処理: [
+#     1: 子ページが開いていない場合は何もしません
+#     2: 一覧の部品を表示し、くわしく見るへフォーカスします
+#   ]
+#   引数: []
+#   戻り値: [result: 子ページを閉じた場合だけtrue]
 # }
-static func _skill_text(ids: Array) -> String:
-	var skills: PackedStringArray = []
-	for id in ids:
-		skills.append(str(id))
-	return ", ".join(skills) if not skills.is_empty() else "なし"
+func close_detail() -> bool:
+	if not status_view.visible:
+		return false
+	_set_detail_visible(false)
+	detail_button.grab_focus()
+	return true
 
 
 # {
-#   責務: [handle_key: キーを入力を処理する]
-#   処理: [1: キーを入力を処理する]
+#   責務: [_set_detail_visible: 一覧の部品と子ページの表示を入れ替えます。]
+#   処理: [1: 一覧の4部品と子ページへ、互いに反対の表示状態を設定します。]
+#   引数: [detail: 子ページを表示する場合はtrue]
+#   戻り値: [result: なし]
+# }
+func _set_detail_visible(detail: bool) -> void:
+	for control: Control in [heading, _help, _actions, scrolling]:
+		control.visible = not detail
+	status_view.visible = detail
+
+
+# {
+#   責務: [_show_record_at: 指定の順番の個体を子ページへ表示します。]
+#   処理: [
+#     1: 個体がない場合は何もしません
+#     2: 範囲外の順番を反対側の端へ循環させて表示します
+#   ]
+#   引数: [position: 表示する順番（0始まり、範囲外を許可）]
+#   戻り値: [result: なし]
+# }
+func _show_record_at(position: int) -> void:
+	# 個体がない時は posmod の除算が0で失敗するため、何もせず戻ります。
+	if _records.is_empty():
+		return
+	_position = posmod(position, _records.size())
+	status_view.show_record(_records[_position], _position, _records.size())
+
+
+# {
+#   責務: [handle_key: 表示中のページに応じて、個体の切り替えとスクロールのキーを処理します。]
+#   処理: [
+#     1: 子ページの表示中は子ページへ渡します
+#     2: 一覧ではスクロール用のキーだけを処理します
+#   ]
 #   引数: [key: キー（int）]
-#   戻り値: [result: 台帳のスクロール操作を受け取った場合だけtrue]
+#   戻り値: [result: この画面で処理した場合だけtrue]
 # }
 func handle_key(key: int) -> bool:
 	# TabとEnterはGodotの操作部品へ渡し、台帳のボタンもキーボードで押せます。
-	var bar := scrolling.get_v_scroll_bar()
-	match key:
-		KEY_UP: scrolling.scroll_vertical -= 32
-		KEY_DOWN: scrolling.scroll_vertical += 32
-		KEY_PAGEUP: scrolling.scroll_vertical -= int(bar.page)
-		KEY_PAGEDOWN: scrolling.scroll_vertical += int(bar.page)
-		KEY_HOME: scrolling.scroll_vertical = 0
-		KEY_END: scrolling.scroll_vertical = int(bar.max_value - bar.page)
-		_: return false
-	return true
+	if status_view.visible:
+		return status_view.handle_key(key)
+	return StatusView.scroll_by_key(scrolling, key)
