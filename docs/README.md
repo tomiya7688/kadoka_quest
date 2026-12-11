@@ -13,3 +13,7 @@
 | 検証の記録 | [verification/README.md](verification/README.md) |
 
 この表にない設計書は、`docs/`の直下と各フォルダにあります。
+
+## テンプレート
+
+- [仕様駆動テンプレート](templates/spec-driven/README.md) — 要件・設計・作業計画・不具合の文書の雛形
