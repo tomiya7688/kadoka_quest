@@ -33,6 +33,12 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
 
+# 152. 作業手順をサブエージェント駆動の既定にし、モデルの選び方を定める
+
+- 実装・調査・検証をサブエージェントへ分担することを既定にしました。
+- モデルは、探索と小さな編集をhaiku、複数ファイルの実装と契約の移植をsonnet、設計判断と仕様の深い移植をopusとしました。
+- 編集の責任は実装AIが持つ、という旧い禁止事項を改めました。
+
 # 151. 戦闘シーンを本体のシーンファイルとして開けるようにする
 
 scenes/battle.tscn を追加しました。戦闘シーン（battle_scene_application）を読み込み、戦闘Sessionを開始して、画面が操作できる状態になることを実Godotで確認します。
