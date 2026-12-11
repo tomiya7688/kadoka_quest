@@ -16,6 +16,19 @@
 
 ```
 
+# 153. フィールドの野生遭遇から戦闘シーンを開いて戻れるようにする
+
+野生遭遇の純粋契約 engine/wild_encounter.gd を追加しました。事前に引いた乱数値だけで、出現表の重み付き抽選、遭遇レベル、敵の個体レコードを決めます。抽選はPythonのrandom.choicesの累積重みと、レベルはwild_encounter_level（rolled_level採用・メタルエリアの範囲）と一致します。
+
+field_application.gd に start_wild_battle を追加し、現在のマップのspawnsと保存済みパーティで scenes/battle.tscn を開き、戦闘の決着または停止でフィールドへ戻します。戦闘中はフィールドの移動・保存を止めます。マップイベント wild_contact もこの入口を呼びます。
+
+未実装: 隠れ敵の出現・追跡・視認と歩行による自動の接触判定、教会復活、敵のスキル選び（通常攻撃のみ）、経験値・捕獲。
+
+検証: tests/test_gdscript_wild_encounter.py（実Godotでの抽選・レベル・メタル範囲のPython照合と、フィールドから戦闘シーンの起動・復帰）。
+
+変更したファイル: gdscript/application/field_application.gd、docs/戦闘シーン接続設計.md、docs/ver.md。
+追加したファイル: gdscript/engine/wild_encounter.gd、gdscript/tests/run_wild_encounter_probe.gd、tests/test_gdscript_wild_encounter.py。
+
 # 130. 速度強化の明示抽選値による期間選択と、共同開発ワークフロー・共有スキルの整備
 
 speed_buff_contractへchoose_durationを追加しました。choose_durationは、quote_buffが返した期間条件と、乱数の所有者が一回だけ引いた抽選値duration_rollから、付与する一期間を返します。choose_durationは乱数を生成せず、同じ条件と同じ抽選値からは常に同じ期間を返すため、再送時に期間を引き直しません。
@@ -32,6 +45,12 @@ GDScript移行単位の表と段落にあった「未push」の状態は、PR #2
 
 変更したファイル: gdscript/engine/speed_buff_contract.gd、gdscript/tests/run_magic_skill_probe.gd、tools/remote-context/script/sync_remote_context.py、tests/test_remote_context.py、AGENTS.md、tools/README.md、docs/{GDScript速度強化スキル予測契約,CODEMAP,ver}.md、docs/context/WORKFLOW.md、docs/ワークフロー/{ワークフロー,GDScript移行実装単位}.md。
 追加したファイル: tests/test_gdscript_speed_buff_duration.py、tests/test_agent_shared_rules.py、CLAUDE.md、.github/copilot-instructions.md、.agents/skills/kadoka-task/SKILL.md、.claude/skills/kadoka-task/SKILL.md。
+
+# 152. 作業手順をサブエージェント駆動の既定にし、モデルの選び方を定める
+
+- 実装・調査・検証をサブエージェントへ分担することを既定にしました。
+- モデルは、探索と小さな編集をhaiku、複数ファイルの実装と契約の移植をsonnet、設計判断と仕様の深い移植をopusとしました。
+- 編集の責任は実装AIが持つ、という旧い禁止事項を改めました。
 
 # 151. 戦闘シーンを本体のシーンファイルとして開けるようにする
 
