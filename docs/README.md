@@ -8,6 +8,7 @@
 | 機能 | 設計書 |
 | --- | --- |
 | ゲーム画面の見た目と操作 | [GAME_GUI.md](GAME_GUI.md) |
+| Godot版のステータス画面 | [GDScriptステータス画面設計.md](GDScriptステータス画面設計.md) |
 | Godot版の戦闘シーン接続 | [戦闘シーン接続設計.md](戦闘シーン接続設計.md) |
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
 | 検証の記録 | [verification/README.md](verification/README.md) |
