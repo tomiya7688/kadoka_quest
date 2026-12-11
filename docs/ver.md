@@ -20,7 +20,7 @@
 
 所有一覧に「くわしく見る」を追加し、所有モンスター1体のLv、経験値、能力値、スキル、装備、AIの傾向を子ページで表示します（#195）。←→で個体を切り替え、Escで所有一覧へ戻ります。アイテム画面と戦闘後の結果画面は、データと契約がないため対象外です。セーブ形式、能力値の計算、Python版は変更していません。
 
-検証: Godot 4.7.2で関連テスト128件・4072サブテストが成功しました。実ウィンドウと実際のゲームパッドは未確認です。
+検証: Godot 4.7.2で関連テスト146件・4302サブテストが成功しました。実ウィンドウと実際のゲームパッドは未確認です。
 
 変更したファイル: gdscript/ui/roster_view.gd、gdscript/application/field_application.gd、docs/{CODEMAP,GAME_GUI,README,ver}.md、docs/verification/README.md。
 追加したファイル: gdscript/ui/status_view.gd、gdscript/tests/run_status_view_probe.gd、tests/test_gdscript_status_view.py、docs/GDScriptステータス画面設計.md、docs/verification/2026-12-11-ステータス画面.md。
