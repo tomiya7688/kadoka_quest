@@ -213,6 +213,39 @@ func _check_field_cancel_routes() -> void:
 		_check(scene.roster_view.detail_button.has_focus(), label + "の後はくわしく見るへフォーカス")
 		await _press(cancel)
 		_check(not scene.roster_view.visible, label + "の2回目で所有一覧を閉じる")
+	# 子ページ表示中のF6は、子ページだけでなく所有一覧ごと閉じます。
+	var f6 := InputEventKey.new()
+	f6.physical_keycode = KEY_F6
+	f6.keycode = KEY_F6
+	scene.open_owned_roster()
+	scene.roster_view.show_snapshot(_snapshot())
+	await process_frame
+	scene.roster_view.open_detail()
+	await _press(f6)
+	_check(not scene.roster_view.visible, "子ページ表示中のF6で所有一覧を閉じる")
+	scene.open_owned_roster()
+	_check(scene.roster_view.visible and not scene.roster_view.status_view.visible, "所有一覧を開き直すと子ページは閉じている")
+	# キーリピートのEscは押しっぱなしの再入力なので、子ページも一覧も閉じません。
+	scene.roster_view.show_snapshot(_snapshot())
+	scene.roster_view.open_detail()
+	var repeat_escape := InputEventKey.new()
+	repeat_escape.physical_keycode = KEY_ESCAPE
+	repeat_escape.keycode = KEY_ESCAPE
+	repeat_escape.pressed = true
+	repeat_escape.echo = true
+	Input.parse_input_event(repeat_escape)
+	Input.flush_buffered_events()
+	await process_frame
+	_check(scene.roster_view.visible and scene.roster_view.status_view.visible, "echo付きEscでは子ページを閉じない")
+	# 子ページ表示中のEでは編成画面を開きません。
+	var e_key := InputEventKey.new()
+	e_key.physical_keycode = KEY_E
+	e_key.keycode = KEY_E
+	await _press(e_key)
+	_check(
+		scene.roster_view.visible and scene.roster_view.status_view.visible and not scene.party_view.visible,
+		"子ページ表示中のEでは編成画面を開かない"
+	)
 	scene.queue_free()
 	await process_frame
 

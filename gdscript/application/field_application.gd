@@ -421,11 +421,15 @@ func _input(event: InputEvent) -> void:
 			open_owned_roster()
 	elif roster_view.visible:
 		if event.physical_keycode == KEY_ESCAPE:
-			# ステータスの子ページを開いている場合は、先に一覧へ戻します。
-			if not roster_view.close_detail():
-				roster_view.hide()
+			# キーリピートのEscでは何も閉じず、入力だけ処理済みにします。
+			if not event.echo:
+				# ステータスの子ページを開いている場合は、先に一覧へ戻します。
+				if not roster_view.close_detail():
+					roster_view.hide()
 		elif event.physical_keycode == KEY_E and not event.echo:
-			begin_party_edit()
+			# 子ページ表示中のEは編成画面を開かず、入力だけ処理済みにします。
+			if not roster_view.status_view.visible:
+				begin_party_edit()
 		else:
 			if not roster_view.handle_key(event.physical_keycode):
 				return

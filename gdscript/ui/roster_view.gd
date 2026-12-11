@@ -197,11 +197,17 @@ func _set_detail_visible(detail: bool) -> void:
 
 # {
 #   責務: [_show_record_at: 指定の順番の個体を子ページへ表示します。]
-#   処理: [1: 範囲外の順番を反対側の端へ循環させて表示します。]
+#   処理: [
+#     1: 個体がない場合は何もしません
+#     2: 範囲外の順番を反対側の端へ循環させて表示します
+#   ]
 #   引数: [position: 表示する順番（0始まり、範囲外を許可）]
 #   戻り値: [result: なし]
 # }
 func _show_record_at(position: int) -> void:
+	# 個体がない時は posmod の除算が0で失敗するため、何もせず戻ります。
+	if _records.is_empty():
+		return
 	_position = posmod(position, _records.size())
 	status_view.show_record(_records[_position], _position, _records.size())
 
