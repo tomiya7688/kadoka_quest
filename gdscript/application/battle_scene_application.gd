@@ -35,7 +35,7 @@ var _waiting := false
 
 # {
 #   責務: [_ready: 画面全体へ表示部品を置き、コマンドの通知を受け取れるようにします。]
-#   処理: [1: テーマを設定し、表示部品を追加してコマンドの通知を接続します。]
+#   処理: [1: テーマを設定し、不透明な背景と表示部品を追加してコマンドの通知を接続します。]
 #   引数: []
 #   戻り値: [result: なし]
 # }
@@ -43,6 +43,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Style.create()
+	# 背面のフィールド表示が透けないよう、最初の子として不透明な背景で全面を覆います。
+	var backdrop := ColorRect.new()
+	backdrop.color = Style.PAPER
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view = View.new()
 	add_child(view)
 	view.command_selected.connect(_on_command_selected)

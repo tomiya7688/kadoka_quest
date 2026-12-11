@@ -16,6 +16,17 @@
 
 ```
 
+# 154. 野生遭遇の戦闘シーンの背景・入力遮断・初手順をレビュー指摘に沿って直す
+    戦闘シーンに不透明な背景を追加し、フィールドが背面に透けないようにした
+    戦闘シーン表示中は_inputのメニュー・名簿などのショートカットも受け付けないようにした
+    一ラウンド目の参加者順をPython版のshuffleに合わせ、乱数関数で入れ替えるようにした
+    wild_encounter.gdの処理ブロックに日本語の内部コメントを追加した
+    変更したファイル
+        gdscript/application/battle_scene_application.gd
+        gdscript/application/field_application.gd
+        gdscript/engine/wild_encounter.gd
+        docs/ver.md
+
 # 153. フィールドの野生遭遇から戦闘シーンを開いて戻れるようにする
 
 野生遭遇の純粋契約 engine/wild_encounter.gd を追加しました。事前に引いた乱数値だけで、出現表の重み付き抽選、遭遇レベル、敵の個体レコードを決めます。抽選はPythonのrandom.choicesの累積重みと、レベルはwild_encounter_level（rolled_level採用・メタルエリアの範囲）と一致します。
