@@ -25,6 +25,7 @@
 #     acquisition_result: acquisition・処理結果（Dictionary）
 #     church_registration: 教会・registration（RefCounted）
 #     church_result: 教会・処理結果（Dictionary）
+#     battle_scene: 開いている戦闘シーン。戦闘中でなければnull（Control）
 #   ]
 # }
 extends Control
@@ -48,6 +49,9 @@ const GhostAcquisition = preload("res://application/ghost_acquisition.gd")
 const ChurchRegistration = preload("res://application/church_registration.gd")
 const PixelTheme = preload("res://ui/pixel_theme.gd")
 const FieldChrome = preload("res://ui/field_chrome.gd")
+const WildEncounter = preload("res://engine/wild_encounter.gd")
+const BattleSessionApplication = preload("res://application/battle_session_application.gd")
+const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
 var repository: RefCounted
@@ -75,6 +79,7 @@ var acquisition_result: Dictionary = {}
 var church_registration: RefCounted
 var church_result: Dictionary = {}
 var chrome: Control
+var battle_scene: Control
 
 
 # {
@@ -293,7 +298,16 @@ func load_saved_position(silent_missing: bool = false) -> bool:
 # }
 func _process(delta: float) -> void:
 	# 会話の選択肢が出ている間は、方向キーを選択肢のフォーカスへ渡し、探索位置を動かしません。
-	if session.world.is_empty() or password_session.active or roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
+	if (
+		session.world.is_empty()
+		or battle_scene != null
+		or password_session.active
+		or roster_view.visible
+		or party_view.visible
+		or preset_view.visible
+		or chrome.menu.visible
+		or chrome.choices_open()
+	):
 		return
 	session.advance(delta)
 	var step: Vector2i = keyboard.movement_step(delta)
@@ -318,7 +332,14 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	# 名簿・編成・プリセットは未処理入力で閉じるため、ゲームパッドの取消もここでEscapeへ揃えます。
 	event = PixelTheme.as_escape_key(event)
-	if password_session.active or party_view.visible or roster_view.visible or preset_view.visible or chrome.menu.visible:
+	if (
+		battle_scene != null
+		or password_session.active
+		or party_view.visible
+		or roster_view.visible
+		or preset_view.visible
+		or chrome.menu.visible
+	):
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or session.world.is_empty():
 		return
@@ -658,8 +679,120 @@ func _handle_event(event: Dictionary) -> void:
 		open_password_input()
 	elif event.get("type") == "church":
 		register_church(event.get("revive"))
+	elif event.get("type") == "wild_contact":
+		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
+		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
+		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
+
+
+# {
+#   責務: [start_wild_battle: 現在のマップの出現表から野生の敵を一体決め、戦闘シーンを開いて戦闘を始めます]
+#   処理: [
+#     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）
+#     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
+#     3: 先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
+#   ]
+#   引数: [
+#     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
+#     level_roll: レベルを選ぶ0以上1未満の乱数値
+#   ]
+#   戻り値: [result: 戦闘を始めた場合はtrue]
+# }
+func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
+	if battle_scene != null or session.world.is_empty() or password_session.active:
+		return false
+	if roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
+		return false
+	var spawns: Variant = session.world.get("spawns", [])
+	var allies: Array = _party_records()
+	if not spawns is Array or spawns.is_empty() or allies.is_empty():
+		return false
+	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
+	if not picked["ok"]:
+		return false
+	var context := str(session.world.get("encounter_context", "normal"))
+	var species: Dictionary = repository.load_species(str(picked["spawn"]["species_id"]))
+	var built: Dictionary = WildEncounter.build_enemy(
+		picked["spawn"], species, allies, context, level_roll, "wild_%d" % Time.get_ticks_usec()
+	)
+	if not built["ok"]:
+		return false
+	var battle := BattleSessionApplication.new(repository)
+	var order: Array = []
+	for entry: Dictionary in allies:
+		order.append({"side": "allies", "id": entry["monster"]["id"]})
+	order.append({"side": "enemies", "id": built["record"]["monster"]["id"]})
+	if not battle.start(allies, [built["record"]], order)["ok"]:
+		return false
+	battle_scene = load(BATTLE_SCENE).instantiate()
+	add_child(battle_scene)
+	battle_scene.battle_finished.connect(_on_wild_battle_finished)
+	battle_scene.battle_halted.connect(_on_wild_battle_halted)
+	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
+	var previous_status: String = status.text
+	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
+	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
+	var started: Dictionary = battle_scene.start(
+		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return randf()
+	)
+	if not started["ok"]:
+		_close_battle_scene()
+		status.text = previous_status
+		return false
+	return true
+
+
+# {
+#   責務: [_party_records: 保存済みパーティの先頭四体を、戦闘Sessionへ渡す個体レコード（monsterとai）にして返します]
+#   処理: [1: 所有個体一覧のパーティ項目の先頭四件から、レコードが存在するものだけを取り出します]
+#   引数: []
+#   戻り値: [result: monsterとaiを持つ辞書の配列（Array）]
+# }
+func _party_records() -> Array:
+	var records: Array = []
+	for entry: Dictionary in owned_snapshot.get("party", []).slice(0, 4):
+		var record: Variant = entry.get("record")
+		if record is Dictionary:
+			records.append({"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)})
+	return records
+
+
+# {
+#   責務: [_on_wild_battle_finished: 戦闘の決着後に戦闘シーンを閉じ、勝敗をフィールドの表示へ出します]
+#   処理: [1: 戦闘シーンを取り除き、勝敗の文言を設定します（教会復活は未移植）]
+#   引数: [winner: 勝った陣営（allies/enemies）]
+#   戻り値: [result: なし。画面状態を更新します。]
+# }
+func _on_wild_battle_finished(winner: String) -> void:
+	_close_battle_scene()
+	status.text = "戦闘に勝利しました。" if winner == "allies" else "戦闘に敗北しました。"
+	_refresh_view()
+
+
+# {
+#   責務: [_on_wild_battle_halted: 戦闘が進行できなくなった場合に戦闘シーンを閉じてフィールドへ戻します]
+#   処理: [1: 戦闘シーンを取り除き、理由を表示します]
+#   引数: [reason: 停止の理由]
+#   戻り値: [result: なし。画面状態を更新します。]
+# }
+func _on_wild_battle_halted(reason: String) -> void:
+	_close_battle_scene()
+	status.text = "戦闘を中断しました: " + reason
+	_refresh_view()
+
+
+# {
+#   責務: [_close_battle_scene: 開いている戦闘シーンを取り除きます]
+#   処理: [1: 戦闘シーンを解放してnullへ戻します]
+#   引数: []
+#   戻り値: [result: なし。]
+# }
+func _close_battle_scene() -> void:
+	if battle_scene != null:
+		battle_scene.queue_free()
+		battle_scene = null
 
 
 # {

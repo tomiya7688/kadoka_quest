@@ -98,7 +98,8 @@ class SessionBoundaryTests(unittest.TestCase):
         for forbidden in ("FileAccess", "DirAccess", "write_atomic", "save(", "Label", ".learn(", ".take_damage("):
             self.assertNotIn(forbidden, source)
         field = (ROOT / "gdscript/application/field_application.gd").read_text(encoding="utf-8")
-        self.assertNotIn("battle_session", field)  # No pretend field/scene battle connection.
+        self.assertNotIn("engine/battle_session.gd", field)  # フィールドは戦闘の純粋ロジックを直接持たず、アプリ層を経由する。
+        self.assertNotIn("Order.plan(", field)
 
     # {
     #   責務: [test_stage_performance_guard_is_developer_only: 行動段階の性能ガードがPlayerから独立していることを確認します]
