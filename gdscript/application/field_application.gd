@@ -372,6 +372,9 @@ func _input(event: InputEvent) -> void:
 	# GUIが操作を消費する前に、同一フレームの方向キー解放を探索入力へ記録します。
 	if event is InputEventKey and not event.pressed:
 		keyboard.observe_key_release(event)
+	# 戦闘シーン表示中はフィールドの全ショートカット（メニュー・名簿・保存など）を受け付けません。
+	if battle_scene != null:
+		return
 	# メニュー表示中は移動と保存ショートカットが背面へ漏れないようにします。
 	if chrome.menu.visible:
 		if event is InputEventKey and event.pressed:
@@ -692,7 +695,7 @@ func _handle_event(event: Dictionary) -> void:
 #   処理: [
 #     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
-#     3: 先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
+#     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -720,10 +723,18 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	if not built["ok"]:
 		return false
 	var battle := BattleSessionApplication.new(repository)
+	# Python版は一ラウンド目の参加者をshuffleしてから速度順に並べるため、同速の先後を乱数で決めます。
+	var roll := func() -> float: return randf()
 	var order: Array = []
 	for entry: Dictionary in allies:
 		order.append({"side": "allies", "id": entry["monster"]["id"]})
 	order.append({"side": "enemies", "id": built["record"]["monster"]["id"]})
+	# 戦闘中のラウンド更新と同じFisher-Yatesで、受け取った乱数関数だけを使って入れ替えます。
+	for index in range(order.size() - 1, 0, -1):
+		var other := clampi(int(float(roll.call()) * (index + 1)), 0, index)
+		var held: Dictionary = order[index]
+		order[index] = order[other]
+		order[other] = held
 	if not battle.start(allies, [built["record"]], order)["ok"]:
 		return false
 	battle_scene = load(BATTLE_SCENE).instantiate()
@@ -735,7 +746,7 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
-		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return randf()
+		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll
 	)
 	if not started["ok"]:
 		_close_battle_scene()
