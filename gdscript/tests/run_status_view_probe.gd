@@ -128,7 +128,10 @@ func _check_roster_pages(surface: Control) -> void:
 	_check(not view.status_view.visible and view.scrolling.visible, "最初は一覧を表示")
 	_check(not view.handle_key(KEY_LEFT) and not view.handle_key(KEY_RIGHT), "一覧では左右キーを処理しない")
 	_check(not view.detail_button.disabled, "個体があればくわしく見るを押せる")
-	_check(view.edit_button.get_node(view.edit_button.focus_next) == view.detail_button, "Tabは編成の次にくわしく見るへ移る")
+	var close_button: Control = view.edit_button.get_node(view.edit_button.focus_next)
+	_check(close_button != view.detail_button and close_button.text == "探索へ戻る", "Tabは編成の次に戻るへ移る")
+	_check(close_button.get_node(close_button.focus_next) == view.detail_button, "Tabは戻るの次にくわしく見るへ移る")
+	_check(view.detail_button.get_node(view.detail_button.focus_next) == view.edit_button, "Tabはくわしく見るの次に編成へ戻る")
 	view.detail_button.pressed.emit()
 	await process_frame
 	await process_frame

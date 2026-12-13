@@ -34,8 +34,12 @@ var body: Label
 
 
 # {
-#   責務: [_ready: 所有個体台帳・表示のエントリ処理を実行する]
-#   処理: [1: 所有個体台帳・表示のエントリ処理を実行する]
+#   責務: [_ready: 所有一覧と子ページの部品を組み立てます。]
+#   処理: [
+#     1: 見出し、操作説明、操作ボタン、一覧本文を縦に並べます
+#     2: 操作ボタンは編成、戻る、くわしく見るの順に並べ、右キー1回で戻るへ移る操作を保ちます
+#     3: 子ページを非表示で追加し、前・次・戻るの通知を接続します
+#   ]
 #   引数: []
 #   戻り値: [result: なし（void）。必要な状態更新は処理内で行う]
 # }
@@ -54,14 +58,15 @@ func _ready() -> void:
 	edit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	edit_button.pressed.connect(func(): edit_requested.emit())
 	_actions.add_child(edit_button)
+	var close_button := Style.button("探索へ戻る")
+	close_button.pressed.connect(func(): close_requested.emit())
+	_actions.add_child(close_button)
+	# 編成の右隣は戻るのままにするため、追加の操作は末尾へ置きます。
 	detail_button = Style.button("くわしく見る")
 	detail_button.disabled = true
 	detail_button.pressed.connect(open_detail)
 	_actions.add_child(detail_button)
-	var close_button := Style.button("探索へ戻る")
-	close_button.pressed.connect(func(): close_requested.emit())
-	_actions.add_child(close_button)
-	Style.cycle_focus([edit_button, detail_button, close_button])
+	Style.cycle_focus([edit_button, close_button, detail_button])
 	scrolling = ScrollContainer.new()
 	scrolling.custom_minimum_size.y = 220
 	scrolling.size_flags_vertical = Control.SIZE_EXPAND_FILL
