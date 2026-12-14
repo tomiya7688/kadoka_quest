@@ -43,12 +43,15 @@ static func create() -> Theme:
 	result.set_constant("v_separation", "GridContainer", 4)
 	result.set_stylebox("panel", "PanelContainer", frame(PAPER, 3, 16))
 	result.set_stylebox("panel", "PopupPanel", frame(PAPER, 3, 12))
-	# 黄色は選択・フォーカスに限定し、押せる操作は矩形の輪郭で区別します。
+	# 黄色は操作の対象（フォーカス）と押下中だけに使い、押せる操作は矩形の輪郭で区別します。
 	for state in ["normal", "disabled"]:
 		result.set_stylebox(state, "Button", frame(MUTED if state == "disabled" else PAPER, 2, 8))
-	for state in ["hover", "pressed", "hover_pressed"]:
-		result.set_stylebox(state, "Button", frame(FOCUS, 2, 8))
-		result.set_color("font_" + state + "_color", "Button", FOCUS)
+	# ホバーは白い幅3の枠と白い文字にして、黄色の操作対象と区別します。
+	for state in ["hover", "hover_pressed"]:
+		result.set_stylebox(state, "Button", frame(PAPER, 3, 8))
+		result.set_color("font_" + state + "_color", "Button", PAPER)
+	result.set_stylebox("pressed", "Button", frame(FOCUS, 2, 8))
+	result.set_color("font_pressed_color", "Button", FOCUS)
 	result.set_stylebox("focus", "Button", outline(FOCUS, 3))
 	result.set_color("font_focus_color", "Button", FOCUS)
 	result.set_stylebox("normal", "LineEdit", frame(PAPER, 2, 10))
@@ -58,8 +61,16 @@ static func create() -> Theme:
 	result.set_stylebox("panel", "ItemList", frame(MUTED, 1, 8))
 	result.set_stylebox("focus", "ItemList", outline(FOCUS, 2))
 	result.set_stylebox("selected", "ItemList", frame(MUTED, 1, 6))
-	result.set_stylebox("selected_focus", "ItemList", frame(FOCUS, 2, 6))
-	result.set_color("font_selected_color", "ItemList", FOCUS)
+	# フォーカスの無い選択行は白文字にし、フォーカスのある行の黄色い幅3の枠だけで操作対象を示します。
+	result.set_stylebox("selected_focus", "ItemList", frame(FOCUS, 3, 6))
+	# マウスを重ねても、選択行の枠の色と幅は変えません。
+	result.set_stylebox("hovered_selected", "ItemList", frame(MUTED, 1, 6))
+	result.set_stylebox("hovered_selected_focus", "ItemList", frame(FOCUS, 3, 6))
+	result.set_color("font_selected_color", "ItemList", PAPER)
+	result.set_color("font_hovered_selected_color", "ItemList", PAPER)
+	# 行の選択表示はStyleBoxの枠だけで示すため、カーソルの枠は描きません。
+	result.set_stylebox("cursor", "ItemList", StyleBoxEmpty.new())
+	result.set_stylebox("cursor_unfocused", "ItemList", StyleBoxEmpty.new())
 	result.set_constant("v_separation", "ItemList", 12)
 	for type_name in ["VScrollBar", "HScrollBar"]:
 		result.set_stylebox("scroll", type_name, frame(MUTED, 1, 3))

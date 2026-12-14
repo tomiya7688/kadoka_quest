@@ -89,10 +89,13 @@ func _ready() -> void:
 
 
 # {
-#   責務: [show_snapshot: 所有個体台帳・表示のshow・独立した状態の写しを求める]
-#   処理: [1: 所有個体台帳・表示のshow・独立した状態の写しを求める]
-#   引数: [snapshot: 独立した状態の写し（Dictionary）]
-#   戻り値: [result: なし（void）。必要な状態更新は処理内で行う]
+#   責務: [show_snapshot: 所有個体の台帳を表示し、画面内に操作部品のフォーカスがなければ編成ボタンへ置きます。]
+#   処理: [
+#     1: 個体・パーティの内容を本文と見出しへ組み立て、子ページを閉じます
+#     2: 画面内のどの部品もフォーカスを持たない時だけ、編成ボタンへフォーカスを移します
+#   ]
+#   引数: [snapshot: 所有個体・パーティ・警告を含む表示用の状態（Dictionary）]
+#   戻り値: [result: なし]
 # }
 func show_snapshot(snapshot: Dictionary) -> void:
 	var records: Dictionary = snapshot.get("records", {})
@@ -129,6 +132,26 @@ func show_snapshot(snapshot: Dictionary) -> void:
 		lines.append("注意: " + str(warning))
 	body.text = "\n".join(lines)
 	scrolling.set_deferred("scroll_vertical", 0)
+	# 開いた直後は操作部品が一つも選ばれていないため、編成ボタンへ置きます。
+	# 理由: 再表示のたびに奪うと、利用者が別の操作を選んでいる最中に選択位置が戻るためです。
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner == null or not (owner == self or is_ancestor_of(owner)):
+		_focus_edit_button_if_shown.call_deferred()
+
+
+# {
+#   責務: [_focus_edit_button_if_shown: 遅延実行の時点で編成ボタンが表示中の場合だけ、そのボタンへフォーカスを移します。]
+#   処理: [
+#     1: 同じ処理内で子ページが開かれて編成ボタンが隠れていれば、何もせず戻ります
+#     2: 表示中であれば編成ボタンへフォーカスを移します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _focus_edit_button_if_shown() -> void:
+	# 遅延登録後に open_detail などで隠れたボタンへフォーカスを戻すと、操作できない位置に残るため確かめます。
+	if edit_button.is_visible_in_tree():
+		edit_button.grab_focus()
 
 
 # {

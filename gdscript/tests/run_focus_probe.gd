@@ -44,6 +44,32 @@ func _run() -> void:
 	_check(selected != null and selected.border_color == Style.FOCUS, "一覧の選択中の行が黄色の枠")
 	var normal := theme.get_stylebox("normal", "Button") as StyleBoxFlat
 	_check(normal != null and normal.border_color != Style.FOCUS, "未選択のボタンは黄色以外の枠")
+	# 規則1: 黄色はフォーカスと押下中だけに使い、ホバー中のボタンは白の幅3の枠と白文字にする。
+	for state in ["hover", "hover_pressed"]:
+		var hover := theme.get_stylebox(state, "Button") as StyleBoxFlat
+		_check(hover != null and hover.border_color == Style.PAPER and hover.get_border_width(SIDE_LEFT) == 3, "Buttonの" + state + "は幅3の白い枠")
+		_check(theme.get_color("font_" + state + "_color", "Button") == Style.PAPER, "Buttonの" + state + "の文字は白")
+	var pressed := theme.get_stylebox("pressed", "Button") as StyleBoxFlat
+	_check(pressed != null and pressed.border_color == Style.FOCUS, "Buttonの押下中は黄色の枠")
+	_check(theme.get_color("font_pressed_color", "Button") == Style.FOCUS, "Buttonの押下中の文字は黄色")
+	# 規則2: フォーカスの無い選択行は灰色の枠と白文字、フォーカスのある選択行は黄色の幅3の枠にする。
+	var list_selected := theme.get_stylebox("selected", "ItemList") as StyleBoxFlat
+	_check(list_selected != null and list_selected.border_color == Style.MUTED, "一覧のフォーカス無し選択行は灰色の枠")
+	_check(theme.get_color("font_selected_color", "ItemList") == Style.PAPER, "一覧のフォーカス無し選択行の文字は白")
+	_check(theme.get_color("font_hovered_selected_color", "ItemList") == Style.PAPER, "一覧のホバー中の選択行の文字は白")
+	_check(selected != null and selected.get_border_width(SIDE_LEFT) == 3, "一覧のフォーカス選択行の枠は幅3")
+	for name in ["cursor", "cursor_unfocused"]:
+		_check(theme.get_stylebox(name, "ItemList") is StyleBoxEmpty, "一覧の" + name + "は空の表示")
+	# ホバー中のフォーカス選択行も、フォーカス選択行と同じ黄色の幅3の枠を保つ。
+	var hovered_focus := theme.get_stylebox("hovered_selected_focus", "ItemList") as StyleBoxFlat
+	_check(hovered_focus != null and hovered_focus.border_color == Style.FOCUS and hovered_focus.get_border_width(SIDE_LEFT) == 3, "一覧のホバー中のフォーカス選択行は黄色の幅3の枠")
+	var hovered_selected := theme.get_stylebox("hovered_selected", "ItemList") as StyleBoxFlat
+	_check(hovered_selected != null and hovered_selected.border_color == Style.MUTED, "一覧のホバー中の非フォーカス選択行は灰色の枠")
+	for name in ["hovered", "hovered_selected"]:
+		if theme.has_stylebox(name, "ItemList"):
+			var box: StyleBox = theme.get_stylebox(name, "ItemList")
+			_check(not (box is StyleBoxFlat and (box as StyleBoxFlat).border_color == Style.FOCUS), "一覧のホバー表示（" + name + "）に黄色を使わない")
+	_check(not theme.has_color("font_hovered_color", "ItemList") or theme.get_color("font_hovered_color", "ItemList") != Style.FOCUS, "一覧のホバー文字に黄色を使わない")
 	for action in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_cancel"]:
 		var has_key := false
 		var has_pad := false
