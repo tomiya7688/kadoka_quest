@@ -27,6 +27,7 @@
         tests/test_gdscript_battle_scene.py
         docs/README.md
         docs/CODEMAP.md
+        docs/GAME_GUI.md
         docs/戦闘シーン接続設計.md
         docs/GDScript所持品設計.md
         docs/verification/README.md

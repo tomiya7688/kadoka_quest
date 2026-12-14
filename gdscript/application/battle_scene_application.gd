@@ -107,7 +107,7 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable, inventory
 #     3: 味方の手番では画面を更新して入力を待ちます
 #   ]
 #   引数: []
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func _advance() -> void:
 	while true:
@@ -188,7 +188,7 @@ func _apply_end_turn_statuses() -> Dictionary:
 #     2: 入力待ちを解除し、ボタンの通知の外で解決するよう予約します
 #   ]
 #   引数: [index: コマンドの並びの番号]
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func _on_command_selected(index: int) -> void:
 	if not _waiting or index < 0 or index >= _commands().size():

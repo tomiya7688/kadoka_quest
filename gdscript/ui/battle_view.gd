@@ -81,7 +81,7 @@ func _ready() -> void:
 #     commands: 利用者へ表示するコマンド名の並び。空なら操作を表示しません
 #     log_lines: 古い順の戦闘ログ
 #   ]
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func show_state(
 	session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array
