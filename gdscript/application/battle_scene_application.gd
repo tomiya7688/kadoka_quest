@@ -11,6 +11,8 @@
 #     _ticket: 入力を待っている味方の行動予約
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
+#     _winner: 決着した戦闘の勝者（allies/enemies）。決着前は空
+#     _returned: 戻る要求を通知済みかどうか
 #   ]
 # }
 extends Control
@@ -23,6 +25,8 @@ const COMMANDS := ["こうげき", "ぼうぎょ"]
 const COMMAND_SKILLS := ["attack", "defend"]
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
+# 決着後に利用者が戻る操作をしたことを、勝者とともに通知します。
+signal return_requested(winner: String)
 var view: Control
 var log_lines: Array[String] = []
 var _session: RefCounted
@@ -31,6 +35,8 @@ var _roll: Callable
 var _ticket: Dictionary = {}
 var _started := false
 var _waiting := false
+var _winner := ""
+var _returned := false
 
 
 # {
@@ -53,6 +59,7 @@ func _ready() -> void:
 	view = View.new()
 	add_child(view)
 	view.command_selected.connect(_on_command_selected)
+	view.return_selected.connect(_on_return_selected)
 
 
 # {
@@ -291,10 +298,10 @@ func _shuffled_participants() -> Array:
 
 
 # {
-#   責務: [_conclude: Sessionが止まった戦闘の勝者を判定し、結果を表示して通知します。]
+#   責務: [_conclude: Sessionが止まった戦闘の勝者を判定し、結果を表示して決着を通知します。戻る操作は表示のみで、画面は閉じません。]
 #   処理: [
 #     1: 両陣営とも生存している停止だけ勝者を決めず、それ以外は敵側に生存者がいなければ味方を勝者にします
-#     2: 結果の一行を足して操作を消し、決着を通知します
+#     2: 結果の一行を足し、戻るボタンだけを残した画面を表示し、決着を通知します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
@@ -309,8 +316,26 @@ func _conclude() -> void:
 	# Pythonの判定順に合わせ、敵側に生存者がいなければ味方の勝利とします（同時全滅も味方の勝利）。
 	var winner := "allies" if not enemies_stand else "enemies"
 	log_lines.append("勝利しました。" if winner == "allies" else "敗北しました。")
-	_show([])
+	_winner = winner
+	# 結果の行を読めるよう、戦闘画面は戻るボタンを残して表示したままにします。
+	view.show_result(_session.snapshot(), _session.statuses(), log_lines)
 	battle_finished.emit(winner)
+
+
+# {
+#   責務: [_on_return_selected: 決着後の戻るボタンの押下を一度だけ戻る要求として通知します。]
+#   処理: [
+#     1: 決着していない場合と、二回目以降の押下は無視します
+#     2: 勝者を添えて return_requested を通知します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _on_return_selected() -> void:
+	if _winner.is_empty() or _returned:
+		return
+	_returned = true
+	return_requested.emit(_winner)
 
 
 # {

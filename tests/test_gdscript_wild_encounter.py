@@ -176,7 +176,14 @@ class WildEncounterGodotTests(unittest.TestCase):
         self.assertTrue(payload["scene"]["blocked_while_open"])
         self.assertTrue(payload["scene"]["blocked_by_menu"])
         self.assertEqual(payload["scene"]["party_cap"], 4)
-        self.assertTrue(payload["scene"]["closed"])
+        scene = payload["scene"]
+        self.assertTrue(scene["finished"], scene)
+        self.assertTrue(scene["open_after_finish"], "決着直後は戦闘画面が残る")
+        self.assertTrue(scene["blocked_after_finish"], "決着後の画面でも戦闘の再開を拒否する")
+        self.assertTrue(scene["menu_blocked_while_open"], "戦闘画面の表示中はメニューが開かない")
+        self.assertTrue(scene["status_before_finish"].endswith("が現れた。"), scene["status_before_finish"])
+        self.assertIn(scene["status_after_return"], ["戦闘に勝利しました。", "戦闘に敗北しました。"])
+        self.assertTrue(scene["closed"], "戻るボタンの後に戦闘画面を閉じる")
 
 
 if __name__ == "__main__":

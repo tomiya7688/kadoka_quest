@@ -75,7 +75,31 @@ func _initialize() -> void:
 		scene["enemy_species"] = str(snapshot["teams"]["enemies"][0]["identity"]["species_id"])
 		scene["party_cap"] = snapshot["teams"]["allies"].size()
 		scene["blocked_while_open"] = not field.start_wild_battle(0.0, 0.0)
-		field.battle_scene.battle_finished.emit("allies")
+		var battle: Control = field.battle_scene
+		scene["status_before_finish"] = field.status.text
+		# こうげきを押し、決着まで進めます。上限で打ち切った場合は決着扱いにしません。
+		var presses := 0
+		while not battle.view.command_buttons.is_empty() and presses < 200:
+			(battle.view.command_buttons[0] as Button).pressed.emit()
+			await process_frame
+			await process_frame
+			presses += 1
+		scene["finished"] = battle.view.command_buttons.is_empty() and battle.view.return_button != null
+		scene["open_after_finish"] = field.battle_scene == battle
+		scene["blocked_after_finish"] = not field.start_wild_battle(0.0, 0.0)
+		# 決着後の戦闘画面が残る間は、Escapeでもフィールドのメニューを開けないことを確認します。
+		var escape := InputEventKey.new()
+		escape.keycode = KEY_ESCAPE
+		escape.physical_keycode = KEY_ESCAPE
+		escape.pressed = true
+		field.get_viewport().push_input(escape)
+		await process_frame
+		scene["menu_blocked_while_open"] = not field.chrome.menu.visible
+		# 戻るボタンを押すと戦闘画面を閉じ、勝敗の文言をフィールドへ出します。
+		battle.view.return_button.pressed.emit()
+		await process_frame
+		await process_frame
 		scene["closed"] = field.battle_scene == null
+		scene["status_after_return"] = field.status.text
 	print("KADOKA_WILD_ENCOUNTER_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"contract": result, "scene": scene})))
 	quit(0)

@@ -745,7 +745,8 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		return false
 	battle_scene = load(BATTLE_SCENE).instantiate()
 	add_child(battle_scene)
-	battle_scene.battle_finished.connect(_on_wild_battle_finished)
+	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
+	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
@@ -777,12 +778,12 @@ func _party_records() -> Array:
 
 
 # {
-#   責務: [_on_wild_battle_finished: 戦闘の決着後に戦闘シーンを閉じ、勝敗をフィールドの表示へ出します]
-#   処理: [1: 戦闘シーンを取り除き、勝敗の文言を設定します（教会復活は未移植）]
+#   責務: [_on_wild_battle_return_requested: 決着後に利用者が戻ると、戦闘シーンを閉じて勝敗をフィールドの表示へ出します]
+#   処理: [1: 戦闘シーンを取り除き、勝敗の文言を設定して表示を更新します（教会復活は未移植）]
 #   引数: [winner: 勝った陣営（allies/enemies）]
 #   戻り値: [result: なし。画面状態を更新します。]
 # }
-func _on_wild_battle_finished(winner: String) -> void:
+func _on_wild_battle_return_requested(winner: String) -> void:
 	_close_battle_scene()
 	status.text = "戦闘に勝利しました。" if winner == "allies" else "戦闘に敗北しました。"
 	_refresh_view()

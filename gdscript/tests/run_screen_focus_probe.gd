@@ -71,6 +71,9 @@ func _run() -> void:
 		load("res://ui/battle_view.gd").new(),
 		func(view): view.show_state(battle_session, statuses, ["こうげき", "ぼうぎょ"], ["1"])
 	)
+	await _check_screen(
+		"戦闘の結果", load("res://ui/battle_view.gd").new(), func(view): view.show_result(battle_session, statuses, ["1"])
+	)
 	await _check_screen("所有一覧", load("res://ui/roster_view.gd").new(), func(view): view.show_snapshot(roster_snapshot))
 	await _check_list_focus_kept(roster_snapshot)
 	await _check_screen(

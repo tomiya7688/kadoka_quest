@@ -39,6 +39,7 @@ func _run() -> void:
 	await _check_rejection()
 	await _check_outcome(10, 1, "attack", "attack", "allies", "勝利")
 	await _check_outcome(1, 10, "defend", "attack", "enemies", "敗北")
+	await _check_return_key()
 	await _check_long_battle()
 	await _check_enemy_rejection()
 	await _check_end_turn_bleeding()
@@ -103,6 +104,7 @@ func _scene(events: Array) -> Control:
 	root.add_child(scene)
 	scene.battle_finished.connect(func(winner: String): events.append("finished:" + winner))
 	scene.battle_halted.connect(func(reason: String): events.append("halted:" + reason))
+	scene.return_requested.connect(func(winner: String): events.append("returned:" + winner))
 	return scene
 
 
@@ -371,6 +373,80 @@ func _check_outcome(
 	_check(_hp(session.snapshot(), loser) == 0, "負けた陣営は全員倒れる")
 	scene.queue_free()
 	await process_frame
+
+
+# {
+#   責務: [_check_return_key: 決着後の戻る操作が、Enterの離しだけでは発火せず、押して離したときだけ1回発火することを確認します。]
+#   処理: [
+#     1: 味方が勝つ戦闘を決着まで進め、戻るボタンが表示されてフォーカスを持つことを確かめます
+#     2: Enterの離しだけを送り、戻りの通知が出ないことを確かめます
+#     3: Enterの押下と離しを送り、戻りの通知が1回だけ出ることを確かめ、続けて入力しても増えないことを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _check_return_key() -> void:
+	var events: Array = []
+	var scene := _scene(events)
+	var session := _session(10, 1)
+	_start(scene, session, "attack")
+	await process_frame
+	var count := 0
+	while not scene.view.command_buttons.is_empty() and count < MAX_COMMANDS:
+		if not await _press(scene, 0):
+			break
+		count += 1
+	_check(events == ["finished:allies"], "決着の通知だけで戻りは出ない: " + str(events))
+	var button: Control = scene.view.return_button
+	_check(button != null and button.is_visible_in_tree(), "決着後に戻るボタンが表示される")
+	_check(button != null and button.text == "フィールドへ戻る", "戻るボタンの文言はフィールドへ戻る")
+	await process_frame
+	await process_frame
+	_check(root.get_viewport().gui_get_focus_owner() == button, "戻るボタンがフォーカスを持つ")
+	_send_enter(false)
+	await process_frame
+	await process_frame
+	_check(_returns(events) == 0, "Enterの離しだけでは戻らない: " + str(events))
+	_send_enter(true)
+	_send_enter(false)
+	await process_frame
+	await process_frame
+	_check(_returns(events) == 1 and events.has("returned:allies"), "押して離すと戻りが1回出る: " + str(events))
+	_send_enter(true)
+	_send_enter(false)
+	await process_frame
+	await process_frame
+	_check(_returns(events) == 1, "続けて入力しても戻りは増えない: " + str(events))
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_returns: 通知の記録から戻り要求の件数を数えます。]
+#   処理: [1: 先頭が returned: の記録を数えます。]
+#   引数: [events: 通知の記録]
+#   戻り値: [result: 戻り要求の件数（int）]
+# }
+func _returns(events: Array) -> int:
+	var count := 0
+	for item: Variant in events:
+		if str(item).begins_with("returned:"):
+			count += 1
+	return count
+
+
+# {
+#   責務: [_send_enter: Enterキーの押下または離しを、ビューポートの入力として送ります。]
+#   処理: [1: Enterのキーイベントを作り、ビューポートへ渡します。]
+#   引数: [pressed: 押下ならtrue、離しならfalse]
+#   戻り値: [result: なし]
+# }
+func _send_enter(pressed: bool) -> void:
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.physical_keycode = KEY_ENTER
+	key.pressed = pressed
+	root.get_viewport().push_input(key)
 
 
 # {
