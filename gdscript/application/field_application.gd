@@ -51,6 +51,7 @@ const PixelTheme = preload("res://ui/pixel_theme.gd")
 const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
+const Inventory = preload("res://application/inventory.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
@@ -702,6 +703,7 @@ func _handle_event(event: Dictionary) -> void:
 #     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
+#     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -751,9 +753,13 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
 	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
+	# 道具の消費は、探索位置と同じ保存先のプロファイルへ書きます。
+	var inventory: RefCounted = null
+	if persistence != null:
+		inventory = Inventory.new(persistence.store, persistence.profile_name)
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
-		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll
+		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll, inventory
 	)
 	if not started["ok"]:
 		_close_battle_scene()

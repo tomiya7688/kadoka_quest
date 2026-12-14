@@ -36,6 +36,7 @@ class BattleSceneBoundaryTests(unittest.TestCase):
             ".claim(",
             ".finish(",
             ".take_damage(",
+            ".heal(",
             ".pay_mp(",
             ".learn(",
             "save(",
@@ -46,6 +47,8 @@ class BattleSceneBoundaryTests(unittest.TestCase):
             ".begin_round(",
             ".resolve_normal_attack(",
             ".resolve_basic_defend(",
+            ".inspect_party_item(",
+            ".resolve_party_item(",
             ".show_state(",
         ):
             self.assertIn(delegated, source)
