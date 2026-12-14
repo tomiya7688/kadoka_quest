@@ -69,7 +69,7 @@ func _run() -> void:
 	await _check_screen(
 		"戦闘コマンド",
 		load("res://ui/battle_view.gd").new(),
-		func(view): view.show_state(battle_session, statuses, ["こうげき", "ぼうぎょ"], ["1"])
+		func(view): view.show_state(battle_session, statuses, ["こうげき", "ぼうぎょ", "どうぐ"], ["1"])
 	)
 	await _check_screen(
 		"戦闘の結果", load("res://ui/battle_view.gd").new(), func(view): view.show_result(battle_session, statuses, ["1"])

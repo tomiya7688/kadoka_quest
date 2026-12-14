@@ -14,6 +14,7 @@
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
+#     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
 #   ]
 # }
 extends RefCounted
@@ -28,6 +29,7 @@ const Magic = preload("res://engine/magic_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
+const PartyItem = preload("res://engine/party_item_action.gd")
 var _preparation: RefCounted
 var _repository: RefCounted
 var _session: RefCounted = Session.new()
@@ -41,6 +43,7 @@ var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _status_physical: RefCounted
+var _party_item: RefCounted
 
 
 # {
@@ -59,7 +62,7 @@ func _init(repository: RefCounted) -> void:
 #   責務: [start: 保存個体から独立した戦闘Sessionと行動処理を構築し、最初のラウンドを開始します]
 #   処理: [
 #     1: turn_preparation.gdの準備処理で参加個体を再構築し、候補のbattle_session.gdの戦闘状態へ戦闘資源を設定します
-#     2: 正規スキル定義で通常攻撃・基本ぼうぎょ・MP付き物理・通常/自傷/吸MP魔法・単体HP回復の行動処理を設定します
+#     2: 正規スキル定義で通常攻撃・基本ぼうぎょ・MP付き物理・通常/自傷/吸MP魔法・単体HP回復・道具の行動処理を設定します
 #     3: 最初のラウンドの計画が成功した場合だけ、使用するbattle_session.gdの戦闘状態と行動処理の参照を切り替えます
 #   ]
 #   引数: [
@@ -189,6 +192,8 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 	_cure_heal = cure_heal
 	_status_physical = status_physical
 	_speed_skill = speed_skill
+	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
+	_party_item = PartyItem.new(candidate)
 	return {"ok": true, "preparation": prepared, "session": snapshot()}
 
 
@@ -240,6 +245,26 @@ func resolve_normal_attack(request: Variant) -> Dictionary:
 # }
 func resolve_basic_defend(request: Variant) -> Dictionary:
 	return {"ok": false, "reason": "not_initialized"} if _defend == null else _defend.resolve(request)
+
+
+# {
+#   責務: [inspect_party_item: 所持品を消費する前の、道具を使える予約と行動者の検査を行動処理へ委譲します]
+#   処理: [1: 初期化済みのparty_item_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketだけを持つ道具の要求（Variant）]
+#   戻り値: [result: 何も消費しない検査結果または理由付き拒否（Dictionary）]
+# }
+func inspect_party_item(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.inspect(request)
+
+
+# {
+#   責務: [resolve_party_item: 生存味方全員の回復と手番の完了を行動処理へ委譲します。所持品の消費と保存はしません]
+#   処理: [1: 初期化済みのparty_item_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketだけを持つ道具の要求（Variant）]
+#   戻り値: [result: 回復の結果とSession、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_party_item(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.resolve(request)
 
 
 # {

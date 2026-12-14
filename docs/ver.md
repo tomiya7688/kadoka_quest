@@ -16,6 +16,28 @@
 
 ```
 
+# 160. Godot版の戦闘でみかんを使う「どうぐ」コマンドを追加する
+    味方の手番で「どうぐ」を選ぶと、みかんを1個消費して生存している味方全員のHPを最大HPの20%回復するようにした
+    変更したファイル
+        gdscript/application/battle_scene_application.gd
+        gdscript/application/battle_session_application.gd
+        gdscript/application/field_application.gd
+        gdscript/ui/battle_view.gd
+        gdscript/tests/run_screen_focus_probe.gd
+        tests/test_gdscript_battle_scene.py
+        docs/README.md
+        docs/CODEMAP.md
+        docs/GAME_GUI.md
+        docs/戦闘シーン接続設計.md
+        docs/GDScript所持品設計.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/party_item_action.gd
+        gdscript/tests/run_party_item_probe.gd
+        tests/test_gdscript_party_item.py
+        docs/GDScript戦闘どうぐ設計.md
+        docs/verification/2026-12-15-GDScript戦闘どうぐ.md
+
 # 159. Godot版で所持品を読込・入手・消費して保存できる部品を追加する
     Python版と同じitems/items.jsonを読み込み、アイテムの入手と消費を保存できるようにした
     ファイルの欠落、壊れたJSON、負や非整数の個数、所持数の不足は理由を返し、既存ファイルを上書きしないようにした

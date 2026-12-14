@@ -2,12 +2,15 @@
 #   責務: [battle_scene_application: 開始済みの戦闘Sessionと戦闘画面の表示部品を仲介し、味方の操作で戦闘を決着まで進めます。]
 #   フィールド: [
 #     COMMANDS: 味方の手番で出すコマンド名の並び
-#     COMMAND_SKILLS: コマンド名と同じ並びのスキルid
+#     COMMAND_SKILLS: COMMANDSと同じ並びのスキルid
+#     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
+#     ITEM_ID: 道具で消費するアイテムID
 #     view: 戦闘画面の表示部品
 #     log_lines: 戦闘ログの行の並び
 #     _session: 開始済みの戦闘Session
 #     _enemy_skill: 敵の手番で使うスキルidを返す関数
 #     _roll: 0以上1以下の乱数を返す関数
+#     _inventory: 道具の消費を保存する所持品。渡されない戦闘ではnull
 #     _ticket: 入力を待っている味方の行動予約
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
@@ -23,6 +26,9 @@ const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/attack_numbers.gd")
 const COMMANDS := ["こうげき", "ぼうぎょ"]
 const COMMAND_SKILLS := ["attack", "defend"]
+# 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
+const ITEM_COMMAND := "どうぐ"
+const ITEM_ID := "orange"
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
 # 決着後に利用者が戻る操作をしたことを、勝者とともに通知します。
@@ -32,6 +38,7 @@ var log_lines: Array[String] = []
 var _session: RefCounted
 var _enemy_skill: Callable
 var _roll: Callable
+var _inventory: RefCounted
 var _ticket: Dictionary = {}
 var _started := false
 var _waiting := false
@@ -66,16 +73,17 @@ func _ready() -> void:
 #   責務: [start: 開始済みの戦闘Sessionを受け取り、最初の味方の手番か決着まで進めます。]
 #   処理: [
 #     1: シーンツリーへ追加する前の呼出し、二重開始、未開始のSessionを拒否します
-#     2: 敵の行動と乱数の関数を保持し、進行を始めます
+#     2: 敵の行動と乱数の関数、所持品を保持し、進行を始めます
 #   ]
 #   引数: [
 #     session: 開始済みの戦闘Session application
 #     enemy_skill: snapshotと行動予約を受け取り、敵が使うスキルidを返す関数
 #     roll: 0以上1以下の乱数を返す関数
+#     inventory: 道具に使う所持品（inventory.gd）。省略かnullなら「どうぐ」を出しません
 #   ]
 #   戻り値: [result: okと、拒否した場合はreasonを持つ辞書]
 # }
-func start(session: RefCounted, enemy_skill: Callable, roll: Callable) -> Dictionary:
+func start(session: RefCounted, enemy_skill: Callable, roll: Callable, inventory: RefCounted = null) -> Dictionary:
 	if view == null:
 		return {"ok": false, "reason": "scene_not_ready"}
 	if _started:
@@ -86,6 +94,7 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable) -> Dictio
 	_session = session
 	_enemy_skill = enemy_skill
 	_roll = roll
+	_inventory = inventory
 	_advance()
 	return {"ok": true}
 
@@ -98,7 +107,7 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable) -> Dictio
 #     3: 味方の手番では画面を更新して入力を待ちます
 #   ]
 #   引数: []
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func _advance() -> void:
 	while true:
@@ -117,7 +126,7 @@ func _advance() -> void:
 				if ticket["actor"]["side"] == "allies":
 					_ticket = ticket
 					_waiting = true
-					_show(COMMANDS)
+					_show(_commands())
 					return
 				var skill := str(_enemy_skill.call(_session.snapshot(), ticket.duplicate(true)))
 				var enemy_result := _resolve(ticket, skill)
@@ -179,10 +188,10 @@ func _apply_end_turn_statuses() -> Dictionary:
 #     2: 入力待ちを解除し、ボタンの通知の外で解決するよう予約します
 #   ]
 #   引数: [index: コマンドの並びの番号]
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func _on_command_selected(index: int) -> void:
-	if not _waiting or index < 0 or index >= COMMAND_SKILLS.size():
+	if not _waiting or index < 0 or index >= _commands().size():
 		return
 	_waiting = false
 	# 解決後の画面更新はボタンを作り直すため、ボタン自身の通知の中では行いません。
@@ -190,26 +199,89 @@ func _on_command_selected(index: int) -> void:
 
 
 # {
+#   責務: [_commands: 今の戦闘で味方へ出すコマンド名の並びを返します]
+#   処理: [1: 所持品がある場合だけ「どうぐ」を末尾へ足します]
+#   引数: []
+#   戻り値: [result: コマンド名の並び（Array）]
+# }
+func _commands() -> Array:
+	return COMMANDS if _inventory == null else COMMANDS + [ITEM_COMMAND]
+
+
+# {
 #   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
 #   処理: [
-#     1: 選ばれたスキルを解決します
-#     2: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
+#     1: 道具のコマンドは道具の処理へ分けます
+#     2: それ以外は選ばれたスキルを解決します
+#     3: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
 #   ]
 #   引数: [index: コマンドの並びの番号]
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func _apply_command(index: int) -> void:
+	if index >= COMMAND_SKILLS.size():
+		_use_item()
+		return
 	var result := _resolve(_ticket, COMMAND_SKILLS[index])
 	if result["ok"]:
 		_advance()
 		return
-	log_lines.append("こうどうできません（%s）" % _reason_of(result))
+	_wait_again("こうどうできません（%s）" % _reason_of(result), _reason_of(result))
+
+
+# {
+#   責務: [_use_item: 予約の検査、所持品の消費、回復の順で、みかんを一個使います]
+#   処理: [
+#     1: 何も消費せずに予約と行動者を検査します
+#     2: みかんを一個消費して保存します。失敗した場合は回復せずに入力を待ちます
+#     3: 回復して手番を進めます。消費後の失敗はみかんを戻さずログに残します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _use_item() -> void:
+	var request := {"ticket": _ticket}
+	var checked: Dictionary = _session.inspect_party_item(request)
+	if not checked["ok"]:
+		_wait_again("こうどうできません（%s）" % _reason_of(checked), _reason_of(checked))
+		return
+	var consumed: Dictionary = _inventory.consume(ITEM_ID)
+	if not consumed["ok"]:
+		var line := "みかんを持っていない。"
+		if consumed["error"] != "insufficient":
+			line = "みかんを使えません（%s）" % str(consumed.get("message", consumed["error"]))
+		_wait_again(line, str(consumed["error"]))
+		return
+	var used: Dictionary = _session.resolve_party_item(request)
+	if not used["ok"] or not used["executed"]:
+		var reason := _reason_of(used)
+		var lost := "みかんは減りましたが、回復できませんでした（%s）" % reason
+		if not used["ok"]:
+			_wait_again(lost, reason)
+			return
+		log_lines.append(lost)
+	else:
+		log_lines.append("みかんを分けた。パーティのHPが回復した。")
+	_advance()
+
+
+# {
+#   責務: [_wait_again: 行動できなかった理由をログに残し、予約が未使用なら同じ手番の入力を待ちます]
+#   処理: [1: ログを足し、予約が提示中でなければ戦闘を中断し、提示中なら画面を更新します]
+#   引数: [
+#     line: 利用者へ見せるログの一行
+#     reason: 中断する場合に通知する理由
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _wait_again(line: String, reason: String) -> void:
+	log_lines.append(line)
 	var pending: Variant = _session.snapshot()["pending"]
 	if pending == null or pending["stage"] != "offered":
-		_halt(_reason_of(result))
+		_halt(reason)
 		return
 	_waiting = true
-	_show(COMMANDS)
+	_show(_commands())
 
 
 # {

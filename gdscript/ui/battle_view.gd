@@ -81,7 +81,7 @@ func _ready() -> void:
 #     commands: 利用者へ表示するコマンド名の並び。空なら操作を表示しません
 #     log_lines: 古い順の戦闘ログ
 #   ]
-#   戻り値: [result: なし]
+#   戻り値: [result: なし（void）]
 # }
 func show_state(
 	session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array
@@ -118,6 +118,13 @@ func show_state(
 	if not command_buttons.is_empty():
 		# 十字キーの循環と初期フォーカスは、コマンドが一つ以上あるときだけ設定します。
 		Style.cycle_focus(command_buttons)
+		# cycle_focusはTabだけを結ぶため、十字キーも循環させ、左右は背面の画面へ抜けないようにします。
+		for index in command_buttons.size():
+			var current := command_buttons[index]
+			current.focus_neighbor_top = current.focus_previous
+			current.focus_neighbor_bottom = current.focus_next
+			current.focus_neighbor_left = NodePath(".")
+			current.focus_neighbor_right = NodePath(".")
 		command_buttons[0].grab_focus.call_deferred()
 	# ログは直近の行数だけを表示し、古い行は切り捨てます。
 	# 理由: 行数を絞らないと長い戦闘で表示域を超え、最新の出来事が見えなくなるためです。
