@@ -19,6 +19,7 @@ const RecordContract = preload("res://engine/monster_record_contract.gd")
 # }
 static func relative_weights(spawns: Array) -> Variant:
 	var weights: Array = []
+	# 各項目の重みを検証します（未指定は1、数値以外・負数・非有限は拒否）。
 	for entry: Variant in spawns:
 		if not entry is Dictionary:
 			return null
@@ -31,6 +32,7 @@ static func relative_weights(spawns: Array) -> Variant:
 		weights.append(number)
 	if weights.is_empty():
 		return null
+	# 最大値で割って相対重みにします（全て0なら拒否）。
 	var largest := float(weights.max())
 	if largest <= 0.0:
 		return null
@@ -50,11 +52,13 @@ static func relative_weights(spawns: Array) -> Variant:
 #   戻り値: [result: okと選んだspawn、拒否した場合はreasonを持つ辞書（Dictionary）]
 # }
 static func pick(spawns: Array, roll: float) -> Dictionary:
+	# 入力検証: 出現表の重みと乱数値の範囲を確かめます。
 	var weights: Variant = relative_weights(spawns)
 	if weights == null:
 		return {"ok": false, "reason": "invalid_spawn_weights"}
 	if is_nan(roll) or roll < 0.0 or roll >= 1.0:
 		return {"ok": false, "reason": "invalid_roll"}
+	# 重み付き選択: 合計×乱数値を目標に、累積重みが超える最初の位置を選びます。
 	var total := 0.0
 	for weight: float in weights:
 		total += weight
@@ -66,6 +70,7 @@ static func pick(spawns: Array, roll: float) -> Dictionary:
 		if cumulative > target:
 			index = i
 			break
+	# レベル範囲の検証: 整数・1以上100以下・下限が上限以下であることを確かめます。
 	var entry: Dictionary = spawns[index]
 	var low: Variant = entry.get("min_level", 1)
 	var high: Variant = entry.get("max_level", 1)
@@ -84,6 +89,7 @@ static func pick(spawns: Array, roll: float) -> Dictionary:
 #   戻り値: [result: 下限と上限を持つ配列。パーティが空なら空配列（Array）]
 # }
 static func metal_area_level_range(party: Array) -> Array:
+	# 先頭四体のレベルを集めます（kadokaとmaruは補正で10下げる）。
 	var levels: Array = []
 	for record: Dictionary in party.slice(0, 4):
 		var monster: Dictionary = record["monster"]
@@ -91,6 +97,7 @@ static func metal_area_level_range(party: Array) -> Array:
 		levels.append(maxi(1, int(monster["level"]) - penalty))
 	if levels.is_empty():
 		return []
+	# 降順に並べ、最高と二番目の差で基準レベルと幅を決めます。
 	levels.sort()
 	levels.reverse()
 	var use_highest: bool = levels.size() == 1 or levels[0] - levels[1] >= 20
@@ -115,6 +122,7 @@ static func metal_area_level_range(party: Array) -> Array:
 #   戻り値: [result: okとlevel、拒否した場合はreasonを持つ辞書（Dictionary）]
 # }
 static func level_for(spawn: Dictionary, party: Array, context: String, roll: float) -> Dictionary:
+	# 既定は出現表の範囲、メタルエリアのみパーティ依存の範囲へ置き換えます。
 	var range_pair: Array = [int(spawn.get("min_level", 1)), int(spawn.get("max_level", 1))]
 	if context == "metal_area":
 		range_pair = metal_area_level_range(party)
@@ -122,9 +130,11 @@ static func level_for(spawn: Dictionary, party: Array, context: String, roll: fl
 			return {"ok": false, "reason": "metal_area_requires_party"}
 	var low: int = range_pair[0]
 	var high: int = range_pair[1]
+	# 出現時に決まったレベルが範囲内なら乱数を使わずそれを採用します。
 	var rolled: Variant = spawn.get("rolled_level")
 	if context != "metal_area" and _is_whole(rolled) and rolled >= low and rolled <= high:
 		return {"ok": true, "level": int(rolled)}
+	# 乱数値を検証し、両端を含む範囲へ写します。
 	if is_nan(roll) or roll < 0.0 or roll >= 1.0:
 		return {"ok": false, "reason": "invalid_roll"}
 	return {"ok": true, "level": low + mini(int(floor(roll * float(high - low + 1))), high - low)}
@@ -146,8 +156,10 @@ static func level_for(spawn: Dictionary, party: Array, context: String, roll: fl
 static func build_enemy(
 	spawn: Dictionary, species: Dictionary, party: Array, context: String, level_roll: float, id: String
 ) -> Dictionary:
+	# 種族定義が出現項目と一致しなければ拒否します。
 	if species.is_empty() or species.get("id") != spawn.get("species_id"):
 		return {"ok": false, "reason": "species_mismatch"}
+	# レベルを決め、拒否された場合はその理由をそのまま返します。
 	var leveled: Dictionary = level_for(spawn, party, context, level_roll)
 	if not leveled["ok"]:
 		return leveled
@@ -161,6 +173,7 @@ static func build_enemy(
 #   戻り値: [result: 整数として扱える場合はtrue（bool）]
 # }
 static func _is_whole(value: Variant) -> bool:
+	# JSON由来のfloatは小数部分が無ければ整数として扱います。
 	if value is int:
 		return true
 	return value is float and not is_nan(value) and not is_inf(value) and floor(value) == value
