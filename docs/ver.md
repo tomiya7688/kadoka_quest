@@ -16,7 +16,7 @@
 
 ```
 
-# 154. 野生遭遇の戦闘シーンの背景・入力遮断・初手順をレビュー指摘に沿って直す
+# 155. 野生遭遇の戦闘シーンの背景・入力遮断・初手順をレビュー指摘に沿って直す
     戦闘シーンに不透明な背景を追加し、フィールドが背面に透けないようにした
     戦闘シーン表示中は_inputのメニュー・名簿などのショートカットも受け付けないようにした
     一ラウンド目の参加者順をPython版のshuffleに合わせ、乱数関数で入れ替えるようにした
@@ -26,6 +26,14 @@
         gdscript/application/field_application.gd
         gdscript/engine/wild_encounter.gd
         docs/ver.md
+# 154. Godot版にステータス画面を追加する
+
+所有一覧に「くわしく見る」を追加し、所有モンスター1体のLv、経験値、能力値、スキル、装備、AIの傾向を子ページで表示します（#195）。←→で個体を切り替え、Escで所有一覧へ戻ります。アイテム画面と戦闘後の結果画面は、データと契約がないため対象外です。セーブ形式、能力値の計算、Python版は変更していません。
+
+検証: Godot 4.7.2で関連テスト146件・4302サブテストが成功しました。実ウィンドウと実際のゲームパッドは未確認です。
+
+変更したファイル: gdscript/ui/roster_view.gd、gdscript/application/field_application.gd、docs/{CODEMAP,GAME_GUI,README,ver}.md、docs/verification/README.md。
+追加したファイル: gdscript/ui/status_view.gd、gdscript/tests/run_status_view_probe.gd、tests/test_gdscript_status_view.py、docs/GDScriptステータス画面設計.md、docs/verification/2026-12-11-ステータス画面.md。
 
 # 153. フィールドの野生遭遇から戦闘シーンを開いて戻れるようにする
 

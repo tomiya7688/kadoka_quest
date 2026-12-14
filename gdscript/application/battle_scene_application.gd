@@ -45,7 +45,8 @@ func _ready() -> void:
 	theme = Style.create()
 	# 背面のフィールド表示が透けないよう、最初の子として不透明な背景で全面を覆います。
 	var backdrop := ColorRect.new()
-	backdrop.color = Style.PAPER
+	# 白い文字（モンスター名・HP/MP）が読めるよう、白ではなく黒の背景にします。
+	backdrop.color = Style.INK
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

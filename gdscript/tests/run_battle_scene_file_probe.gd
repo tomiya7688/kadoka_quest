@@ -6,6 +6,7 @@ extends SceneTree
 
 const Repository = preload("res://data/content_repository.gd")
 const SessionApplication = preload("res://application/battle_session_application.gd")
+const Style = preload("res://ui/pixel_theme.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 
 
@@ -32,7 +33,10 @@ func _initialize() -> void:
 		shown = scene.start(
 			session, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return 0.5
 		)
-	var ok: bool = started.get("ok", false) and shown.get("ok", false) and scene.view != null
+	# 背面のフィールドを隠すため、最初の子は黒の不透明な背景でなければなりません。
+	var backdrop := scene.get_child(0) as ColorRect
+	var backdrop_ok: bool = backdrop != null and backdrop.color == Style.INK and backdrop.color.a == 1.0
+	var ok: bool = started.get("ok", false) and shown.get("ok", false) and scene.view != null and backdrop_ok
 	print(
 		(
 			"KADOKA_BATTLE_SCENE_FILE="
@@ -46,6 +50,8 @@ func _initialize() -> void:
 					+ str(shown.get("reason"))
 					+ " view="
 					+ str(scene.view != null)
+					+ " backdrop_ok="
+					+ str(backdrop_ok)
 				)
 			)
 		)
