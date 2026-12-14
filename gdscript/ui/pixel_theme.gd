@@ -63,6 +63,9 @@ static func create() -> Theme:
 	result.set_stylebox("selected", "ItemList", frame(MUTED, 1, 6))
 	# フォーカスの無い選択行は白文字にし、フォーカスのある行の黄色い幅3の枠だけで操作対象を示します。
 	result.set_stylebox("selected_focus", "ItemList", frame(FOCUS, 3, 6))
+	# マウスを重ねても、選択行の枠の色と幅は変えません。
+	result.set_stylebox("hovered_selected", "ItemList", frame(MUTED, 1, 6))
+	result.set_stylebox("hovered_selected_focus", "ItemList", frame(FOCUS, 3, 6))
 	result.set_color("font_selected_color", "ItemList", PAPER)
 	result.set_color("font_hovered_selected_color", "ItemList", PAPER)
 	# 行の選択表示はStyleBoxの枠だけで示すため、カーソルの枠は描きません。

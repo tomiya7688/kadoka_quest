@@ -60,7 +60,12 @@ func _run() -> void:
 	_check(selected != null and selected.get_border_width(SIDE_LEFT) == 3, "一覧のフォーカス選択行の枠は幅3")
 	for name in ["cursor", "cursor_unfocused"]:
 		_check(theme.get_stylebox(name, "ItemList") is StyleBoxEmpty, "一覧の" + name + "は空の表示")
-	for name in ["hovered", "hovered_selected", "hovered_selected_focus"]:
+	# ホバー中のフォーカス選択行も、フォーカス選択行と同じ黄色の幅3の枠を保つ。
+	var hovered_focus := theme.get_stylebox("hovered_selected_focus", "ItemList") as StyleBoxFlat
+	_check(hovered_focus != null and hovered_focus.border_color == Style.FOCUS and hovered_focus.get_border_width(SIDE_LEFT) == 3, "一覧のホバー中のフォーカス選択行は黄色の幅3の枠")
+	var hovered_selected := theme.get_stylebox("hovered_selected", "ItemList") as StyleBoxFlat
+	_check(hovered_selected != null and hovered_selected.border_color == Style.MUTED, "一覧のホバー中の非フォーカス選択行は灰色の枠")
+	for name in ["hovered", "hovered_selected"]:
 		if theme.has_stylebox(name, "ItemList"):
 			var box: StyleBox = theme.get_stylebox(name, "ItemList")
 			_check(not (box is StyleBoxFlat and (box as StyleBoxFlat).border_color == Style.FOCUS), "一覧のホバー表示（" + name + "）に黄色を使わない")
