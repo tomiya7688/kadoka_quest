@@ -83,7 +83,9 @@ func _ready() -> void:
 #   ]
 #   戻り値: [result: なし]
 # }
-func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array) -> void:
+func show_state(
+	session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array
+) -> void:
 	# 前回の表示を先に破棄し、古い枠や古いボタンが残らないようにします。
 	# 理由: 再表示のたびに追加し続けると、古い枠が残って表示と操作対象がずれるためです。
 	_clear(_enemy_row, enemy_cards)
@@ -128,7 +130,8 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 #   処理: [
 #     1: コマンドなしでsnapshotとログを表示し、操作の並びを空にします
 #     2: 戻るボタンを作り、押下を return_selected へ通知します
-#     3: 次フレームでボタンへフォーカスを移します
+#     3: 親へ追加後、Tab・Shift+Tab・上下左右がボタンに留まるよう前後と四方の移動先を自分にします
+#     4: 次フレームでボタンへフォーカスを移します
 #   ]
 #   引数: [
 #     session: 決着後の戦闘Sessionのsnapshot
@@ -144,6 +147,14 @@ func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) ->
 	var button := Style.button(RETURN_LABEL)
 	button.pressed.connect(func(): return_selected.emit())
 	_command_column.add_child(button)
+	# 背面のフィールドのメニューへフォーカスが抜けると、Enterで戦闘画面の裏のメニューが開いてしまいます。
+	# 戻るボタンは1つだけなので、前後と四方の移動先をすべて自分にして、フォーカスを留めます。
+	var focus_controls: Array[Control] = [button]
+	Style.cycle_focus(focus_controls)
+	button.focus_neighbor_left = NodePath(".")
+	button.focus_neighbor_right = NodePath(".")
+	button.focus_neighbor_top = NodePath(".")
+	button.focus_neighbor_bottom = NodePath(".")
 	return_button = button
 	button.grab_focus.call_deferred()
 
