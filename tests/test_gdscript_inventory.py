@@ -40,7 +40,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [setUp: 専用の保存先にPython版のプロファイルを作ります]
     #   処理: [1: 一時フォルダを作り、SaveDataManagerでdefaultプロファイルを作成します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def setUp(self) -> None:
         # 実際のセーブを触らないよう、テストごとに一時フォルダを作り、終了時に削除します。
@@ -110,7 +110,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_python_profile_round_trips_through_gain_and_consume: 検証: Python版で作った所持品を入手・消費し、Python版が読めます]
     #   処理: [1: 読込・入手・消費の結果と、整数のままの保存、他ファイルと未知キーの保持を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_python_profile_round_trips_through_gain_and_consume(self) -> None:
         # 未知キー"mod"が残ることを確かめるため、既知のキーに加えて1つ追加して書きます。
@@ -141,7 +141,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_godot_reads_items_written_by_python: 検証: Python版の入手をGodotが読めます]
     #   処理: [1: FieldProgressStoreで入手してから、Godotで読み込みます]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_godot_reads_items_written_by_python(self) -> None:
         # Python版の入手でitems.jsonを作り、Godot版が同じ個数を読めることを確かめます。
@@ -156,7 +156,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_items_document_is_rejected_without_overwrite: 検証: 壊れた所持品は理由を返して上書きしません]
     #   処理: [1: 不正な内容ごとに読込・入手・消費を実行し、理由とファイル不変を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_invalid_items_document_is_rejected_without_overwrite(self) -> None:
         # 不正な内容ごとに、期待する理由（error）を対応づけます。
@@ -191,7 +191,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_operations_leave_the_file_unchanged: 検証: 不正な数量・不足・上限超過・古いdigestは書き込みません]
     #   処理: [1: 操作ごとの理由を確認し、ファイルが不変であることを確認します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_invalid_operations_leave_the_file_unchanged(self) -> None:
         # 書込みの前後でファイルが変わらないことを確かめるため、先に内容を保存します。
@@ -219,7 +219,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_missing_files_are_reported_and_nothing_is_created: 検証: 所持品・状態・プロファイルの欠落は理由を返し、何も作りません]
     #   処理: [1: 欠落ごとに入手を実行し、理由と未作成を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_missing_files_are_reported_and_nothing_is_created(self) -> None:
         action = {"kind": "gain", "item_id": "orange"}
@@ -240,7 +240,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_state_document_blocks_inventory_writes: 検証: state.jsonが壊れていると所持品も書き換えません]
     #   処理: [1: 壊れたstate.jsonと未対応schemaで入手を実行し、理由とファイル不変を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: [result: なし（void）]
+    #   戻り値: [result: なし（None）]
     # }
     def test_invalid_state_document_blocks_inventory_writes(self) -> None:
         # 壊れた状態と未対応の形式を順に与え、いずれも所持品に触れないことを確かめます。
