@@ -16,6 +16,21 @@
 
 ```
 
+# 156. 黄色のフォーカス表示を操作対象だけに統一し、各画面の初期フォーカスを検査する
+    ボタンのホバーは幅3の白い枠と白い文字にし、黄色は操作対象（フォーカス）と押下中だけに使うようにした
+    一覧のフォーカスの無い選択行は灰色の枠と白い文字にし、フォーカスのある選択行の黄色い枠を幅3にした。一覧のカーソル枠は描かないようにした
+    所有一覧を表示した直後、どの部品もフォーカスを持たない時は編成ボタンへフォーカスを置くようにした
+    11の表示状態で、開いた直後に操作部品が1つフォーカスを持つことを実Godotで検査するprobeを追加した
+    変更したファイル
+        gdscript/ui/pixel_theme.gd
+        gdscript/ui/roster_view.gd
+        gdscript/tests/run_focus_probe.gd
+        gdscript/tests/run_screen_focus_probe.gd
+        gdscript/tests/run_screen_focus_probe.gd.uid
+        tests/test_gdscript_screen_focus.py
+        docs/GAME_GUI.md
+        docs/ver.md
+
 # 155. 野生遭遇の戦闘シーンの背景・入力遮断・初手順をレビュー指摘に沿って直す
     戦闘シーンに黒（INK）の不透明な背景を追加し、フィールドが透けず、白い文字が読めるようにした
     戦闘シーン表示中は_inputのメニュー・名簿などのショートカットも受け付けないようにした
