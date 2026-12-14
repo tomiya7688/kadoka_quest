@@ -89,10 +89,10 @@ func _ready() -> void:
 
 
 # {
-#   責務: [show_snapshot: 所有個体の台帳を表示し、画面内に操作部品のフォーカスがなければ編成ボタンへ置きます。]
+#   責務: [show_snapshot: 所有個体の台帳を表示し、一覧内の表示中の操作部品がフォーカスを持たなければ編成ボタンへ置く予約をします。]
 #   処理: [
 #     1: 個体・パーティの内容を本文と見出しへ組み立て、子ページを閉じます
-#     2: 画面内のどの部品もフォーカスを持たない時だけ、編成ボタンへフォーカスを移します
+#     2: 一覧内の表示中の部品がフォーカスを持たない時だけ、編成ボタンへのフォーカス移動を遅延実行に予約します
 #   ]
 #   引数: [snapshot: 所有個体・パーティ・警告を含む表示用の状態（Dictionary）]
 #   戻り値: [result: なし]
@@ -134,21 +134,38 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	scrolling.set_deferred("scroll_vertical", 0)
 	# 開いた直後は操作部品が一つも選ばれていないため、編成ボタンへ置きます。
 	# 理由: 再表示のたびに奪うと、利用者が別の操作を選んでいる最中に選択位置が戻るためです。
-	var owner := get_viewport().gui_get_focus_owner()
-	if owner == null or not (owner == self or is_ancestor_of(owner)):
+	if not _has_visible_focus_in_list():
 		_focus_edit_button_if_shown.call_deferred()
 
 
 # {
-#   責務: [_focus_edit_button_if_shown: 遅延実行の時点で編成ボタンが表示中の場合だけ、そのボタンへフォーカスを移します。]
+#   責務: [_has_visible_focus_in_list: 一覧（自身と子孫）の表示中の部品がフォーカスを持つかを返します。]
 #   処理: [
-#     1: 同じ処理内で子ページが開かれて編成ボタンが隠れていれば、何もせず戻ります
-#     2: 表示中であれば編成ボタンへフォーカスを移します
+#     1: 現在のフォーカス先を取得します
+#     2: フォーカス先が一覧の内側で表示中なら真を返します
+#   ]
+#   引数: []
+#   戻り値: [result: 一覧内の表示中の部品がフォーカスを持つならtrue（bool）]
+# }
+func _has_visible_focus_in_list() -> bool:
+	var owner := get_viewport().gui_get_focus_owner()
+	return owner != null and (owner == self or is_ancestor_of(owner)) and owner.is_visible_in_tree()
+
+
+# {
+#   責務: [_focus_edit_button_if_shown: 遅延実行の時点で一覧内の別の表示中部品がフォーカスを持たず、編成ボタンが表示中の場合だけ、そのボタンへフォーカスを移します。]
+#   処理: [
+#     1: 遅延実行の時点で一覧内の表示中の部品がフォーカスを持つなら、何もせず戻ります（利用者の選択を奪わないため）
+#     2: 同じ処理内で子ページが開かれて編成ボタンが隠れていれば、何もせず戻ります
+#     3: 表示中であれば編成ボタンへフォーカスを移します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
 # }
 func _focus_edit_button_if_shown() -> void:
+	# 予約後に別の部品へ移った選択を上書きしないよう、実行時点のフォーカスを改めて確かめます。
+	if _has_visible_focus_in_list():
+		return
 	# 遅延登録後に open_detail などで隠れたボタンへフォーカスを戻すと、操作できない位置に残るため確かめます。
 	if edit_button.is_visible_in_tree():
 		edit_button.grab_focus()
