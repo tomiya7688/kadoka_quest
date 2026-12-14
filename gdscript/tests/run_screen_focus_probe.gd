@@ -72,6 +72,7 @@ func _run() -> void:
 		func(view): view.show_state(battle_session, statuses, ["こうげき", "ぼうぎょ"], ["1"])
 	)
 	await _check_screen("所有一覧", load("res://ui/roster_view.gd").new(), func(view): view.show_snapshot(roster_snapshot))
+	await _check_list_focus_kept(roster_snapshot)
 	await _check_screen(
 		"ステータス",
 		load("res://ui/roster_view.gd").new(),
@@ -137,6 +138,36 @@ func _check_screen(label: String, view: Control, open: Callable, scope: Callable
 		_check(owner != null and part != null and (owner == part or part.is_ancestor_of(owner)), label + "：フォーカスが対象の子ページ内にある")
 	if inside and owner is ItemList and owner.item_count > 0:
 		_check(owner.get_selected_items().size() == 1, label + "：フォーカスのある一覧で1項目が選ばれている")
+	surface.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_list_focus_kept: 所有一覧を表示した直後に一覧内の別の表示中ボタンへフォーカスを移しても、遅延の編成ボタン移動で奪われないことを確かめます。]
+#   処理: [
+#     1: 試験用ツリーに所有一覧を置き、表示関数を呼びます
+#     2: 遅延処理が走る前に一覧内の詳細ボタンへフォーカスを移します
+#     3: 2フレーム待ち、詳細ボタンがフォーカスを保っていることを確かめます
+#     4: 試験用ツリーを破棄します
+#   ]
+#   引数: [roster_snapshot: 所有一覧へ渡す表示用の状態（Dictionary）]
+#   戻り値: [result: なし]
+# }
+func _check_list_focus_kept(roster_snapshot: Dictionary) -> void:
+	root.gui_release_focus()
+	var surface := Control.new()
+	surface.theme = Style.create()
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(surface)
+	var view: Control = load("res://ui/roster_view.gd").new()
+	surface.add_child(view)
+	await process_frame
+	view.show_snapshot(roster_snapshot)
+	view.detail_button.grab_focus()
+	await process_frame
+	await process_frame
+	var owner := root.gui_get_focus_owner()
+	_check(owner == view.detail_button, "所有一覧：表示直後に一覧内の別ボタンへ移したあと、そのボタンがフォーカスを保つ")
 	surface.queue_free()
 	await process_frame
 
