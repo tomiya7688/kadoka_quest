@@ -17,7 +17,7 @@
 ```
 
 # 155. 野生遭遇の戦闘シーンの背景・入力遮断・初手順をレビュー指摘に沿って直す
-    戦闘シーンに不透明な背景を追加し、フィールドが背面に透けないようにした
+    戦闘シーンに黒（INK）の不透明な背景を追加し、フィールドが透けず、白い文字が読めるようにした
     戦闘シーン表示中は_inputのメニュー・名簿などのショートカットも受け付けないようにした
     一ラウンド目の参加者順をPython版のshuffleに合わせ、乱数関数で入れ替えるようにした
     wild_encounter.gdの処理ブロックに日本語の内部コメントを追加した
@@ -25,6 +25,7 @@
         gdscript/application/battle_scene_application.gd
         gdscript/application/field_application.gd
         gdscript/engine/wild_encounter.gd
+        gdscript/tests/run_battle_scene_file_probe.gd
         docs/ver.md
 # 154. Godot版にステータス画面を追加する
 
