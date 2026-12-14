@@ -16,6 +16,18 @@
 
 ```
 
+# 159. Godot版で所持品を読込・入手・消費して保存できる部品を追加する
+    Python版と同じitems/items.jsonを読み込み、アイテムの入手と消費を保存できるようにした
+    ファイルの欠落、壊れたJSON、負や非整数の個数、所持数の不足は理由を返し、既存ファイルを上書きしないようにした
+    画面、戦闘、フィールドへの接続はまだ行っていない。設計と段階分けをGDScript所持品設計にまとめた
+    追加したファイル
+        gdscript/engine/inventory_contract.gd
+        gdscript/application/inventory.gd
+        gdscript/tests/run_inventory_probe.gd
+        tests/test_gdscript_inventory.py
+        docs/GDScript所持品設計.md
+        docs/verification/2026-12-14-GDScript所持品.md
+
 # 158. Godot版の野生戦闘で、決着後に結果を読んでから「フィールドへ戻る」で戻れるようにする
     野生の戦闘は決着しても閉じず、勝敗の行と戦闘ログを残して「フィールドへ戻る」ボタンを出すようにした
     ボタンへ初期フォーカスを置き、Enter・ゲームパッド決定・クリックのいずれでも戻れるようにした。押して離したときだけ反応し、直前の入力の離しでは戻らない

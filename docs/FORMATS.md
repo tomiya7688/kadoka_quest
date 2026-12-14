@@ -348,6 +348,8 @@ GDScript版は同じフォルダ形式を、既定で `user://savedata/<save_nam
 
 `state.json.player.direction` は任意で `front / back / left / right` のいずれかです。GDScript版は保存時に追加し、旧形式で欠けていれば `front` として復元します。Python側の位置読込は追加キーを無視できます。既存stateの位置以外のキーは引き継ぎ、個体/AI/items/parties/metaの既存ファイルは変更しません。stateのJSON再出力はbyte単位の維持ではなく、Godotの数値精度外のMOD値の完全往復は保証しません。
 
+GDScript版の所持品部品は、同じ `items/items.json` を読込・検証し、入手と消費を保存します。欠落・壊れたJSON・負や非整数の個数は理由を返し、上書きしません。`state.json` は書き換えません。詳細は[GDScript所持品設計](GDScript所持品設計.md)です。
+
 初回保存は主人公・ボールスライムをLv1/＋選択なし/装備なしで生成し、既存の `monster.json / ai.json` 形式と `source: starter` を使います。`current_party` は主人公→ボールスライムの個体IDです。AI初期値はPythonの `default_ai` と同じで、AI判断/学習/リセットはまだ実行しません。保存失敗後に初期個体が公開済みなら再利用しますが、既存stateへ仲間を自動追加したり既存AIをリセットしたりはしません。
 
 F6の一覧は全保有個体と先頭4パーティ枠を表示します。個体フォルダとJSON内のIDの一致、1〜100の整数Lv、種族の存在、JSON/schemaを確認し、読込できない個体を警告します。元ファイルと欠損パーティIDは一覧表示だけでは変更しません。同じ種族JSONから補正前の基礎能力値/Lv習得スキルと、＋/装備補正後の能力値/追加スキルを別に再構築します。
