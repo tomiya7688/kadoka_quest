@@ -1,0 +1,138 @@
+# {
+#   責務: [inventory: 名前付きセーブの所持品を検証し、入手と消費を保存へ調停します。ファイル操作はdataのInventoryStoreへ任せます]
+#   フィールド: [
+#     store: 所持品ストア（InventoryStore）
+#     profile_name: セーブ名（String）
+#   ]
+# }
+# 設計書: docs/GDScript所持品設計.md
+extends RefCounted
+
+const Contract = preload("res://engine/inventory_contract.gd")
+const SaveContract = preload("res://engine/field_save_contract.gd")
+const InventoryStore = preload("res://data/inventory_store.gd")
+var store: RefCounted
+var profile_name: String
+
+
+# {
+#   責務: [_init: 保存先からInventoryStoreを作り、セーブ名を保持します]
+#   処理: [1: 保存先をInventoryStoreへ渡し、セーブ名を保持します。ファイルは読みません]
+#   引数: [
+#     saves: field_save_store（RefCounted）
+#     name: セーブ名（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _init(saves: RefCounted, name: String) -> void:
+	store = InventoryStore.new(saves)
+	profile_name = name
+
+
+# {
+#   責務: [load_items: セーブを確認して所持品を読み込みます。ファイルは作成も変更もしません]
+#   処理: [
+#     1: セーブ名を場所へ解決し、state.jsonの存在と形式を確認します
+#     2: items/items.jsonを読み、欠落は初期値にせずmissing_itemsで返します
+#     3: 所持品文書を検証します
+#   ]
+#   引数: []
+#   戻り値: [result: 成功時はokとitemsとdocumentとdigest、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func load_items() -> Dictionary:
+	# 所持品はstate.jsonが正しいセーブにだけ属するため、先に状態を確認します。
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	var state: Dictionary = store.read_state(profile["path"])
+	if not state["ok"]:
+		return state
+	var valid: Dictionary = SaveContract.validate_document(state["value"])
+	if not valid["ok"]:
+		return valid
+	# 形式が正しいことが分かってから所持品ファイルを読みます。
+	var read: Dictionary = store.read_items(profile["path"])
+	if not read["ok"]:
+		return read
+	var checked: Dictionary = Contract.validate(read["value"])
+	if not checked["ok"]:
+		return checked
+	return {"ok": true, "items": checked["document"]["items"], "document": checked["document"], "digest": read["digest"]}
+
+
+# {
+#   責務: [gain: アイテムを入手して保存します]
+#   処理: [1: 所持品を読み込み、増やした文書を読込時のdigestを条件に保存します]
+#   引数: [
+#     item_id: アイテムID（String）
+#     amount: 増やす数（Variant）
+#   ]
+#   戻り値: [result: 成功時はokとcountとitems、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func gain(item_id: String, amount: Variant = 1) -> Dictionary:
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	return _commit(Contract.gain(loaded["document"], item_id, amount), loaded["digest"])
+
+
+# {
+#   責務: [consume: アイテムを消費して保存します。不足時は何も書きません]
+#   処理: [1: 所持品を読み込み、減らした文書を読込時のdigestを条件に保存します]
+#   引数: [
+#     item_id: アイテムID（String）
+#     amount: 減らす数（Variant）
+#   ]
+#   戻り値: [result: 成功時はokとcountとitems、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func consume(item_id: String, amount: Variant = 1) -> Dictionary:
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	return _commit(Contract.consume(loaded["document"], item_id, amount), loaded["digest"])
+
+
+# {
+#   責務: [save_document: 検証した所持品文書を、読込後に外部で変更されていない場合だけ置き換えます]
+#   処理: [
+#     1: 文書を検証します
+#     2: セーブ名を場所へ解決します
+#     3: ストアへ、読込時のdigestを条件に置換を依頼します
+#   ]
+#   引数: [
+#     document: 保存する所持品文書（Dictionary）
+#     expected_digest: 読込時のdigest（String）
+#   ]
+#   戻り値: [result: 成功時はokとpath、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func save_document(document: Dictionary, expected_digest: String) -> Dictionary:
+	# 壊れた文書を書かないよう、場所を解決する前に検証します。
+	var checked: Dictionary = Contract.validate(document)
+	if not checked["ok"]:
+		return checked
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return store.replace_items(profile["path"], checked["document"], expected_digest)
+
+
+# {
+#   責務: [_commit: 増減の計画を保存し、呼出し側向けの結果にまとめます]
+#   処理: [
+#     1: 計画が失敗ならそのまま返します
+#     2: 成功していれば、読込時のdigestを条件に保存します
+#     3: 保存後の所持数とアイテムを返します
+#   ]
+#   引数: [
+#     planned: inventory_contractの結果（Dictionary）
+#     digest: 読込時のdigest（String）
+#   ]
+#   戻り値: [result: 成功時はokとcountとitems、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func _commit(planned: Dictionary, digest: String) -> Dictionary:
+	if not planned["ok"]:
+		return planned
+	var written := save_document(planned["document"], digest)
+	if not written["ok"]:
+		return written
+	return {"ok": true, "count": planned["count"], "items": planned["document"]["items"]}

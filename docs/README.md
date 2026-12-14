@@ -11,6 +11,7 @@
 | Godot版のステータス画面 | [GDScriptステータス画面設計.md](GDScriptステータス画面設計.md) |
 | Godot版の戦闘シーン接続 | [戦闘シーン接続設計.md](戦闘シーン接続設計.md) |
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
+| Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | 検証の記録 | [verification/README.md](verification/README.md) |
 
 この表にない設計書は、`docs/`の直下と各フォルダにあります。

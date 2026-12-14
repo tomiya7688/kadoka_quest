@@ -1,0 +1,120 @@
+# {
+#   責務: [inventory_contract: 所持品文書items.jsonの検証と、個数の増減を行います。ファイルは読み書きしません]
+#   フィールド: []
+# }
+# 設計書: docs/GDScript所持品設計.md
+extends RefCounted
+
+const MAX_COUNT := 9007199254740991
+
+
+# {
+#   責務: [validate: 所持品文書の形式を検査し、個数を整数にそろえた写しを返します]
+#   処理: [
+#     1: schema_versionが1（省略は1）で、itemsが辞書であることを確認します
+#     2: アイテムIDが空でない文字列、個数が0以上の整数であることを確認します
+#     3: 未知キーを残した写しで、schema_versionと個数を整数に置き換えます
+#   ]
+#   引数: [document: items.jsonの内容（Dictionary）]
+#   戻り値: [result: 成功時はokとdocument、不正時はokとerrorとmessage（Dictionary）]
+# }
+static func validate(document: Dictionary) -> Dictionary:
+	var version: Variant = document.get("schema_version", 1)
+	if not _count(version) or int(version) != 1:
+		return _failure("unsupported_schema", "未対応の所持品形式です。")
+	if not document.get("items") is Dictionary:
+		return _failure("invalid_items", "所持品の一覧がありません。")
+	var items := {}
+	for item_id: Variant in document["items"]:
+		if not item_id is String or item_id.is_empty():
+			return _failure("invalid_item_id", "アイテムIDが不正です。")
+		if not _count(document["items"][item_id]):
+			return _failure("invalid_count", "所持数は0以上の整数にしてください: " + item_id)
+		# JSONの数値は小数で読まれるため、整数へ戻さないと「3.0」と書き出されます。
+		items[item_id] = int(document["items"][item_id])
+	var normalized := document.duplicate(true)
+	normalized["schema_version"] = 1
+	normalized["items"] = items
+	return {"ok": true, "document": normalized}
+
+
+# {
+#   責務: [gain: 指定アイテムを増やした所持品文書を作ります。入力は変更しません]
+#   処理: [1: 文書・ID・数量を検査し、上限を超えなければ個数を加えます]
+#   引数: [
+#     document: items.jsonの内容（Dictionary）
+#     item_id: アイテムID（String）
+#     amount: 増やす数。1以上の整数（Variant）
+#   ]
+#   戻り値: [result: 成功時はokとdocumentとcount、不正時はokとerrorとmessage（Dictionary）]
+# }
+static func gain(document: Dictionary, item_id: String, amount: Variant) -> Dictionary:
+	return _change(document, item_id, amount, 1)
+
+
+# {
+#   責務: [consume: 指定アイテムを減らした所持品文書を作ります。入力は変更しません]
+#   処理: [1: 文書・ID・数量を検査し、所持数が足りれば個数を減らします。0個になってもキーは残します]
+#   引数: [
+#     document: items.jsonの内容（Dictionary）
+#     item_id: アイテムID（String）
+#     amount: 減らす数。1以上の整数（Variant）
+#   ]
+#   戻り値: [result: 成功時はokとdocumentとcount、不足や不正時はokとerrorとmessage（Dictionary）]
+# }
+static func consume(document: Dictionary, item_id: String, amount: Variant) -> Dictionary:
+	return _change(document, item_id, amount, -1)
+
+
+# {
+#   責務: [_change: 入手と消費に共通する検査と増減を行います]
+#   処理: [1: 文書・ID・数量を検査し、増減後の個数が0以上かつ上限以下の場合だけ写しへ反映します]
+#   引数: [
+#     document: items.jsonの内容（Dictionary）
+#     item_id: アイテムID（String）
+#     amount: 増減する数（Variant）
+#     sign: 入手は1、消費は-1（int）
+#   ]
+#   戻り値: [result: 成功時はokとdocumentとcount、失敗時はokとerrorとmessage（Dictionary）]
+# }
+static func _change(document: Dictionary, item_id: String, amount: Variant, sign: int) -> Dictionary:
+	var checked := validate(document)
+	if not checked["ok"]:
+		return checked
+	if item_id.is_empty():
+		return _failure("invalid_item_id", "アイテムIDが不正です。")
+	if not _count(amount) or int(amount) < 1:
+		return _failure("invalid_amount", "数量は1以上の整数にしてください。")
+	var items: Dictionary = checked["document"]["items"]
+	var count: int = items.get(item_id, 0) + sign * int(amount)
+	if count < 0:
+		return _failure("insufficient", "所持数が足りません: " + item_id)
+	if count > MAX_COUNT:
+		return _failure("count_overflow", "所持数の上限を超えます: " + item_id)
+	items[item_id] = count
+	return {"ok": true, "document": checked["document"], "count": count}
+
+
+# {
+#   責務: [_count: 値が個数として正確に扱える0以上の整数かを判定します]
+#   処理: [1: 数値型・有限・小数部なし・範囲内を確認します。真偽値と文字列は拒否します]
+#   引数: [value: 判定する値（Variant）]
+#   戻り値: [result: 個数として扱える場合はtrue（bool）]
+# }
+static func _count(value: Variant) -> bool:
+	if not (value is int or value is float) or not is_finite(float(value)):
+		return false
+	return float(value) == floorf(float(value)) and value >= 0 and value <= MAX_COUNT
+
+
+# {
+#   責務: [_failure: 理由付きの失敗結果を作ります]
+#   処理: [1: エラー識別子と表示文をまとめます]
+#   引数: [
+#     error: エラー識別子（String）
+#     message: 表示文（String）
+#   ]
+#   戻り値: [result: okがfalseの結果（Dictionary）]
+# }
+static func _failure(error: String, message: String) -> Dictionary:
+	return {"ok": false, "error": error, "message": message}
