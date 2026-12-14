@@ -225,11 +225,12 @@ static func _ability_lines(progression: Dictionary) -> PackedStringArray:
 
 # {
 #   責務: [_count_text: 経験値や回数を、保存された値を変えずに表示用の文字列にします。]
-#   処理: [1: JSONから小数型で読んだ整数値は、小数点を付けずに表記します。]
+#   処理: [1: 有限で整数値の小数型のうち、64bit整数の範囲内（abs(value) < 2^63）のものだけ小数点なしで表記します。範囲外や小数部のある値は、str(value)のまま返します。]
 #   引数: [value: 保存された値]
 #   戻り値: [result: 表示用の文字列（String）]
 # }
 static func _count_text(value: Variant) -> String:
-	if value is float and is_finite(value) and value == floorf(value):
+	# 範囲外をint()へ変換すると値が壊れるため、範囲内に限ります。
+	if value is float and is_finite(value) and value == floorf(value) and absf(value) < 9223372036854775808.0:
 		return str(int(value))
 	return str(value)

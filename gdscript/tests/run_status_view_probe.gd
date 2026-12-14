@@ -103,6 +103,7 @@ func _run() -> void:
 	surface.queue_free()
 	await process_frame
 	await _check_field_cancel_routes()
+	_check_count_text()
 	print(
 		"KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
 	)
@@ -251,6 +252,21 @@ func _check_field_cancel_routes() -> void:
 	)
 	scene.queue_free()
 	await process_frame
+
+
+# {
+#   責務: [_check_count_text: 表示用の数値文字列化が範囲外の値を壊さず、整数の小数値だけを整数表記にすることを確認します。]
+#   処理: [
+#     1: 64bit整数の範囲外の値は、str()と同じ表記になることを確認します
+#     2: 整数値の小数型は、小数点を付けない表記になることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _check_count_text() -> void:
+	const StatusView = preload("res://ui/status_view.gd")
+	_check(StatusView._count_text(1e20) == str(1e20), "範囲外の小数は壊さず str() と同じ表記にする")
+	_check(StatusView._count_text(3.0) == "3", "整数値の小数型は小数点なしで表記する")
 
 
 # {
