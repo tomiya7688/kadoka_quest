@@ -20,6 +20,11 @@
     Python版と同じitems/items.jsonを読み込み、アイテムの入手と消費を保存できるようにした
     ファイルの欠落、壊れたJSON、負や非整数の個数、所持数の不足は理由を返し、既存ファイルを上書きしないようにした
     画面、戦闘、フィールドへの接続はまだ行っていない。設計と段階分けをGDScript所持品設計にまとめた
+    変更したファイル
+        docs/README.md
+        docs/CODEMAP.md
+        docs/FORMATS.md
+        docs/verification/README.md
     追加したファイル
         gdscript/engine/inventory_contract.gd
         gdscript/application/inventory.gd
