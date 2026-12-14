@@ -136,7 +136,22 @@ func show_snapshot(snapshot: Dictionary) -> void:
 	# 理由: 再表示のたびに奪うと、利用者が別の操作を選んでいる最中に選択位置が戻るためです。
 	var owner := get_viewport().gui_get_focus_owner()
 	if owner == null or not (owner == self or is_ancestor_of(owner)):
-		edit_button.grab_focus.call_deferred()
+		_focus_edit_button_if_shown.call_deferred()
+
+
+# {
+#   責務: [_focus_edit_button_if_shown: 遅延実行の時点で編成ボタンが表示中の場合だけ、そのボタンへフォーカスを移します。]
+#   処理: [
+#     1: 同じ処理内で子ページが開かれて編成ボタンが隠れていれば、何もせず戻ります
+#     2: 表示中であれば編成ボタンへフォーカスを移します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _focus_edit_button_if_shown() -> void:
+	# 遅延登録後に open_detail などで隠れたボタンへフォーカスを戻すと、操作できない位置に残るため確かめます。
+	if edit_button.is_visible_in_tree():
+		edit_button.grab_focus()
 
 
 # {

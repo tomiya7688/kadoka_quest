@@ -77,7 +77,8 @@ func _run() -> void:
 		load("res://ui/roster_view.gd").new(),
 		func(view):
 			view.show_snapshot(roster_snapshot)
-			view.open_detail()
+			view.open_detail(),
+		func(view): return view.status_view
 	)
 	await _check_screen(
 		"パーティ編成",
@@ -99,21 +100,23 @@ func _run() -> void:
 
 
 # {
-#   責務: [_check_screen: 1画面を新しい試験用ツリーで開き、開いた直後のフォーカスが画面内の操作部品にあるかを確かめます。]
+#   責務: [_check_screen: 1画面を新しい試験用ツリーで開き、開いた直後のフォーカスが表示中の画面内の操作部品にあるかを確かめます。]
 #   処理: [
 #     1: 前画面のフォーカスを解放し、テーマ付きの親へ画面部品を追加します
 #     2: 表示関数を呼び、2フレーム待ってフォーカス先を取得します
-#     3: フォーカス先が画面内で、一覧なら項目があるとき1項目が選ばれていることを確かめます
-#     4: 試験用ツリーを破棄して次の画面へ移ります
+#     3: フォーカス先が画面内かつ表示中で、一覧なら項目があるとき1項目が選ばれていることを確かめます
+#     4: 範囲の指定があれば、フォーカス先がその範囲の子孫であることを確かめます
+#     5: 試験用ツリーを破棄して次の画面へ移ります
 #   ]
 #   引数: [
 #     label: 失敗時に表示する画面名
 #     view: 検査する画面部品
 #     open: 画面部品を受け取り、開く公開の表示関数を呼ぶCallable
+#     scope: 画面部品を受け取り、フォーカスが含まれるべき範囲のNodeを返すCallable（省略時は範囲を検査しない）
 #   ]
 #   戻り値: [result: なし]
 # }
-func _check_screen(label: String, view: Control, open: Callable) -> void:
+func _check_screen(label: String, view: Control, open: Callable, scope: Callable = Callable()) -> void:
 	root.gui_release_focus()
 	var surface := Control.new()
 	surface.theme = Style.create()
@@ -126,8 +129,12 @@ func _check_screen(label: String, view: Control, open: Callable) -> void:
 	await process_frame
 	var owner := root.gui_get_focus_owner()
 	# 画面の外や前画面のフォーカスが残っていても通らないよう、画面部品の内側だけを正しい状態とします。
+	# 非表示の部品へ残ったフォーカスは操作できないため、表示中であることも必須にします。
 	var inside: bool = owner != null and (owner == view or view.is_ancestor_of(owner))
-	_check(inside, label + "：開いた直後に画面内の操作部品がフォーカスを持つ")
+	_check(inside and owner.is_visible_in_tree(), label + "：開いた直後に表示中の画面内の操作部品がフォーカスを持つ")
+	if scope.is_valid():
+		var part: Node = scope.call(view)
+		_check(owner != null and part != null and (owner == part or part.is_ancestor_of(owner)), label + "：フォーカスが対象の子ページ内にある")
 	if inside and owner is ItemList and owner.item_count > 0:
 		_check(owner.get_selected_items().size() == 1, label + "：フォーカスのある一覧で1項目が選ばれている")
 	surface.queue_free()
