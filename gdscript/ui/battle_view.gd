@@ -6,6 +6,7 @@
 #     ally_rows: 味方の資源表示枠の並び
 #     command_buttons: コマンドボタンの並び
 #     log_label: 直近の戦闘ログを表示するLabel
+#     return_button: 決着後に出す「フィールドへ戻る」ボタン。決着前はnull
 #   ]
 # }
 extends Control
@@ -13,10 +14,14 @@ extends Control
 const Style = preload("res://ui/pixel_theme.gd")
 const LOG_LINES := 3
 signal command_selected(index: int)
+# 決着後に「フィールドへ戻る」が押されたことを通知します。
+signal return_selected
+const RETURN_LABEL := "フィールドへ戻る"
 var enemy_cards: Array[Control] = []
 var ally_rows: Array[Control] = []
 var command_buttons: Array[Control] = []
 var log_label: Label
+var return_button: Control
 var _enemy_row: HBoxContainer
 var _ally_column: VBoxContainer
 var _command_column: VBoxContainer
@@ -78,12 +83,16 @@ func _ready() -> void:
 #   ]
 #   戻り値: [result: なし]
 # }
-func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array) -> void:
+func show_state(
+	session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array
+) -> void:
 	# 前回の表示を先に破棄し、古い枠や古いボタンが残らないようにします。
 	# 理由: 再表示のたびに追加し続けると、古い枠が残って表示と操作対象がずれるためです。
 	_clear(_enemy_row, enemy_cards)
 	_clear(_ally_column, ally_rows)
 	_clear(_command_column, command_buttons)
+	# 前回の決着後のボタンは_clearで取り除かれるため、参照も空にします。
+	return_button = null
 	var teams: Dictionary = session.get("teams", {})
 	# 敵は大きな枠で、受け取った順に並べます。非辞書の要素は表示せず読み飛ばします。
 	for member: Variant in teams.get("enemies", []):
@@ -114,6 +123,40 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 	# 理由: 行数を絞らないと長い戦闘で表示域を超え、最新の出来事が見えなくなるためです。
 	var shown: Array = log_lines.slice(maxi(0, log_lines.size() - LOG_LINES))
 	log_label.text = "\n".join(PackedStringArray(shown.map(func(line): return str(line))))
+
+
+# {
+#   責務: [show_result: 決着後の戦闘画面を表示し、戻るボタンを1つ出して初期フォーカスを置きます。]
+#   処理: [
+#     1: コマンドなしでsnapshotとログを表示し、操作の並びを空にします
+#     2: 戻るボタンを作り、押下を return_selected へ通知します
+#     3: 親へ追加後、Tab・Shift+Tab・上下左右がボタンに留まるよう前後と四方の移動先を自分にします
+#     4: 次フレームでボタンへフォーカスを移します
+#   ]
+#   引数: [
+#     session: 決着後の戦闘Sessionのsnapshot
+#     statuses: 状態異常のsnapshot
+#     log_lines: 古い順の戦闘ログ（結果の行を含む）
+#   ]
+#   戻り値: [result: なし]
+# }
+func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) -> void:
+	show_state(session, statuses, [], log_lines)
+	# 戻るボタンは command_buttons に入れません。決着後の操作を戻る一つだけに保つためです。
+	# pressed で処理するため、前の入力の離しでは発火しません。
+	var button := Style.button(RETURN_LABEL)
+	button.pressed.connect(func(): return_selected.emit())
+	_command_column.add_child(button)
+	# 背面のフィールドのメニューへフォーカスが抜けると、Enterで戦闘画面の裏のメニューが開いてしまいます。
+	# 戻るボタンは1つだけなので、前後と四方の移動先をすべて自分にして、フォーカスを留めます。
+	var focus_controls: Array[Control] = [button]
+	Style.cycle_focus(focus_controls)
+	button.focus_neighbor_left = NodePath(".")
+	button.focus_neighbor_right = NodePath(".")
+	button.focus_neighbor_top = NodePath(".")
+	button.focus_neighbor_bottom = NodePath(".")
+	return_button = button
+	button.grab_focus.call_deferred()
 
 
 # {

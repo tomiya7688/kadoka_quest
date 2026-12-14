@@ -16,6 +16,22 @@
 
 ```
 
+# 158. Godot版の野生戦闘で、決着後に結果を読んでから「フィールドへ戻る」で戻れるようにする
+    野生の戦闘は決着しても閉じず、勝敗の行と戦闘ログを残して「フィールドへ戻る」ボタンを出すようにした
+    ボタンへ初期フォーカスを置き、Enter・ゲームパッド決定・クリックのいずれでも戻れるようにした。押して離したときだけ反応し、直前の入力の離しでは戻らない
+    戻る要求は戦闘画面の新しい通知で伝え、battle_finishedの意味（決着の通知）は変えなかった。停止経路と教会復活の扱いは変えていない
+    決着後の戦闘画面が残る間、フィールドの移動・メニュー・Escapeが開かないことを実Godotの検査で確認した
+    変更したファイル
+        gdscript/ui/battle_view.gd
+        gdscript/application/battle_scene_application.gd
+        gdscript/application/field_application.gd
+        gdscript/tests/run_battle_scene_probe.gd
+        gdscript/tests/run_wild_encounter_probe.gd
+        gdscript/tests/run_screen_focus_probe.gd
+        tests/test_gdscript_wild_encounter.py
+        docs/GAME_GUI.md
+        docs/ver.md
+
 # 157. 所有一覧で遅延フォーカスが別の操作部品のフォーカスを上書きしないようにする
     所有一覧を表示した直後の編成ボタンへの遅延フォーカスは、実行時点で一覧内の表示中の部品がフォーカスを持つ場合は何もしないようにした
     一覧内のフォーカス判定を共通の関数にまとめ、表示直後の判定と遅延処理の判定を揃えた
