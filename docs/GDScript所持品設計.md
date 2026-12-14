@@ -48,7 +48,8 @@ Godot版には所持品の仕組みがありません。初回保存で `items/i
 | 層 | ファイル | 役割 |
 | --- | --- | --- |
 | engine | `gdscript/engine/inventory_contract.gd` | 文書の検証と、個数の増減。ファイルに触れません |
-| application | `gdscript/application/inventory.gd` | セーブの確認、読込、保存 |
+| application | `gdscript/application/inventory.gd` | 文書とセーブ状態の検証、入手と消費の調停。ファイルは直接扱いません |
+| data（新規） | `gdscript/data/inventory_store.gd` | items.json・state.jsonの読込、リンクと欠落の判定、digest照合つきの置換 |
 | data（既存） | `gdscript/data/field_save_store.gd` | セーブ名とリンクの検査 |
 | data（既存） | `gdscript/data/json_documents.gd` | JSONの読込と、置換による保存 |
 

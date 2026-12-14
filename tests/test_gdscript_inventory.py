@@ -40,12 +40,14 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [setUp: 専用の保存先にPython版のプロファイルを作ります]
     #   処理: [1: 一時フォルダを作り、SaveDataManagerでdefaultプロファイルを作成します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def setUp(self) -> None:
+        # 実際のセーブを触らないよう、テストごとに一時フォルダを作り、終了時に削除します。
         temporary = tempfile.TemporaryDirectory(prefix="kadoka-gdscript-inventory-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        # Python版の作成関数を使うため、Godot版が読むセーブの形式が本物と一致します。
         self.profile = SaveDataManager(self.root / "saves").create("default")
         self.items = self.profile / "items" / "items.json"
 
@@ -60,6 +62,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   戻り値: [result: 操作ごとの結果（list[dict]）]
     # }
     def run_actions(self, *actions: dict, name: str = "default") -> list:
+        # 操作は要求ファイル経由で渡し、コマンドラインの引数長や引用の問題を避けます。
         request = self.root / "request.json"
         request.write_text(
             json.dumps({"save_root": str(self.root / "saves"), "name": name, "actions": actions}), encoding="utf-8"
@@ -85,6 +88,7 @@ class GDScriptInventoryTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
+        # 結果は1行のbase64として出力されるため、その行だけを取り出して復号します。
         for line in result.stdout.splitlines():
             if line.startswith("KADOKA_INVENTORY_RESULT="):
                 return json.loads(base64.b64decode(line.split("=", 1)[1]).decode("utf-8"))
@@ -97,6 +101,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   戻り値: [result: 相対パスと内容（dict[str, bytes]）]
     # }
     def snapshot(self) -> dict:
+        # 失敗時にファイルが変わっていないことを比べるため、相対パスごとに内容を保存します。
         return {
             path.relative_to(self.profile).as_posix(): path.read_bytes() for path in self.profile.rglob("*") if path.is_file()
         }
@@ -105,13 +110,15 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_python_profile_round_trips_through_gain_and_consume: 検証: Python版で作った所持品を入手・消費し、Python版が読めます]
     #   処理: [1: 読込・入手・消費の結果と、整数のままの保存、他ファイルと未知キーの保持を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_python_profile_round_trips_through_gain_and_consume(self) -> None:
+        # 未知キー"mod"が残ることを確かめるため、既知のキーに加えて1つ追加して書きます。
         self.items.write_text(
             json.dumps({"schema_version": 1, "items": {"orange": 3}, "mod": "残す"}, ensure_ascii=False),
             encoding="utf-8",
         )
+        # 所持品の変更でstate.jsonが変わらないことを後で比べるため、先に内容を保存します。
         state = (self.profile / "state.json").read_bytes()
         loaded, gained, added, consumed = self.run_actions(
             {"kind": "load"},
@@ -134,11 +141,13 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_godot_reads_items_written_by_python: 検証: Python版の入手をGodotが読めます]
     #   処理: [1: FieldProgressStoreで入手してから、Godotで読み込みます]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_godot_reads_items_written_by_python(self) -> None:
+        # Python版の入手でitems.jsonを作り、Godot版が同じ個数を読めることを確かめます。
         states = StateStore(self.profile / "state.json")
         FieldProgressStore(states).add_item(states.load(), "orange")
+        # 読込だけでは何も書き換えないことを確かめるため、読込前の内容を保存します。
         before = self.snapshot()
         self.assertEqual(self.run_actions({"kind": "load"})[0]["items"], {"orange": 4})
         self.assertEqual(self.snapshot(), before)
@@ -147,9 +156,10 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_items_document_is_rejected_without_overwrite: 検証: 壊れた所持品は理由を返して上書きしません]
     #   処理: [1: 不正な内容ごとに読込・入手・消費を実行し、理由とファイル不変を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_invalid_items_document_is_rejected_without_overwrite(self) -> None:
+        # 不正な内容ごとに、期待する理由（error）を対応づけます。
         cases = {
             "broken": ('{"items": ', "invalid_json"),
             "not_object": ("[]", "invalid_json"),
@@ -166,6 +176,7 @@ class GDScriptInventoryTests(unittest.TestCase):
         }
         for label, (text, error) in cases.items():
             with self.subTest(case=label):
+                # 1件ずつ不正な内容を書き、読込・入手・消費の全てが同じ理由で止まることを確かめます。
                 self.items.write_text(text, encoding="utf-8")
                 before = self.snapshot()
                 results = self.run_actions(
@@ -180,10 +191,12 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_operations_leave_the_file_unchanged: 検証: 不正な数量・不足・上限超過・古いdigestは書き込みません]
     #   処理: [1: 操作ごとの理由を確認し、ファイルが不変であることを確認します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_invalid_operations_leave_the_file_unchanged(self) -> None:
+        # 書込みの前後でファイルが変わらないことを確かめるため、先に内容を保存します。
         before = self.snapshot()
+        # 不正な操作と、その理由（error）の対応です。数量の不正は型ごとに確認します。
         cases = [
             ({"kind": "consume", "item_id": "orange", "amount": 4}, "insufficient"),
             ({"kind": "consume", "item_id": "unknown"}, "insufficient"),
@@ -206,16 +219,19 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_missing_files_are_reported_and_nothing_is_created: 検証: 所持品・状態・プロファイルの欠落は理由を返し、何も作りません]
     #   処理: [1: 欠落ごとに入手を実行し、理由と未作成を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_missing_files_are_reported_and_nothing_is_created(self) -> None:
         action = {"kind": "gain", "item_id": "orange"}
+        # 存在しないセーブ名では、フォルダを作らず not_found を返すことを確かめます。
         self.assertEqual(self.run_actions(action, name="other")[0]["error"], "not_found")
         self.assertFalse((self.root / "saves" / "other").exists())
+        # items.jsonだけがない場合は、初期値で作らず missing_items を返すことを確かめます。
         self.items.unlink()
         before = self.snapshot()
         self.assertEqual(self.run_actions(action)[0]["error"], "missing_items")
         self.assertEqual(self.snapshot(), before)
+        # state.jsonがない場合は、所持品ファイルも作らないことを確かめます。
         (self.profile / "state.json").unlink()
         self.assertEqual(self.run_actions(action)[0]["error"], "not_found")
         self.assertFalse(self.items.exists())
@@ -224,9 +240,10 @@ class GDScriptInventoryTests(unittest.TestCase):
     #   責務: [test_invalid_state_document_blocks_inventory_writes: 検証: state.jsonが壊れていると所持品も書き換えません]
     #   処理: [1: 壊れたstate.jsonと未対応schemaで入手を実行し、理由とファイル不変を確認します]
     #   引数: [self: テストケース]
-    #   戻り値: []
+    #   戻り値: [result: なし（void）]
     # }
     def test_invalid_state_document_blocks_inventory_writes(self) -> None:
+        # 壊れた状態と未対応の形式を順に与え、いずれも所持品に触れないことを確かめます。
         for text, error in (('{"map_id": ', "invalid_json"), ('{"schema_version": 99}', "unsupported_schema")):
             with self.subTest(error=error):
                 (self.profile / "state.json").write_text(text, encoding="utf-8")

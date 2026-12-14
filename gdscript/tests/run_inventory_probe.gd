@@ -15,8 +15,10 @@ const Inventory = preload("res://application/inventory.gd")
 #   戻り値: [result: なし（void）]
 # }
 func _initialize() -> void:
+	# 要求ファイルは専用の保存先とセーブ名を指定するため、実際のセーブには触れません。
 	var request: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	var inventory = Inventory.new(SaveStore.new(request["save_root"]), request["name"])
+	# 操作の結果は順番どおりに集め、テスト側で操作ごとに照合できるようにします。
 	var results: Array = []
 	for action: Dictionary in request["actions"]:
 		match action["kind"]:
