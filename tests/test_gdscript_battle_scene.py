@@ -49,6 +49,8 @@ class BattleSceneBoundaryTests(unittest.TestCase):
             ".resolve_basic_defend(",
             ".inspect_party_item(",
             ".resolve_party_item(",
+            ".inspect_escape(",
+            ".resolve_escape(",
             ".show_state(",
         ):
             self.assertIn(delegated, source)

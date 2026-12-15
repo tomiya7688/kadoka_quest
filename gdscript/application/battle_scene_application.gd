@@ -5,6 +5,7 @@
 #     COMMAND_SKILLS: COMMANDSと同じ並びのスキルid
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
 #     ITEM_ID: 道具で消費するアイテムID
+#     ESCAPE_COMMAND: 常に末尾へ出す逃走のコマンド名
 #     view: 戦闘画面の表示部品
 #     log_lines: 戦闘ログの行の並び
 #     _session: 開始済みの戦闘Session
@@ -29,8 +30,11 @@ const COMMAND_SKILLS := ["attack", "defend"]
 # 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
 const ITEM_COMMAND := "どうぐ"
 const ITEM_ID := "orange"
+const ESCAPE_COMMAND := "にげる"
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
+# 味方の逃走が成功し、勝敗なしで戦闘を終えたことを通知します。
+signal battle_escaped
 # 決着後に利用者が戻る操作をしたことを、勝者とともに通知します。
 signal return_requested(winner: String)
 var view: Control
@@ -200,18 +204,22 @@ func _on_command_selected(index: int) -> void:
 
 # {
 #   責務: [_commands: 今の戦闘で味方へ出すコマンド名の並びを返します]
-#   処理: [1: 所持品がある場合だけ「どうぐ」を末尾へ足します]
+#   処理: [1: 所持品がある場合だけ「どうぐ」を足し、最後に必ず「にげる」を足します]
 #   引数: []
 #   戻り値: [result: コマンド名の並び（Array）]
 # }
 func _commands() -> Array:
-	return COMMANDS if _inventory == null else COMMANDS + [ITEM_COMMAND]
+	var names: Array = COMMANDS.duplicate()
+	if _inventory != null:
+		names.append(ITEM_COMMAND)
+	names.append(ESCAPE_COMMAND)
+	return names
 
 
 # {
 #   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
 #   処理: [
-#     1: 道具のコマンドは道具の処理へ分けます
+#     1: 番号ではなく並びの名前を引き、道具と逃走は専用の処理へ分けます
 #     2: それ以外は選ばれたスキルを解決します
 #     3: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
 #   ]
@@ -219,14 +227,49 @@ func _commands() -> Array:
 #   戻り値: [result: なし（void）]
 # }
 func _apply_command(index: int) -> void:
-	if index >= COMMAND_SKILLS.size():
+	var name: String = str(_commands()[index])
+	if name == ITEM_COMMAND:
 		_use_item()
 		return
-	var result := _resolve(_ticket, COMMAND_SKILLS[index])
+	if name == ESCAPE_COMMAND:
+		_try_escape()
+		return
+	var result := _resolve(_ticket, COMMAND_SKILLS[COMMANDS.find(name)])
 	if result["ok"]:
 		_advance()
 		return
 	_wait_again("こうどうできません（%s）" % _reason_of(result), _reason_of(result))
+
+
+# {
+#   責務: [_try_escape: 予約の検査後に乱数を一回だけ使い、逃走の成否に応じて戦闘を止めるか手番を進めます]
+#   処理: [
+#     1: 何も消費せずに予約と行動者を検査し、拒否なら入力を待ち直します
+#     2: 乱数を一回呼び、逃走を解決します。拒否なら入力を待ち直します
+#     3: 成功なら「逃げ切った。」を残して画面を更新し、勝敗なしの逃走を通知します（_advanceと_concludeは呼びません）
+#     4: 失敗なら「逃げられなかった。」を残して次の行動者へ進めます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _try_escape() -> void:
+	var checked: Dictionary = _session.inspect_escape({"ticket": _ticket})
+	if not checked["ok"]:
+		_wait_again("こうどうできません（%s）" % _reason_of(checked), _reason_of(checked))
+		return
+	var result: Dictionary = _session.resolve_escape({"ticket": _ticket, "roll": float(_roll.call())})
+	if not result["ok"] or not result["executed"]:
+		var reason := _reason_of(result)
+		_wait_again("こうどうできません（%s）" % reason, reason)
+		return
+	if result["escaped"]:
+		log_lines.append("逃げ切った。")
+		_waiting = false
+		_show([])
+		battle_escaped.emit()
+		return
+	log_lines.append("逃げられなかった。")
+	_advance()
 
 
 # {

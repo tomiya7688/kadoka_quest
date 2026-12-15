@@ -16,6 +16,24 @@
 
 ```
 
+# 161. Godot版の戦闘に「にげる」コマンドを追加する
+    味方の手番で「にげる」を選ぶと、70%で戦闘を勝敗なしで終えてフィールドへ戻り、失敗ならその味方の手番を消費して次の行動者へ進むようにした
+    変更したファイル
+        gdscript/engine/escape_action.gd
+        gdscript/engine/battle_session.gd
+        gdscript/application/battle_scene_application.gd
+        gdscript/application/battle_session_application.gd
+        gdscript/application/field_application.gd
+        gdscript/tests/run_battle_escape_probe.gd
+        gdscript/tests/run_battle_scene_probe.gd
+        gdscript/tests/run_party_item_probe.gd
+        tests/test_gdscript_battle_escape.py
+        tests/test_gdscript_battle_scene.py
+        docs/GDScript戦闘にげる設計.md
+        docs/戦闘シーン接続設計.md
+        docs/CODEMAP.md
+        docs/GAME_GUI.md
+
 # 160. Godot版の戦闘でみかんを使う「どうぐ」コマンドを追加する
     味方の手番で「どうぐ」を選ぶと、みかんを1個消費して生存している味方全員のHPを最大HPの20%回復するようにした
     変更したファイル

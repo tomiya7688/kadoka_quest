@@ -750,6 +750,8 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
 	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
+	# 逃走は勝敗の経路を通さず、敗北の処理も呼びません。
+	battle_scene.battle_escaped.connect(_on_wild_battle_escaped)
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
 	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
@@ -792,6 +794,18 @@ func _party_records() -> Array:
 func _on_wild_battle_return_requested(winner: String) -> void:
 	_close_battle_scene()
 	status.text = "戦闘に勝利しました。" if winner == "allies" else "戦闘に敗北しました。"
+	_refresh_view()
+
+
+# {
+#   責務: [_on_wild_battle_escaped: 味方が逃げ切った戦闘のシーンを閉じ、逃走の文言をフィールドへ出します]
+#   処理: [1: 戦闘シーンを取り除き、逃走の文言を設定して表示を更新します（敗北の処理は通しません）]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _on_wild_battle_escaped() -> void:
+	_close_battle_scene()
+	status.text = "戦闘から逃げ切った。"
 	_refresh_view()
 
 

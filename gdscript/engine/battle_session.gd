@@ -585,6 +585,26 @@ func restore_mp(key: Variant, amount: Variant) -> Dictionary:
 
 
 # {
+#   責務: [stop_by_escape: 味方の逃走が確定した戦闘を、勝敗なしで停止段階へ移します]
+#   処理: [
+#     1: 未開始のSessionを拒否します
+#     2: 進行中のラウンドは終端処理を一度だけ行い停止へ、終了済みのラウンド間は段階だけを停止へ変えます
+#   ]
+#   引数: []
+#   戻り値: [result: 停止後のsession、または未初期化の拒否（Dictionary）]
+# }
+func stop_by_escape() -> Dictionary:
+	if _phase == "not_started":
+		return _failure("not_initialized")
+	if _phase == "round_active":
+		_end_round("stopped")
+	else:
+		# 終了済みのラウンドは速度期間を経過済みのため、段階だけを変えます。
+		_phase = "stopped"
+	return {"ok": true, "session": snapshot()}
+
+
+# {
 #   責務: [flee: 指定した参加個体をHPとMPを保持した逃走状態へ変更します]
 #   処理: [1: 指定した参加個体をHPとMPを保持した逃走状態へ変更します]
 #   引数: [key: sideとidで指定する戦闘参加個体（Variant）]

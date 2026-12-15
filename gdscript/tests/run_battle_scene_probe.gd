@@ -173,7 +173,7 @@ func _check_attack() -> void:
 	_check(_start(scene, session, "defend")["ok"], "戦闘シーンを開始できる")
 	await process_frame
 	await process_frame
-	_check(scene.view.command_buttons.size() == 2, "味方の手番でコマンドを2つ出す")
+	_check(scene.view.command_buttons.size() == 3, "味方の手番でコマンドを3つ出す（にげるを含む）")
 	var before: Dictionary = session.snapshot()
 	_check(before["pending"]["ticket"]["actor"]["side"] == "allies", "入力待ちは味方の予約")
 	var press := InputEventAction.new()
@@ -299,7 +299,7 @@ func _check_simultaneous_bleeding_knockout() -> void:
 	_start(scene, session, "defend")
 	await process_frame
 	var rounds := 0
-	while events.is_empty() and rounds < 200 and scene.view.command_buttons.size() == 2:
+	while events.is_empty() and rounds < 200 and scene.view.command_buttons.size() == 3:
 		(scene.view.command_buttons[1] as Button).pressed.emit()
 		await process_frame
 		await process_frame
@@ -327,7 +327,7 @@ func _check_rejection() -> void:
 	if await _press(scene, 0):
 		_check(session.snapshot() == before, "拒否された要求はSessionを変えない")
 		_check("\n".join(scene.log_lines).contains("こうどうできません"), "拒否の理由をログに出す")
-		_check(scene.view.command_buttons.size() == 2 and events.is_empty(), "拒否後も入力を待つ")
+		_check(scene.view.command_buttons.size() == 3 and events.is_empty(), "拒否後も入力を待つ")
 		_roll = 0.5
 		if await _press(scene, 0):
 			_check(_hp(session.snapshot(), "enemies") < _hp(before, "enemies"), "拒否後の再入力は解決できる")
