@@ -15,6 +15,7 @@
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
+#     _escape: 味方の手番で逃走を試みるescape_action.gdの行動処理（RefCounted）
 #   ]
 # }
 extends RefCounted
@@ -30,6 +31,7 @@ const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
+const Escape = preload("res://engine/escape_action.gd")
 var _preparation: RefCounted
 var _repository: RefCounted
 var _session: RefCounted = Session.new()
@@ -44,6 +46,7 @@ var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _status_physical: RefCounted
 var _party_item: RefCounted
+var _escape: RefCounted
 
 
 # {
@@ -194,6 +197,7 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 	_speed_skill = speed_skill
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
 	_party_item = PartyItem.new(candidate)
+	_escape = Escape.new(candidate)
 	return {"ok": true, "preparation": prepared, "session": snapshot()}
 
 
@@ -265,6 +269,26 @@ func inspect_party_item(request: Variant) -> Dictionary:
 # }
 func resolve_party_item(request: Variant) -> Dictionary:
 	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.resolve(request)
+
+
+# {
+#   責務: [inspect_escape: 乱数を使う前の、逃げられる予約と行動者の検査を行動処理へ委譲します]
+#   処理: [1: 初期化済みのescape_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketを持つ逃走の要求（Variant）]
+#   戻り値: [result: 何も消費しない検査結果または理由付き拒否（Dictionary）]
+# }
+func inspect_escape(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _escape == null else _escape.inspect(request)
+
+
+# {
+#   責務: [resolve_escape: 逃走の成否判定と手番の完了を行動処理へ委譲します]
+#   処理: [1: 初期化済みのescape_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketと、0以上1未満の乱数値rollを持つ逃走の要求（Variant）]
+#   戻り値: [result: escapedとsession、または理由付き拒否（Dictionary）]
+# }
+func resolve_escape(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _escape == null else _escape.resolve(request)
 
 
 # {
