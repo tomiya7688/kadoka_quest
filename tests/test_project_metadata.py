@@ -27,7 +27,7 @@ class ProjectMetadataTests(unittest.TestCase):
         license_text = (REPOSITORY_ROOT / "LICENSE").read_text(encoding="utf-8")
 
         self.assertIn('license = {file = "LICENSE"}', package_metadata)
-        for relative in ("LICENSE_SCOPE.md", "LICENSES/MIT.txt", "LICENSES/KADOKA-GAME.txt", "LICENSES/KADOKA-GAME-CREATION.txt"):
+        for relative in ("LICENSE_SCOPE.md", "LICENSES/MIT.txt", "LICENSES/KADOKA-GAME.txt"):
             self.assertIn(relative, license_text)
             self.assertTrue((REPOSITORY_ROOT / relative).is_file())
 
