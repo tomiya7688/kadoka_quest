@@ -1,76 +1,112 @@
-Kadoka Quest Game License
+Kadoka Quest Non-Commercial Game License
 
 Copyright (c) 2026 tomiya7688. All rights reserved except as expressly granted
 below.
 
 1. Scope
 
-This license applies to Kadoka Quest itself and to Kadoka Quest game material
-that is not separately licensed under the MIT License, the Kadoka Quest Game
-Creation License, or another explicit license notice.
+This license applies to Kadoka Quest itself and Kadoka Quest-specific material
+that is not separately licensed under the MIT License or another explicit
+license.
 
-The current repository boundary is described in LICENSE_SCOPE.md.
+The current provisional repository boundary is described in LICENSE_SCOPE.md.
 
-2. Playing and Personal Use
+Kadoka Quest-specific material may include characters, character designs,
+artwork, maps, story, dialogue, game data, audio, branding, and other original
+content created specifically for Kadoka Quest.
 
-You may download, install, run, and play Kadoka Quest.
+2. Permitted Non-Commercial Use
 
-You may make copies and modifications for personal use, testing, backup,
-development, and for preparing contributions to the Kadoka Quest project.
+Subject to third-party rights, you may:
 
-3. Redistribution of Kadoka Quest Itself
+- download, install, run, and play Kadoka Quest;
+- make reasonable backup copies;
+- modify Kadoka Quest for personal and non-commercial use;
+- study the game and prepare contributions to the Kadoka Quest project; and
+- share modifications or derivative works non-commercially, provided that they
+  comply with this license and do not falsely claim official status.
 
-Except where another explicit license applies, you may not sell, sublicense,
-commercially redistribute, or repackage Kadoka Quest itself.
+3. Commercial Use Prohibited
 
-You may not take an unchanged or merely renamed/rebranded/repackaged copy of
-Kadoka Quest and distribute or sell it as another game.
+You may not use Kadoka Quest or Kadoka Quest-specific material for commercial
+purposes without separate written permission from the copyright holder.
 
-4. Creation of Other Games
+Prohibited commercial use includes, without limitation:
 
-This license does not prohibit creating another game from the Kadoka Quest
-development framework.
+- selling or licensing Kadoka Quest or a modified version of Kadoka Quest;
+- commercially distributing or monetizing a derivative game that contains
+  Kadoka Quest-specific protected material;
+- selling Kadoka Quest-specific characters, artwork, maps, story, dialogue,
+  audio, data, or other protected content as assets or as part of another
+  commercial product; and
+- charging for access to a copy or derivative of Kadoka Quest.
 
-Rights for such games are granted separately by
-LICENSES/KADOKA-GAME-CREATION.txt.
+For this license, "commercial use" means use primarily intended for commercial
+advantage or monetary compensation.
 
-A game does not need to be radically different from Kadoka Quest to qualify
-under that license. Changing only one meaningful part of the game, such as its
-characters, maps, story/content, or another meaningful game-content category,
-may be sufficient while keeping other Kadoka Quest systems or content.
+4. MIT-Licensed Engine and Developer Tools Are Excluded
 
-5. Standalone Reuse of Kadoka Quest Material
+The commercial restriction in this license does not apply to material that is
+separately identified as MIT-licensed Engine or Developer Tools.
 
-Except where another explicit license grants permission, Kadoka Quest-specific
-code, artwork, character assets, maps, story text, audio, logos, branding, and
-other protected content may not be extracted and redistributed as a standalone
-asset pack, content library, template collection, or unrelated product.
+You may commercially use the MIT-licensed engine and Developer Tools under the
+MIT License, including to create and sell another game.
 
-The Kadoka Quest Game Creation License may permit those materials to remain
-inside a qualifying Created Game. That permission does not convert the
-individual materials into generally reusable standalone assets.
+A commercial game may use the same MIT-licensed engine, architecture, systems,
+formats, workflows, or tools as Kadoka Quest. It may also be mechanically very
+similar to Kadoka Quest.
 
-6. Similar Mechanics and Independent Work
+However, the commercial game must not rely on rights granted only by this
+non-commercial license for Kadoka Quest-specific protected material. Its
+characters, artwork, maps, story, audio, and other protected game content must
+be independently created, separately licensed, public domain, or otherwise
+lawfully usable for that commercial purpose.
 
-Nothing in this license claims exclusive rights over ideas, game mechanics,
-functional behavior, workflows, or other matter that copyright law does not
-protect.
+5. No Conversion Through Tools
 
-This section does not override rights in protected Kadoka Quest expression,
-assets, code, or content.
+Kadoka Quest-specific material does not become MIT-licensed or commercially
+usable merely because an MIT-licensed Engine or Developer Tool loads, edits,
+copies, exports, converts, generates from, embeds, or packages that material.
 
-7. Third-Party Material
+Modifying an MIT-licensed tool likewise does not expand the rights granted over
+Kadoka Quest-specific material.
 
-Third-party libraries, assets, fonts, audio, and other materials are governed
-by their own licenses or permissions. Nothing in this license expands rights in
-third-party material.
+6. Standalone Content Redistribution
 
-8. Names and Branding
+Except where another explicit license permits it, you may not redistribute
+Kadoka Quest-specific protected material primarily as a standalone asset pack,
+sprite collection, map pack, audio pack, data pack, content library, or
+template collection.
 
-This license does not grant trademark rights or permission to present another
-product as an official Kadoka Quest release.
+Non-commercial game modifications may include the material reasonably necessary
+for that modification, subject to this license and third-party rights.
 
-9. No Warranty
+7. Independent and Unprotected Elements
+
+Nothing in this license claims exclusive rights over ideas, general game
+mechanics, methods of operation, functional behavior, or other matter that
+copyright law does not protect.
+
+This section does not grant rights in protected Kadoka Quest code, expression,
+assets, characters, story, or other content.
+
+8. Third-Party Material
+
+This license applies only to material for which the Kadoka Quest project has
+authority to grant these permissions.
+
+Third-party libraries, assets, fonts, audio, code, and other materials remain
+subject to their own licenses or permissions.
+
+9. Names and Branding
+
+No trademark rights are granted.
+
+You must not falsely present a modified game or another product as an official
+Kadoka Quest release, sequel, update, or product endorsed by the Kadoka Quest
+project.
+
+10. No Warranty
 
 THE MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR
@@ -78,8 +114,15 @@ A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY
 LAW, THE COPYRIGHT HOLDER SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
 LIABILITY ARISING FROM THE MATERIAL OR ITS USE.
 
-10. Repository Separation
+11. Separate Permission
 
-The game and Developer Tools are still being separated. LICENSE_SCOPE.md
-currently defines the provisional repository boundary. A more specific license
-notice for a file or directory takes precedence.
+Commercial use of Kadoka Quest-specific material may be authorized separately
+by the copyright holder. Such permission must be explicit and does not alter
+the MIT License applicable to Engine or Developer Tool components.
+
+12. Repository Separation
+
+The Engine, Developer Tools, and Kadoka Quest game/content are still being
+separated. LICENSE_SCOPE.md currently defines the provisional repository
+boundary. A more specific license notice for a file or directory takes
+precedence.

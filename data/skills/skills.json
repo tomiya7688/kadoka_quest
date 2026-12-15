@@ -5,7 +5,7 @@
       "id": "attack",
       "display_name": "こうげき",
       "kind": "physical",
-      "power": 1.0,
+      "power": 1,
       "mp_cost": 0
     },
     {
@@ -68,14 +68,14 @@
       "display_name": "つつく",
       "kind": "physical",
       "power": 0.8,
-      "critical_multiplier": 2.0,
+      "critical_multiplier": 2,
       "mp_cost": 1
     },
     {
       "id": "metal_burst",
       "display_name": "メタルバースト",
       "kind": "magic",
-      "power": 2.0,
+      "power": 2,
       "element": "metal",
       "self_damage_ratio": 0.1,
       "mp_cost": 18
@@ -124,7 +124,7 @@
       "display_name": "サイコロパンチ",
       "kind": "random",
       "roll_kind": "physical",
-      "power": 1.0,
+      "power": 1,
       "mp_cost": 6
     },
     {
@@ -133,7 +133,7 @@
       "kind": "random",
       "roll_kind": "magic",
       "element": "arcane",
-      "power": 1.0,
+      "power": 1,
       "mp_cost": 12
     },
     {
@@ -188,6 +188,37 @@
       "heal_ratio": 0.03,
       "status_cure_chance": 0.03,
       "mp_cost": 4
+    },
+    {
+      "id": "heavy_strike",
+      "display_name": "強打",
+      "kind": "physical",
+      "power": 1.45,
+      "mp_cost": 5
+    },
+    {
+      "id": "fireball",
+      "display_name": "小火球",
+      "kind": "magic",
+      "power": 0.75,
+      "element": "fire",
+      "mp_cost": 5
+    },
+    {
+      "id": "ice_shard",
+      "display_name": "小氷弾",
+      "kind": "magic",
+      "power": 0.75,
+      "element": "ice",
+      "mp_cost": 5
+    },
+    {
+      "id": "thunder_bolt",
+      "display_name": "小雷撃",
+      "kind": "magic",
+      "power": 0.75,
+      "element": "thunder",
+      "mp_cost": 5
     }
   ]
 }

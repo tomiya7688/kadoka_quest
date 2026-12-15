@@ -22,9 +22,16 @@
       "skill_id": "piora"
     },
     {
+      "level": 22,
+      "skill_id": "thunder_bolt"
+    },
+    {
+      "level": 28,
+      "skill_id": "heavy_strike"
+    },
+    {
       "level": 35,
       "skill_id": "metal_burst"
     }
   ]
 }
-

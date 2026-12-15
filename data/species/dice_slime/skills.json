@@ -22,9 +22,24 @@
       "skill_id": "dice_strike"
     },
     {
+      "level": 20,
+      "skill_id": "heavy_strike"
+    },
+    {
+      "level": 26,
+      "skill_id": "fireball"
+    },
+    {
+      "level": 30,
+      "skill_id": "ice_shard"
+    },
+    {
       "level": 34,
       "skill_id": "dice_magic"
+    },
+    {
+      "level": 38,
+      "skill_id": "thunder_bolt"
     }
   ]
 }
-
