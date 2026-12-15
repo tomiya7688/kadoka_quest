@@ -14,9 +14,20 @@
       "skill_id": "body_bash"
     },
     {
+      "level": 12,
+      "skill_id": "heavy_strike"
+    },
+    {
       "level": 18,
       "skill_id": "small_heal"
+    },
+    {
+      "level": 25,
+      "skill_id": "ice_shard"
+    },
+    {
+      "level": 32,
+      "skill_id": "baisil"
     }
   ]
 }
-
