@@ -10,17 +10,17 @@ LICENSE_SCOPE.md defines the current provisional boundary.
 
 1. Engine and Developer Tools
 
-Reusable game-engine components and Developer Tools that are identified as
-MIT-licensed in LICENSE_SCOPE.md are licensed under the MIT License.
-See LICENSES/MIT.txt.
+Reusable game-engine components and Developer Tools identified as
+Apache-2.0-licensed in LICENSE_SCOPE.md are licensed under the Apache License,
+Version 2.0. See LICENSES/Apache-2.0.txt.
 
-MIT-licensed components may be used, copied, modified, merged, published,
-distributed, sublicensed, and/or sold, including for commercial game
-development.
+Those components may be used, copied, modified, distributed, sublicensed, and
+used commercially subject to the Apache License 2.0 terms, including its
+copyright, attribution, modification-notice, and patent provisions.
 
-A game created using only MIT-licensed Kadoka Quest engine/tool components and
-the creator's own or properly licensed content may be distributed and sold
-commercially.
+A game created using only Apache-2.0-licensed Kadoka Quest engine/tool
+components and the creator's own or otherwise properly licensed content may be
+distributed and sold commercially.
 
 2. Kadoka Quest Game and Content
 
@@ -35,41 +35,59 @@ game content.
 3. Engine Similarity Is Allowed
 
 The non-commercial restriction on Kadoka Quest does not restrict use of the
-MIT-licensed engine or Developer Tools.
+Apache-2.0-licensed Engine or Developer Tools.
 
 A third party may create and commercially sell a game that uses the same
-MIT-licensed engine, systems, formats, workflows, or tools, including a game
-that is mechanically very similar to Kadoka Quest, provided that the commercial
-product does not use Kadoka Quest-specific material that is subject to the
-Kadoka Quest Game License.
-
-For example, a game using the reusable engine with independently created or
-properly licensed characters, maps, story, artwork, audio, and other protected
-content may be sold commercially.
+licensed engine, systems, formats, workflows, or tools, including a game that
+is mechanically very similar to Kadoka Quest, provided that the commercial
+product does not use Kadoka Quest-specific material subject to the Kadoka Quest
+Game License.
 
 4. No License Expansion
 
-Using, modifying, exporting from, or extending MIT-licensed Engine or Developer
-Tools does not change the license of Kadoka Quest-specific material.
+Using, modifying, exporting from, or extending Apache-2.0-licensed Engine or
+Developer Tools does not change the license of Kadoka Quest-specific material.
 
-Kadoka Quest-specific content does not become MIT-licensed merely because it is
-loaded, edited, exported, copied, packaged, or processed by an MIT-licensed
-tool or engine component.
+Kadoka Quest-specific content does not become Apache-2.0-licensed merely
+because it is loaded, edited, exported, copied, packaged, or processed by an
+Apache-2.0-licensed tool or engine component.
 
-5. Third-Party Material
+5. License Changes in Future Versions
+
+The copyright holder may change, replace, add, remove, or dual-license the
+license terms applied to future versions, releases, files, or components of
+Kadoka Quest.
+
+Always check the license notices included with the particular version,
+release, commit, file, or component that you use.
+
+A later license change does not by itself revoke or retroactively replace
+rights already granted for a copy that was previously distributed under an
+earlier license. For example, a component distributed under Apache License 2.0
+remains usable under the Apache License 2.0 grant applicable to that distributed
+copy, even if a later version is released under different terms.
+
+Updating to, copying from, or otherwise using a later version may introduce
+different license terms for material obtained from that later version.
+
+This section does not limit any separate agreement or relicensing authority
+that may lawfully apply to particular material.
+
+6. Third-Party Material
 
 Third-party libraries, assets, fonts, audio, code, and other third-party
 materials remain governed by their own licenses or permissions. Nothing in
 these licenses grants rights that the Kadoka Quest project does not own.
 
-6. Names and Branding
+7. Names and Branding
 
-No trademark rights are granted. Another product must not falsely claim to be
-an official Kadoka Quest release, sequel, update, or endorsed product.
+No trademark rights are granted except to the limited extent required by an
+applicable license. Another product must not falsely claim to be an official
+Kadoka Quest release, sequel, update, or endorsed product.
 
-7. Provisional Repository Boundary
+8. Provisional Repository Boundary
 
-Until the engine, Developer Tools, and Kadoka Quest game/content are physically
+Until the Engine, Developer Tools, and Kadoka Quest game/content are physically
 separated, LICENSE_SCOPE.md determines the current license classification.
 
 A more specific license notice in a file or directory takes precedence over
