@@ -105,7 +105,7 @@ func _new_action() -> Dictionary:
 #   責務: [_check_action: 行動単体の成功・失敗・境界値・拒否・二重使用を検査します]
 #   処理: [
 #     1: 不正な要求と範囲外のrollが何も変えないことを確認します
-#     2: 0.0は成功、0.7は失敗、0.99は失敗になることを確認します
+#     2: 0.0は成功、0.7は失敗、0.99と1.0は失敗になることを確認します
 #     3: 成功は戦闘を勝敗なしで止め、失敗は手番を一つだけ進めることを確認します
 #   ]
 #   引数: []
@@ -120,7 +120,7 @@ func _check_action() -> void:
 	_check(not action.inspect({})["ok"], "予約なしの検査は拒否する")
 	_check(not action.inspect({"ticket": ticket, "x": 1})["ok"], "余分な指定の検査は拒否する")
 	_check(not action.resolve({"ticket": ticket})["ok"], "rollなしは拒否する")
-	for bad: Variant in [-0.1, 1.0, "0.1", null]:
+	for bad: Variant in [-0.1, 1.01, "0.1", null]:
 		_check(not action.resolve({"ticket": ticket, "roll": bad})["ok"], "範囲外のrollは拒否する: " + str(bad))
 	_check(not action.resolve({"ticket": {"round": 9, "slot": 0, "actor": ticket["actor"]}, "roll": 0.0})["ok"], "古い予約は拒否する")
 	_check(session.snapshot() == before, "拒否は何も変えない")
@@ -142,8 +142,8 @@ func _check_action() -> void:
 	_check(not action.resolve({"ticket": next_ticket, "roll": 0.0})["ok"], "成功後の予約は再実行しない")
 	var alive: Array = session.snapshot()["teams"]["enemies"].map(func(member): return member["alive"])
 	_check(alive == [true], "逃走は敵を倒さない")
-	# 0.99は失敗、0.6999は成功の境界を別のSessionで確認します。
-	for pair: Array in [[0.99, false], [0.6999, true]]:
+	# 0.99と1.0は失敗、0.6999は成功の境界を別のSessionで確認します。1.0は上限として受け入れ、失敗として手番を消費します。
+	for pair: Array in [[0.99, false], [1.0, false], [0.6999, true]]:
 		var other := _new_action()
 		var other_ticket: Dictionary = other["session"].next_actor()["pending"]["ticket"]
 		var result: Dictionary = other["action"].resolve({"ticket": other_ticket, "roll": pair[0]})

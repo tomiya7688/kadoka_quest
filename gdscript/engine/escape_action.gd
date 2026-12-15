@@ -50,18 +50,18 @@ func inspect(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve: 予約を一度だけ取得し、乱数1回で逃走の成否を決めて手番を終えます]
 #   処理: [
-#     1: 要求のrollが0以上1未満の数値であることと、予約・行動者を検査します
+#     1: 要求のrollが0以上1以下の数値であることと、予約・行動者を検査します
 #     2: 予約を取得し、roll < 0.7なら成功とします
 #     3: 予約を完了し、成功なら戦闘を勝敗なしで停止します
 #   ]
-#   引数: [request: ticketと、0以上1未満の数値rollを持つ要求（Variant）]
+#   引数: [request: ticketと、0以上1以下の数値rollを持つ要求（Variant）]
 #   戻り値: [result: ok・executed・escaped・session、または理由付き拒否（Dictionary）]
 # }
 func resolve(request: Variant) -> Dictionary:
 	if not request is Dictionary or request.size() != 2 or not request.has("roll"):
 		return _failure("invalid_escape_request")
 	var roll: Variant = request["roll"]
-	if not (roll is float or roll is int) or not is_finite(float(roll)) or float(roll) < 0.0 or float(roll) >= 1.0:
+	if not (roll is float or roll is int) or not is_finite(float(roll)) or float(roll) < 0.0 or float(roll) > 1.0:
 		return _failure("invalid_escape_roll")
 	var checked := inspect(request)
 	if not checked["ok"]:
