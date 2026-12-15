@@ -14,8 +14,16 @@
       "skill_id": "vanish"
     },
     {
+      "level": 9,
+      "skill_id": "body_bash"
+    },
+    {
       "level": 18,
       "skill_id": "possess"
+    },
+    {
+      "level": 28,
+      "skill_id": "weaken"
     }
   ]
 }
