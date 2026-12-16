@@ -1,4 +1,4 @@
-Kadoka Quest Non-Commercial Game License
+Kadoka Quest Personal Evaluation License
 
 Copyright (c) 2026 tomiya7688. All rights reserved except as expressly granted
 below.
@@ -6,8 +6,8 @@ below.
 1. Scope
 
 This license applies to Kadoka Quest itself and Kadoka Quest-specific material
-that is not separately licensed under the MIT License or another explicit
-license.
+that is not separately licensed under the Apache License 2.0 or another
+explicit license.
 
 The current provisional repository boundary is described in LICENSE_SCOPE.md.
 
@@ -15,73 +15,92 @@ Kadoka Quest-specific material may include characters, character designs,
 artwork, maps, story, dialogue, game data, audio, branding, and other original
 content created specifically for Kadoka Quest.
 
-2. Permitted Non-Commercial Use
+2. Permitted Personal Evaluation Use
 
-Subject to third-party rights, you may:
+Kadoka Quest is currently provided substantially as a preview, prototype, or
+evaluation experience.
 
-- download, install, run, and play Kadoka Quest;
-- make reasonable backup copies;
-- modify Kadoka Quest for personal and non-commercial use;
-- study the game and prepare contributions to the Kadoka Quest project; and
-- share modifications or derivative works non-commercially, provided that they
-  comply with this license and do not falsely claim official status.
+Subject to third-party rights, an individual may download, install, run, and
+personally experience or evaluate Kadoka Quest for private, personal use.
 
-3. Commercial Use Prohibited
+Reasonable backup copies may be made solely for that permitted personal use.
 
-You may not use Kadoka Quest or Kadoka Quest-specific material for commercial
-purposes without separate written permission from the copyright holder.
+You may inspect or study the game for your own personal evaluation. This
+permission does not itself grant a right to redistribute the game, its source,
+its content, modifications, or derivative works.
 
-Prohibited commercial use includes, without limitation:
+3. Redistribution Requires Prior Permission
 
-- selling or licensing Kadoka Quest or a modified version of Kadoka Quest;
-- commercially distributing or monetizing a derivative game that contains
-  Kadoka Quest-specific protected material;
-- selling Kadoka Quest-specific characters, artwork, maps, story, dialogue,
-  audio, data, or other protected content as assets or as part of another
-  commercial product; and
-- charging for access to a copy or derivative of Kadoka Quest.
+Redistribution of Kadoka Quest, in whole or in part, requires prior permission
+from the copyright holder unless a more specific license expressly permits the
+particular material and redistribution.
 
-For this license, "commercial use" means use primarily intended for commercial
-advantage or monetary compensation.
+This applies whether redistribution is commercial or non-commercial, paid or
+free, public or private.
 
-4. MIT-Licensed Engine and Developer Tools Are Excluded
+Without prior permission, you may not distribute or provide to third parties,
+including without limitation:
 
-The commercial restriction in this license does not apply to material that is
-separately identified as MIT-licensed Engine or Developer Tools.
+- copies of Kadoka Quest;
+- modified copies or derivative versions of Kadoka Quest;
+- builds, installers, archives, mirrors, or repackaged copies;
+- Kadoka Quest-specific source code governed by this license;
+- Kadoka Quest-specific characters, artwork, maps, story, dialogue, audio,
+  game data, or other protected content; or
+- asset packs or other collections extracted from Kadoka Quest.
 
-You may commercially use the MIT-licensed engine and Developer Tools under the
-MIT License, including to create and sell another game.
+If you wish to redistribute any such material, contact the copyright holder and
+obtain explicit permission first. Permission may impose additional conditions
+and may be granted or refused on a case-by-case basis.
 
-A commercial game may use the same MIT-licensed engine, architecture, systems,
-formats, workflows, or tools as Kadoka Quest. It may also be mechanically very
-similar to Kadoka Quest.
+4. Commercial Use Requires Prior Permission
 
-However, the commercial game must not rely on rights granted only by this
-non-commercial license for Kadoka Quest-specific protected material. Its
-characters, artwork, maps, story, audio, and other protected game content must
-be independently created, separately licensed, public domain, or otherwise
-lawfully usable for that commercial purpose.
+Commercial use of Kadoka Quest or Kadoka Quest-specific material governed by
+this license is not permitted without separate explicit permission from the
+copyright holder.
 
-5. No Conversion Through Tools
+This restriction is independent of the redistribution restriction above.
+Permission to redistribute does not automatically grant permission for
+commercial use, and permission for one purpose does not imply permission for
+another purpose unless explicitly stated.
 
-Kadoka Quest-specific material does not become MIT-licensed or commercially
-usable merely because an MIT-licensed Engine or Developer Tool loads, edits,
-copies, exports, converts, generates from, embeds, or packages that material.
+5. Apache-2.0 Engine and Developer Tools Are Excluded
 
-Modifying an MIT-licensed tool likewise does not expand the rights granted over
+The restrictions in this license do not apply to material separately identified
+as licensed under Apache License 2.0.
+
+Apache-2.0 Engine and Developer Tool components may be used, modified,
+redistributed, and used commercially according to Apache License 2.0.
+
+A person may use those reusable components to create and commercially
+distribute another game using independently created or otherwise properly
+licensed characters, maps, story, artwork, audio, and other protected content.
+
+A game may use the same Apache-2.0 engine, architecture, systems, formats,
+workflows, or tools as Kadoka Quest and may be mechanically similar to Kadoka
+Quest without becoming subject to this Personal Evaluation License merely for
+that reason.
+
+6. Tools Do Not Change Content Licenses
+
+Kadoka Quest-specific material does not become Apache-2.0-licensed or freely
+redistributable merely because an Apache-2.0 Engine or Developer Tool loads,
+edits, copies, exports, converts, generates from, embeds, or packages it.
+
+Modifying an Apache-2.0 tool likewise does not expand rights granted over
 Kadoka Quest-specific material.
 
-6. Standalone Content Redistribution
+7. Contributions
 
-Except where another explicit license permits it, you may not redistribute
-Kadoka Quest-specific protected material primarily as a standalone asset pack,
-sprite collection, map pack, audio pack, data pack, content library, or
-template collection.
+This license does not by itself grant permission to publish or redistribute a
+modified Kadoka Quest build.
 
-Non-commercial game modifications may include the material reasonably necessary
-for that modification, subject to this license and third-party rights.
+Contributions intentionally submitted to the official Kadoka Quest project may
+be handled under the contribution terms applicable to the relevant component.
+Contributors remain responsible for ensuring they have authority to submit
+their contribution.
 
-7. Independent and Unprotected Elements
+8. Independent and Unprotected Elements
 
 Nothing in this license claims exclusive rights over ideas, general game
 mechanics, methods of operation, functional behavior, or other matter that
@@ -90,7 +109,7 @@ copyright law does not protect.
 This section does not grant rights in protected Kadoka Quest code, expression,
 assets, characters, story, or other content.
 
-8. Third-Party Material
+9. Third-Party Material
 
 This license applies only to material for which the Kadoka Quest project has
 authority to grant these permissions.
@@ -98,15 +117,26 @@ authority to grant these permissions.
 Third-party libraries, assets, fonts, audio, code, and other materials remain
 subject to their own licenses or permissions.
 
-9. Names and Branding
+10. Names and Branding
 
 No trademark rights are granted.
 
-You must not falsely present a modified game or another product as an official
-Kadoka Quest release, sequel, update, or product endorsed by the Kadoka Quest
-project.
+You must not falsely present another product, modification, or redistribution
+as an official Kadoka Quest release, sequel, update, or endorsed product.
 
-10. No Warranty
+11. Future Versions and License Changes
+
+The copyright holder may change, replace, add, remove, or dual-license terms
+for future versions, releases, files, or components.
+
+Always check the license included with the particular version, release, commit,
+file, or component you use.
+
+A later license change does not by itself retroactively replace the terms under
+which a previously distributed copy was received. Rights for later material are
+determined by the license notices applicable to that later material.
+
+12. No Warranty
 
 THE MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR
@@ -114,13 +144,7 @@ A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY
 LAW, THE COPYRIGHT HOLDER SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
 LIABILITY ARISING FROM THE MATERIAL OR ITS USE.
 
-11. Separate Permission
-
-Commercial use of Kadoka Quest-specific material may be authorized separately
-by the copyright holder. Such permission must be explicit and does not alter
-the MIT License applicable to Engine or Developer Tool components.
-
-12. Repository Separation
+13. Repository Separation
 
 The Engine, Developer Tools, and Kadoka Quest game/content are still being
 separated. LICENSE_SCOPE.md currently defines the provisional repository
