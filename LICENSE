@@ -14,12 +14,18 @@ Reusable game-engine components and Developer Tools identified as
 Apache-2.0-licensed in LICENSE_SCOPE.md are licensed under the Apache License,
 Version 2.0. See LICENSES/Apache-2.0.txt and NOTICE.
 
-Those components may be used, copied, modified, distributed, sublicensed, and
-used commercially subject to Apache License 2.0.
+IMPORTANT: Apache License 2.0 is the license for the Engine and Developer Tools
+in the current version only. The license applied to future versions may change.
+Always check the license included with the specific version, release, commit,
+file, or component you use.
 
-A game created using only Apache-2.0-licensed Kadoka Quest engine/tool
-components and the creator's own or otherwise properly licensed content may be
-distributed and sold commercially.
+Those components may currently be used, copied, modified, distributed,
+sublicensed, and used commercially subject to Apache License 2.0.
+
+A game created using a version of the Kadoka Quest Engine/Developer Tools that
+is distributed under Apache License 2.0, together with the creator's own or
+otherwise properly licensed content, may be distributed and sold commercially
+subject to the license terms applicable to that version.
 
 2. Kadoka Quest Game and Content
 
