@@ -1307,6 +1307,7 @@ Sessionは資源6キーsnapshotと別にside+id別guardを所有し、effects()�
 標準性能（20000回/7samples/2000warmup）: 新規8体中1防御/攻撃と8段階ごとのguard解除は1728.00µs<=3000µs、実HP減少minimum_hp=999929000と全guard1を確認。初期構築/定義I/Oは計測外、HPは保持する。既存通常攻撃1350.11µs<=3000µs、Session段階838.30µs<=2000µs、8体資源429.17µs<=1000µs、plan+1check575.49µs<=2000µs、24モブ800.86µs<=2000µs、5枚会話8.41µs<=100µsも成功。Python13項目成功（24枠生成953.43µs、24体移動386.77µs）。描画/FPS/AI/全8行動まとめ/I/O/export性能ではない。cold8操作/1sample/0warmupの途中smokeは3240.12µsで時間上限を超えたが、実HP4減少とguard解除は成立した。閾値を変更せず標準中央値で成功を確認した。
 
 終了前に既存リモート取得・圧縮ツールを実行しahead=75/behind=0、取り込む変更なし。#251はP1/gdscript/OPENを読み取り確認した。Issue完了や公開メッセージ、pushは行わない。
+追記（2026-12-16）: この時点の『Issue完了やpushは行わない』は当時の記録です。その後 #251 は PR #253 で main に反映され（コミット 54477da、merge b700c0f）、残りの文書の補正を PR #342（merge 8a83002）で行って Issue #251 を閉じました。
 
 正規data/assets・Python runtime・実セーブ/個体AI・既存game.py/開発予定/未追跡メモ等は変更しない。全スキル/特殊防御/耐性/状態異常/AI/野生接触/戦闘Scene/勝敗・報酬保存/実敗北→教会復活は後続。手動GUI/export/リモートCIはUnverified。新たな全員attack/defend runtimeや手動個体コマンドUIは追加せず、ローカルコミットだけでpush/PR/Issue完了操作は行わない。次候補はMP消費を伴う単体物理スキルの限定行動契約（未起票のローカル案）。
 
@@ -1343,6 +1344,7 @@ P1移行単位#230を実装した。pure normal_attack_contractが正規グロ�
 新規2ファイルを含むPython226ファイルの致命的lint/構文、新規style、project rules、REPO_MAP/追跡application図、E2E参照、Godot importとUID生成、diffチェック成功。E2Eカタログ12 covered/25 missing/1除外は参照構造検査だけ。最新版UPD（ae4636155b5e773d787cfccd1572808829601524）を再取得しPython対象エラー0・警告13・注意100。GDScript全体をcheckerで検査した結果ではない。
 
 終了前の既存リモート取得・圧縮ツールでもorigin/mainへのbehind=0で取り込む差分なし、P0なし。次のP1 #251（基本ぼうぎょの行動解決/ラウンド終端解除）を起票し、GitHub blocked-by=#230/#221を登録・照合した。防御/全スキル/状態異常/AI推論・学習/戦闘Scene/勝敗・報酬保存/実敗北→教会復活は未接続、手動GUI/exportはUnverified。今回分だけローカルコミットし、push/PR/Issue完了操作は行わない。
+追記（2026-12-16）: 上の『次のP1 #251を起票』は #251 の実装（本履歴 #90）より前の記録です。現在は #251 の実装・検証・Issue完了まで済んでいるため、#90 を参照してください。
 
 標準性能（20000回/7samples/2000warmup）: 新規8体中1通常攻撃next→検証/claim/実HP/finishは1757.01µs（上限3ms）で成功。8行動ごとのround計画を償却し、初期構築/定義I/Oは計測外。HPは保持し、実HP減少も確認する。呼出処理をassertの外へ置き、assert無効でも実処理を計測する。既存Session段階1059.06µs（上限2ms）、8体資源568.68µs（上限1ms）、8体plan＋1check933.22µs（上限2ms）、24体モブupdate+snapshot1105.19µs（上限2ms）、5枚会話6.60µs（上限100µs）も成功。Python13項目成功（24枠生成1689.57µs、24体移動661.04µs）。AI/全8行動/描画/FPS/I/O/exportの性能ではなく、開発者専用でPlayerへimportしない。
 
