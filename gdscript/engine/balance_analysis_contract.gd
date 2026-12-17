@@ -242,13 +242,16 @@ static func resistance_candidate(resistance_delta: float, direction: int, confid
 static func recommendations(ranking_rows: Array, definitions: Dictionary, anchor_stats: Dictionary) -> Array:
 	if ranking_rows.is_empty() or definitions.is_empty():
 		return []
+	# 平均は選択種族ではなく定義済みの全種族で求めます。選択結果によって基準が変わらないようにするためです。
 	var ids: Array = definitions.keys()
+	# 全種族のLv100能力値の平均を能力値ごとに求めます。
 	var average_stats: Dictionary = {}
 	for key: String in STAT_KEYS:
 		var sum_stats := 0.0
 		for id: Variant in ids:
 			sum_stats += float(anchor_stats[id][key])
 		average_stats[key] = sum_stats / float(ids.size())
+	# 全種族の耐性スコアの平均を求めます。
 	var resistance_sum := 0.0
 	for id: Variant in ids:
 		resistance_sum += resistance_score(definitions[id])
@@ -258,8 +261,10 @@ static func recommendations(ranking_rows: Array, definitions: Dictionary, anchor
 		var species_id := str(row["species_id"])
 		var evidence: int = row["matches"]
 		var deviation := float(row["win_rate"]) - 0.5
+		# 対戦数が少ない種族と勝率のずれが小さい種族は、根拠が弱いため提案しません。
 		if evidence < MIN_EVIDENCE or absf(deviation) < MIN_DEVIATION:
 			continue
+		# 勝ち過ぎなら能力値を下げ、負け過ぎなら上げる向きにします。
 		var direction := -1 if deviation > 0 else 1
 		var stats: Dictionary = anchor_stats[species_id]
 		# 同点は能力値キーの並び順で先のものを選びます（Pythonのmaxと同じ）。
@@ -270,9 +275,11 @@ static func recommendations(ranking_rows: Array, definitions: Dictionary, anchor
 			if value > best:
 				best = value
 				stat_key = key
+		# 調整量は平均との差の一定割合とし、最低1にします。
 		var delta := maxi(1, int(py_round(absf(float(stats[stat_key]) - float(average_stats[stat_key])) * DELTA_RATIO, 0)))
 		var resistance_delta := resistance_score(definitions[species_id]) - average_resistance
 		var level := confidence(evidence, absf(deviation))
+		# 能力値と耐性の候補を1件の提案にまとめます。自動適用はしません。
 		(
 			proposals
 			. append(

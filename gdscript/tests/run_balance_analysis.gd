@@ -39,14 +39,24 @@ func _initialize() -> void:
 		quit(2)
 		return
 	var output: String = options["output"] if options.has("output") else root.path_join("reports/balance_report.json")
+	# 正規data配下への出力は、種族定義を上書きするため書込み前に拒否します。
+	if _is_under_canonical_data(output, root):
+		printerr("output must not be under canonical data: " + output)
+		quit(2)
+		return
 	DirAccess.make_dir_recursive_absolute(output.get_base_dir())
 	var file := FileAccess.open(output, FileAccess.WRITE)
 	if file == null:
 		printerr("cannot write: " + output)
 		quit(3)
 		return
-	file.store_string(JSON.stringify(result["report"], "  ", false))
+	# 書込みの成否を確認し、失敗時もファイルを閉じてから非0で終了します。
+	var stored := file.store_string(JSON.stringify(result["report"], "  ", false))
 	file.close()
+	if not stored:
+		printerr("write failed: " + output)
+		quit(3)
+		return
 	print(
 		(
 			RESULT_PREFIX
@@ -60,6 +70,37 @@ func _initialize() -> void:
 		)
 	)
 	quit(0)
+
+
+# {
+#   責務: [_is_under_canonical_data: 出力先が正規data（基準ディレクトリのdata/）配下かを判定します]
+#   処理: [
+#     1: 出力先と基準のdata/を絶対パスへ変換し、区切りを/にそろえて簡約化し小文字にします
+#     2: 出力先がdata/そのもの、またはその配下なら真にします
+#   ]
+#   引数: [
+#     output: 出力先パス（String）
+#     root: data/を含む基準ディレクトリ（String）
+#   ]
+#   戻り値: [result: 正規data配下ならtrue（bool）]
+# }
+func _is_under_canonical_data(output: String, root: String) -> bool:
+	var data_dir := _normalize(root.path_join("data"))
+	var target := _normalize(output)
+	return target == data_dir or target.begins_with(data_dir + "/")
+
+
+# {
+#   責務: [_normalize: パスを絶対パス・/区切り・簡約化・小文字へそろえます（Windowsの大小文字差を無視するため）]
+#   処理: [1: 相対パスは現在のディレクトリを前置し、globalize・簡約化して小文字にします]
+#   引数: [path: 正規化するパス（String）]
+#   戻り値: [result: 比較用に正規化したパス（String）]
+# }
+func _normalize(path: String) -> String:
+	var absolute := ProjectSettings.globalize_path(path).replace("\\", "/")
+	if not absolute.is_absolute_path():
+		absolute = DirAccess.open(".").get_current_dir().replace("\\", "/").path_join(absolute)
+	return absolute.simplify_path().trim_suffix("/").to_lower()
 
 
 # {

@@ -193,6 +193,42 @@ class GdscriptBalanceAnalysisTest(unittest.TestCase):
         self.assertEqual(_tree_digest(), before)
 
     # {
+    #   責務: [test_output_rejects_canonical_data_and_write_failure: --outputが正規data配下なら拒否しデータを変えないこと、書込めない出力先は非0で終わること、通常の出力先は成功することを確認します]
+    #   処理: [
+    #     1: data配下（区切り・大小文字違いを含む）を--outputに指定し、終了コード2とdata不変を確かめる
+    #     2: 開けない出力先（既存ディレクトリ）で終了コード3になることを確かめる
+    #     3: 通常の出力先では終了コード0でJSONが書かれることを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_output_rejects_canonical_data_and_write_failure(self) -> None:
+        before = _tree_digest()
+        common = ["--levels=1", "--battles=1", "--max-rounds=5", "--species=slime,hero"]
+        species_file = ROOT / "data" / "species" / "slime" / "species.json"
+        original = species_file.read_bytes()
+        targets = [
+            str(species_file),
+            str(species_file).replace("\\", "/").replace("/data/", "/DATA/"),
+            str(ROOT / "data" / "new_report.json"),
+        ]
+        for target in targets:
+            process = _godot("res://tests/run_balance_analysis.gd", [*common, f"--output={target}"])
+            self.assertEqual(process.returncode, 2, target + process.stderr + process.stdout)
+            self.assertIn("canonical data", process.stderr)
+        self.assertEqual(species_file.read_bytes(), original)
+        self.assertFalse((ROOT / "data" / "new_report.json").exists())
+        with tempfile.TemporaryDirectory(prefix="kadoka-balance-output-") as directory:
+            blocked = _godot("res://tests/run_balance_analysis.gd", [*common, f"--output={directory}"])
+            self.assertEqual(blocked.returncode, 3, blocked.stderr + blocked.stdout)
+            self.assertIn("cannot write", blocked.stderr)
+            normal = Path(directory) / "report.json"
+            ok = _godot("res://tests/run_balance_analysis.gd", [*common, f"--output={normal}"])
+            self.assertEqual(ok.returncode, 0, ok.stderr + ok.stdout)
+            self.assertTrue(json.loads(normal.read_text(encoding="utf-8"))["kind"] == "balance_analysis")
+        self.assertEqual(_tree_digest(), before)
+
+    # {
     #   責務: [test_levels_are_deduplicated_and_sorted: --levelsの重複と順不同をPython版のsorted(set)に合わせて正規化することを確認します]
     #   処理: [
     #     1: --levels=25,1,25 と --levels=1,25 を同じ設定で実行する

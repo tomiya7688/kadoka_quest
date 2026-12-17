@@ -37,20 +37,12 @@ func _init(content_root: String) -> void:
 
 # {
 #   責務: [species_ids: 読込可能な全種族IDを昇順で返します（Python版list_species_idsと同じ）]
-#   処理: [1: data/species直下で species.json を持つフォルダ名を集めて昇順にします]
+#   処理: [1: 種族の探索はdata層の取得先に任せ、その結果をそのまま返します]
 #   引数: []
 #   戻り値: [result: 種族IDの昇順配列（Array）]
 # }
 func species_ids() -> Array:
-	var ids: Array = []
-	var directory := DirAccess.open(_repository.root.path_join("data/species"))
-	if directory == null:
-		return ids
-	for name: String in directory.get_directories():
-		if FileAccess.file_exists(_repository.root.path_join("data/species/%s/species.json" % name)):
-			ids.append(name)
-	ids.sort()
-	return ids
+	return _repository.species_ids()
 
 
 # {
@@ -416,7 +408,13 @@ func _resolve(
 ) -> Dictionary:
 	var self_key: Dictionary = ticket["actor"].duplicate()
 	var variance := lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, rng.randf())
-	var strike := {"ticket": ticket, "target": foe, "skill_id": skill_id, "critical_roll": rng.randf(), "variance": variance}
+	var strike := {
+		"ticket": ticket,
+		"target": foe,
+		"skill_id": skill_id,
+		"critical_roll": minf(rng.randf(), 0.99999999),
+		"variance": variance
+	}
 	var spell := {"ticket": ticket, "target": foe, "skill_id": skill_id, "variance": variance}
 	match _resolver_of(skill_id):
 		"attack":
@@ -435,7 +433,7 @@ func _resolve(
 			return session.resolve_heal_skill({"ticket": ticket, "target": self_key, "skill_id": skill_id})
 		"cure_heal":
 			return session.resolve_cure_heal_skill(
-				{"ticket": ticket, "target": self_key, "skill_id": skill_id, "roll": rng.randf()}
+				{"ticket": ticket, "target": self_key, "skill_id": skill_id, "roll": minf(rng.randf(), 0.99999999)}
 			)
 		"speed":
 			var request := {"ticket": ticket, "skill_id": skill_id}
