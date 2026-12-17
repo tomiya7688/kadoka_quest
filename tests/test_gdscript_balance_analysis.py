@@ -192,6 +192,32 @@ class GdscriptBalanceAnalysisTest(unittest.TestCase):
         self.assertEqual([row["rank"] for row in rows], list(range(1, len(rows) + 1)))
         self.assertEqual(_tree_digest(), before)
 
+    # {
+    #   責務: [test_levels_are_deduplicated_and_sorted: --levelsの重複と順不同をPython版のsorted(set)に合わせて正規化することを確認します]
+    #   処理: [
+    #     1: --levels=25,1,25 と --levels=1,25 を同じ設定で実行する
+    #     2: levelsが[1, 25]で、対戦数が同じであることを確かめる
+    #   ]
+    #   引数: [
+    #     self: テストケース（TestCase）
+    #   ]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_levels_are_deduplicated_and_sorted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="kadoka-balance-levels-") as directory:
+            messy, clean = (Path(directory) / name for name in ("messy.json", "clean.json"))
+            common = ["--battles=1", "--max-rounds=5", "--species=slime,hero"]
+            runs = [
+                _godot("res://tests/run_balance_analysis.gd", ["--levels=25,1,25", *common, f"--output={messy}"]),
+                _godot("res://tests/run_balance_analysis.gd", ["--levels=1,25", *common, f"--output={clean}"]),
+            ]
+            for process in runs:
+                self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+            messy_report = json.loads(messy.read_text(encoding="utf-8"))
+            clean_report = json.loads(clean.read_text(encoding="utf-8"))
+        self.assertEqual(messy_report["levels"], [1, 25])
+        self.assertEqual(len(messy_report["matchups"]), len(clean_report["matchups"]))
+
 
 if __name__ == "__main__":
     unittest.main()

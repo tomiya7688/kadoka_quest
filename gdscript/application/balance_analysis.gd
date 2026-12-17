@@ -229,7 +229,7 @@ func _run_matchup(
 #   処理: [
 #     1: 学習なしの個体を作り、空の初期状態で戦闘を開始します
 #     2: 次の行動者を取り、味方・敵とも同じ選択契約で選んだ行動を解決します
-#     3: ラウンド終端で終了時状態を適用して次ラウンドを開始し、上限到達は引分にします
+#     3: ラウンド終端で終了時状態を適用し、決着がつけば勝者を返し、つかず上限到達なら引分、そうでなければ次ラウンドを開始します
 #   ]
 #   引数: [
 #     left_id: 左側（味方側）の種族ID（String）
@@ -273,13 +273,17 @@ func _fight(left_id: String, right_id: String, level: int, battle_seed: int, max
 				if not acted["ok"]:
 					return acted
 			"round_finished", "between_rounds":
-				var round_number: int = int(session.snapshot()["round"])
-				if round_number >= max_rounds:
-					return {"ok": true, "winner": "", "rounds": round_number}
+				# Python版と同じく、上限判定より前に終了時状態を適用し、決着がつけば勝者を返します。
 				if step["status"] == "round_finished":
 					var ticked := _end_turn(session)
 					if not ticked["ok"]:
 						return ticked
+					var after_tick: Dictionary = session.snapshot()
+					if not (after_tick["teams"]["allies"].any(_standing) and after_tick["teams"]["enemies"].any(_standing)):
+						return _conclude(after_tick, left_id, right_id)
+				var round_number: int = int(session.snapshot()["round"])
+				if round_number >= max_rounds:
+					return {"ok": true, "winner": "", "rounds": round_number}
 				var begun: Dictionary = session.begin_round(_shuffled(_living_keys(session.snapshot()), rng))
 				if not begun["ok"]:
 					return {"ok": false, "reason": "begin_round_failed:%s" % str(begun.get("reason", "unknown"))}

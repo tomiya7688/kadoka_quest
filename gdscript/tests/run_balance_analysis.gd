@@ -64,7 +64,7 @@ func _initialize() -> void:
 
 # {
 #   責務: [_parse: --key=value形式の引数を、既定値つきの設定へ変換します]
-#   処理: [1: levels・battles・seed・max-rounds・species・outputを読み、数値でない値や不明な引数はerrorにします]
+#   処理: [1: levels（重複除去・昇順）・battles・seed・max-rounds・species・outputを読み、数値でない値や不明な引数はerrorにします]
 #   引数: [arguments: -- の後ろの引数（PackedStringArray）]
 #   戻り値: [result: levels・battles・seed・max_rounds・species・outputを持つ辞書、またはerror（Dictionary）]
 # }
@@ -88,7 +88,13 @@ func _parse(arguments: PackedStringArray) -> Dictionary:
 					if not part.is_valid_int():
 						return {"error": "invalid levels: " + value}
 					levels.append(part.to_int())
-				options["levels"] = levels
+				# Python版のsorted(set(...))に合わせ、重複を除いて昇順にします。
+				levels.sort()
+				var unique_levels: Array = []
+				for level: int in levels:
+					if unique_levels.is_empty() or unique_levels[-1] != level:
+						unique_levels.append(level)
+				options["levels"] = unique_levels
 			"battles", "seed", "max-rounds":
 				if not value.is_valid_int():
 					return {"error": "invalid %s: %s" % [name, value]}
