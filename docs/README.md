@@ -13,6 +13,7 @@
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
+| Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |
 | 検証の記録 | [verification/README.md](verification/README.md) |
 
 この表にない設計書は、`docs/`の直下と各フォルダにあります。

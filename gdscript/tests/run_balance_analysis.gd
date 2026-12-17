@@ -1,0 +1,102 @@
+# {
+#   責務: [run_balance_analysis: 開発者専用のheadless入口です。引数で受けた設定でバランス分析を実行し、結果のJSONをファイルへ書き出します。正規dataは書き換えません]
+#   フィールド: []
+# }
+extends SceneTree
+## 使い方: godot --headless --path gdscript --script res://tests/run_balance_analysis.gd -- --levels=1,25 --battles=20 --seed=1 --max-rounds=80 --species=slime,hero --output=out.json
+
+const Analysis = preload("res://application/balance_analysis.gd")
+const Contract = preload("res://engine/balance_analysis_contract.gd")
+const RESULT_PREFIX := "KADOKA_BALANCE_RESULT="
+
+
+# {
+#   責務: [_initialize: 引数を解釈して分析を実行し、JSONを出力して終了します]
+#   処理: [
+#     1: --key=value形式の引数から設定を作り、不正な数値は拒否します
+#     2: 分析を実行し、成功ならJSONを--outputまたは既定の reports/balance_report.json へ書きます
+#     3: 終了コードは成功0、設定・分析の拒否は2、書出し失敗は3です
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _initialize() -> void:
+	var options := _parse(OS.get_cmdline_user_args())
+	if options.has("error"):
+		printerr(str(options["error"]))
+		quit(2)
+		return
+	var root := OS.get_environment("KADOKA_CONTENT_ROOT")
+	if root.is_empty():
+		root = ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
+	var started := Time.get_ticks_msec()
+	var analysis = Analysis.new(root)
+	var result: Dictionary = analysis.analyze(
+		options["species"], options["levels"], options["battles"], options["seed"], options["max_rounds"]
+	)
+	if not result["ok"]:
+		printerr("balance analysis rejected: " + str(result.get("reason", "unknown")))
+		quit(2)
+		return
+	var output: String = options["output"] if options.has("output") else root.path_join("reports/balance_report.json")
+	DirAccess.make_dir_recursive_absolute(output.get_base_dir())
+	var file := FileAccess.open(output, FileAccess.WRITE)
+	if file == null:
+		printerr("cannot write: " + output)
+		quit(3)
+		return
+	file.store_string(JSON.stringify(result["report"], "  ", false))
+	file.close()
+	print(
+		(
+			RESULT_PREFIX
+			+ JSON.stringify(
+				{
+					"output": output,
+					"elapsed_ms": Time.get_ticks_msec() - started,
+					"matchups": result["report"]["matchups"].size()
+				}
+			)
+		)
+	)
+	quit(0)
+
+
+# {
+#   責務: [_parse: --key=value形式の引数を、既定値つきの設定へ変換します]
+#   処理: [1: levels・battles・seed・max-rounds・species・outputを読み、数値でない値や不明な引数はerrorにします]
+#   引数: [arguments: -- の後ろの引数（PackedStringArray）]
+#   戻り値: [result: levels・battles・seed・max_rounds・species・outputを持つ辞書、またはerror（Dictionary）]
+# }
+func _parse(arguments: PackedStringArray) -> Dictionary:
+	var options := {
+		"levels": Contract.DEFAULT_LEVELS.duplicate(),
+		"battles": Contract.DEFAULT_BATTLES,
+		"seed": Contract.DEFAULT_SEED,
+		"max_rounds": Contract.DEFAULT_MAX_ROUNDS,
+		"species": []
+	}
+	for argument: String in arguments:
+		if not argument.begins_with("--") or not argument.contains("="):
+			return {"error": "invalid argument: " + argument}
+		var name := argument.get_slice("=", 0).trim_prefix("--")
+		var value := argument.substr(argument.find("=") + 1)
+		match name:
+			"levels":
+				var levels: Array = []
+				for part: String in value.split(",", false):
+					if not part.is_valid_int():
+						return {"error": "invalid levels: " + value}
+					levels.append(part.to_int())
+				options["levels"] = levels
+			"battles", "seed", "max-rounds":
+				if not value.is_valid_int():
+					return {"error": "invalid %s: %s" % [name, value]}
+				options[name.replace("-", "_")] = value.to_int()
+			"species":
+				options["species"] = Array(value.split(",", false))
+			"output":
+				options["output"] = value
+			_:
+				return {"error": "unknown option: " + name}
+	return options

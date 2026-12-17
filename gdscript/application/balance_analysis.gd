@@ -1,0 +1,576 @@
+# {
+#   責務: [balance_analysis: 全種族の同レベル1対1戦闘を既存のBattleSession契約で非学習のまま繰り返し、勝率・順位・Lv100基準の調整候補を含む分析結果を組み立てます。データの書き換えと戦闘計算は行いません]
+#   フィールド: [
+#     _repository: 正規dataの読込結果を分析中だけ共用する取得先（RefCounted）
+#     _skills: スキル定義のID別索引（Dictionary）
+#     _unsupported: 種族ID別の、解決契約がなく候補から外したLv100習得スキル（Dictionary）
+#     _rejections: 種族ID/スキルID/理由別の、行動拒否で候補から外した回数（Dictionary）
+#   ]
+# }
+extends RefCounted
+## 戦闘進行は battle_session_application.gd の入口を呼び、敵味方の行動選択は skill_choice_contract.gd に任せます。
+
+const Contract = preload("res://engine/balance_analysis_contract.gd")
+const Choice = preload("res://engine/skill_choice_contract.gd")
+const Records = preload("res://engine/monster_record_contract.gd")
+const Progression = preload("res://engine/monster_progression.gd")
+const Numbers = preload("res://engine/attack_numbers.gd")
+const BattleApplication = preload("res://application/battle_session_application.gd")
+const MemoRepository = preload("res://application/balance_memo_repository.gd")
+const PICKS_PER_SKILL := 3
+const EXTRA_PICKS := 2
+var _repository: RefCounted
+var _skills: Dictionary = {}
+var _unsupported: Dictionary = {}
+var _rejections: Dictionary = {}
+
+
+# {
+#   責務: [_init: 正規dataの読込先を、分析中だけ読込結果を共用する取得先で包みます]
+#   処理: [1: data/を含む基準ディレクトリから取得先を生成します]
+#   引数: [content_root: data/を含むプロジェクトの基準ディレクトリ（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _init(content_root: String) -> void:
+	_repository = MemoRepository.new(content_root)
+
+
+# {
+#   責務: [species_ids: 読込可能な全種族IDを昇順で返します（Python版list_species_idsと同じ）]
+#   処理: [1: data/species直下で species.json を持つフォルダ名を集めて昇順にします]
+#   引数: []
+#   戻り値: [result: 種族IDの昇順配列（Array）]
+# }
+func species_ids() -> Array:
+	var ids: Array = []
+	var directory := DirAccess.open(_repository.root.path_join("data/species"))
+	if directory == null:
+		return ids
+	for name: String in directory.get_directories():
+		if FileAccess.file_exists(_repository.root.path_join("data/species/%s/species.json" % name)):
+			ids.append(name)
+	ids.sort()
+	return ids
+
+
+# {
+#   責務: [analyze: 設定を検証し、全組合せの戦闘を実行して分析結果の辞書を返します]
+#   処理: [
+#     1: 設定と種族を検証し、定義とLv100能力値・スキル定義を読み込みます
+#     2: レベル帯と種族対ごとに、親乱数から戦闘ごとのseedを引いて戦闘を実行し集計します
+#     3: 順位と提案を求め、Python版と同じキーの結果を返します
+#   ]
+#   引数: [
+#     species: 対象の種族ID配列。空なら全種族（Array）
+#     levels: レベル帯の配列（Array）
+#     battles_per_pair: 一対あたりの戦闘数（int）
+#     seed: 親乱数のseed（int）
+#     max_rounds: 一戦闘の最大ラウンド数（int）
+#   ]
+#   戻り値: [result: ok=trueとreport、または理由reasonを持つ辞書（Dictionary）]
+# }
+func analyze(species: Array, levels: Array, battles_per_pair: int, seed: int, max_rounds: int) -> Dictionary:
+	var checked := Contract.validate_settings(levels, battles_per_pair, max_rounds)
+	if not checked["ok"]:
+		return checked
+	var known := species_ids()
+	var chosen := Contract.select_species(species, known)
+	if not chosen["ok"]:
+		return chosen
+	var selected: Array = chosen["selected"]
+	var loaded := _load_all(known)
+	if not loaded["ok"]:
+		return loaded
+	var scores := Contract.new_scores(selected)
+	var matchups: Array = []
+	var master := RandomNumberGenerator.new()
+	master.seed = seed
+	_rejections = {}
+	for level: int in levels:
+		for left_index in selected.size():
+			for right_index in range(left_index + 1, selected.size()):
+				var matchup := _run_matchup(
+					selected[left_index], selected[right_index], level, battles_per_pair, max_rounds, master, scores
+				)
+				if not matchup["ok"]:
+					return matchup
+				matchups.append(matchup["matchup"])
+	var ranking_rows := Contract.rankings(selected, scores)
+	return {
+		"ok": true,
+		"report":
+		{
+			"schema_version": 1,
+			"kind": "balance_analysis",
+			"seed": seed,
+			"levels": levels.duplicate(),
+			"battles_per_pair": battles_per_pair,
+			"max_rounds": max_rounds,
+			"learning_enabled": false,
+			"level_100_anchor": true,
+			"matchups": matchups,
+			"rankings": ranking_rows,
+			"recommendations": Contract.recommendations(ranking_rows, loaded["definitions"], loaded["anchor_stats"]),
+			"unsupported_skills": _unsupported.duplicate(true),
+			"resolver_rejections": _rejections.duplicate(true),
+		}
+	}
+
+
+# {
+#   責務: [_load_all: 全種族の定義・Lv100能力値・Lv100習得スキルと、スキル定義の索引を読み込みます]
+#   処理: [
+#     1: スキル定義をID別に索引し、全種族のspecies.json・stats.json・skills.jsonを読みます
+#     2: Lv100の能力値と習得スキルを既存のmonster_progression契約で求め、解決契約のないスキルを記録します
+#   ]
+#   引数: [known: 全種族IDの配列（Array）]
+#   戻り値: [result: ok・definitions・anchor_stats、または理由（Dictionary）]
+# }
+func _load_all(known: Array) -> Dictionary:
+	var skills: Dictionary = _repository.load_skills()
+	if not skills["ok"]:
+		return {"ok": false, "reason": "skills_unavailable"}
+	_skills = {}
+	for entry: Variant in skills["value"].get("skills", []):
+		if entry is Dictionary:
+			_skills[str(entry.get("id", ""))] = entry
+	var definitions: Dictionary = {}
+	var anchor_stats: Dictionary = {}
+	_unsupported = {}
+	for id: String in known:
+		var definition: Dictionary = _repository.load_species(id)
+		var bundle: Dictionary = _repository.load_progression(id)
+		if definition.get("id") != id or not bundle["ok"]:
+			return {"ok": false, "reason": "species_unavailable", "species_id": id}
+		var rebuilt: Dictionary = Progression.rebuild(bundle["stats"], bundle["skills"], 100)
+		if not rebuilt["ok"]:
+			return {"ok": false, "reason": "progression_unavailable", "species_id": id}
+		definitions[id] = definition
+		anchor_stats[id] = rebuilt["stats"]
+		var missing: Array = []
+		for skill_id: String in rebuilt["skill_ids"]:
+			if _resolver_of(skill_id) == "":
+				missing.append(skill_id)
+		if not missing.is_empty():
+			_unsupported[id] = missing
+	return {"ok": true, "definitions": definitions, "anchor_stats": anchor_stats}
+
+
+# {
+#   責務: [_run_matchup: 同じ2種族・同レベルの戦闘を指定回数実行し、対戦結果と集計を返します]
+#   処理: [1: 戦闘ごとに親乱数からseedを引き、_fightで勝者とラウンド数を得て、履歴と集計へ記録します]
+#   引数: [
+#     left_id: 左側の種族ID（String）
+#     right_id: 右側の種族ID（String）
+#     level: レベル（int）
+#     battles: 戦闘数（int）
+#     max_rounds: 最大ラウンド数（int）
+#     master: 戦闘ごとのseedを引く親乱数（RandomNumberGenerator）
+#     scores: 種族ID別の集計。更新されます（Dictionary）
+#   ]
+#   戻り値: [result: ok=trueとmatchup、または戦闘不能の理由（Dictionary）]
+# }
+func _run_matchup(
+	left_id: String,
+	right_id: String,
+	level: int,
+	battles: int,
+	max_rounds: int,
+	master: RandomNumberGenerator,
+	scores: Dictionary
+) -> Dictionary:
+	var left_wins := 0
+	var right_wins := 0
+	var draws := 0
+	var total_rounds := 0
+	var history: Array = []
+	for battle_index in battles:
+		# 親乱数は32ビットの値を引き、JSONで丸めなく保持できる範囲に保ちます。
+		var battle_seed := int(master.randi())
+		var fought := _fight(left_id, right_id, level, battle_seed, max_rounds)
+		if not fought["ok"]:
+			return fought
+		var winner: String = fought["winner"]
+		if winner == left_id:
+			left_wins += 1
+		elif winner == right_id:
+			right_wins += 1
+		else:
+			draws += 1
+		total_rounds += int(fought["rounds"])
+		history.append(
+			{
+				"battle_index": battle_index + 1,
+				"seed": battle_seed,
+				"winner_species_id": winner if not winner.is_empty() else null,
+				"rounds": fought["rounds"]
+			}
+		)
+		Contract.record_outcome(scores, left_id, right_id, winner)
+	return {
+		"ok": true,
+		"matchup":
+		{
+			"level": level,
+			"left_species_id": left_id,
+			"right_species_id": right_id,
+			"battles": battles,
+			"left_wins": left_wins,
+			"right_wins": right_wins,
+			"draws": draws,
+			"average_rounds": Contract.py_round(float(total_rounds) / float(battles), 2),
+			"history": history,
+		}
+	}
+
+
+# {
+#   責務: [_fight: 一戦闘をBattleSessionの入口で最後まで進め、勝者と使ったラウンド数を返します]
+#   処理: [
+#     1: 学習なしの個体を作り、空の初期状態で戦闘を開始します
+#     2: 次の行動者を取り、味方・敵とも同じ選択契約で選んだ行動を解決します
+#     3: ラウンド終端で終了時状態を適用して次ラウンドを開始し、上限到達は引分にします
+#   ]
+#   引数: [
+#     left_id: 左側（味方側）の種族ID（String）
+#     right_id: 右側（敵側）の種族ID（String）
+#     level: レベル（int）
+#     battle_seed: この戦闘の乱数seed（int）
+#     max_rounds: 最大ラウンド数（int）
+#   ]
+#   戻り値: [result: ok・winner（引分は空文字）・rounds、または進行不能の理由（Dictionary）]
+# }
+func _fight(left_id: String, right_id: String, level: int, battle_seed: int, max_rounds: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = battle_seed
+	var left := _record(left_id, level, "left")
+	var right := _record(right_id, level, "right")
+	var left_key := {"side": "allies", "id": str(left["monster"]["id"])}
+	var right_key := {"side": "enemies", "id": str(right["monster"]["id"])}
+	var session := BattleApplication.new(_repository)
+	var statuses := {"allies": {left_key["id"]: []}, "enemies": {right_key["id"]: []}}
+	var started: Dictionary = session.start_with_statuses([left], [right], _shuffled([left_key, right_key], rng), statuses)
+	if not started["ok"]:
+		return {"ok": false, "reason": "battle_start_failed:%s" % str(started.get("reason", "unknown"))}
+	var learned := {
+		"allies": started["preparation"]["teams"]["allies"][0]["skill_ids"],
+		"enemies": started["preparation"]["teams"]["enemies"][0]["skill_ids"]
+	}
+	var species := {"allies": left_id, "enemies": right_id}
+	var ais := {"allies": left["ai"], "enemies": right["ai"]}
+	var excluded := {"allies": {}, "enemies": {}}
+	while true:
+		var step: Dictionary = session.next_actor()
+		if not step["ok"]:
+			return {"ok": false, "reason": "next_actor_failed:%s" % str(step.get("reason", "unknown"))}
+		match step["status"]:
+			"offered", "pending":
+				var pending: Dictionary = step["pending"]
+				if pending["stage"] != "offered":
+					return {"ok": false, "reason": "action_not_finished"}
+				var side: String = pending["ticket"]["actor"]["side"]
+				var acted := _act(session, rng, pending["ticket"], learned[side], ais[side], species[side], excluded[side])
+				if not acted["ok"]:
+					return acted
+			"round_finished", "between_rounds":
+				var round_number: int = int(session.snapshot()["round"])
+				if round_number >= max_rounds:
+					return {"ok": true, "winner": "", "rounds": round_number}
+				if step["status"] == "round_finished":
+					var ticked := _end_turn(session)
+					if not ticked["ok"]:
+						return ticked
+				var begun: Dictionary = session.begin_round(_shuffled(_living_keys(session.snapshot()), rng))
+				if not begun["ok"]:
+					return {"ok": false, "reason": "begin_round_failed:%s" % str(begun.get("reason", "unknown"))}
+			"stopped":
+				return _conclude(session.snapshot(), left_id, right_id)
+			_:
+				return {"ok": false, "reason": "unknown_session_status"}
+	return {"ok": false, "reason": "unreachable"}
+
+
+# {
+#   責務: [_act: 選択契約で行動を選び、対応する解決契約で解決します。拒否されたスキルはその戦闘の候補から外して選び直します]
+#   処理: [
+#     1: 習得済みで解決契約があり、MPが足りるスキルを候補にして乱数列を引き、選択契約へ渡します
+#     2: 選択結果を解決します。予約が未使用のまま拒否されたら拒否を記録して候補から外し再選択します
+#     3: 候補がなければ通常攻撃を選びます
+#   ]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     rng: 戦闘の乱数（RandomNumberGenerator）
+#     ticket: 現在の行動予約（Dictionary）
+#     skill_ids: 行動者の習得スキルID（Array）
+#     ai: 行動者の非学習の既定AI設定（Dictionary）
+#     species_id: 行動者の種族ID（String）
+#     excluded: 行動者について候補から外したスキルIDの集合。更新されます（Dictionary）
+#   ]
+#   戻り値: [result: okまたは進行不能の理由（Dictionary）]
+# }
+func _act(
+	session: RefCounted,
+	rng: RandomNumberGenerator,
+	ticket: Dictionary,
+	skill_ids: Array,
+	ai: Dictionary,
+	species_id: String,
+	excluded: Dictionary
+) -> Dictionary:
+	var actor_key: Dictionary = ticket["actor"]
+	while true:
+		var state: Dictionary = session.snapshot()
+		var actor := _member(state, actor_key["side"], actor_key["id"])
+		var foe := _first_opponent(state, actor_key["side"])
+		var usable: Array = []
+		for skill_id: String in skill_ids:
+			var definition: Dictionary = _skills.get(skill_id, {})
+			if definition.is_empty() or excluded.has(skill_id) or _resolver_of(skill_id) == "":
+				continue
+			if int(definition.get("mp_cost", 0)) <= int(actor["mp"]):
+				usable.append(definition)
+		var draws: Array = []
+		for index in usable.size() * PICKS_PER_SKILL + EXTRA_PICKS:
+			draws.append(rng.randf())
+		var max_hp := float(actor["stats"]["hp"])
+		var max_mp := float(actor["stats"]["mp"])
+		var hp_ratio := float(actor["hp"]) / max_hp
+		# 1対1では回復の対象が自分だけなので、味方の不足HP割合は自分の不足HP割合です。
+		var choice: Dictionary = Choice.choose(
+			ai,
+			usable,
+			{
+				"hp_ratio": hp_ratio,
+				"ally_missing_hp_ratio": 1.0 - hp_ratio,
+				"mp_ratio": float(actor["mp"]) / max_mp if max_mp > 0.0 else 0.0,
+				"context_tags": [],
+				"draws": draws
+			}
+		)
+		if not choice["ok"]:
+			return {"ok": false, "reason": "choice_failed:%s" % str(choice.get("reason", "unknown"))}
+		var chosen: String = str(choice["skill_id"]) if choice["skill_id"] != null else "attack"
+		var result := _resolve(session, rng, ticket, chosen, foe)
+		if result["ok"] and result.get("executed", false):
+			return {"ok": true}
+		# 予約が提示中のままなら、解決契約が受け付けなかったスキルを外して選び直します。
+		var pending: Variant = session.snapshot()["pending"]
+		var reason := str(result.get("reason", result.get("error", "not_executed")))
+		var counts: Dictionary = _rejections.get(species_id, {})
+		counts[chosen + ":" + reason] = int(counts.get(chosen + ":" + reason, 0)) + 1
+		_rejections[species_id] = counts
+		if pending == null or pending["stage"] != "offered" or chosen == "attack":
+			return {"ok": false, "reason": "action_rejected:%s:%s" % [chosen, reason]}
+		excluded[chosen] = true
+	return {"ok": false, "reason": "unreachable"}
+
+
+# {
+#   責務: [_resolver_of: スキル定義から、解決に使うSession入口の区分を決めます]
+#   処理: [
+#     1: 通常攻撃・ぼうぎょ・物理・魔法（自傷/通常）・吸MP・回復（治療付き/通常）・速度強化を対応付けます
+#     2: 対応する解決契約がないスキルは空文字にします
+#   ]
+#   引数: [skill_id: スキルID（String）]
+#   戻り値: [result: 入口の区分。解決契約がなければ空文字（String）]
+# }
+func _resolver_of(skill_id: String) -> String:
+	var definition: Dictionary = _skills.get(skill_id, {})
+	var kind := str(definition.get("kind", ""))
+	if skill_id == "attack":
+		return "attack"
+	if skill_id == "defend":
+		return "defend"
+	match kind:
+		"physical":
+			return "physical"
+		"magic":
+			return "self_magic" if definition.has("self_damage_ratio") else "magic"
+		"drain_mp":
+			return "drain"
+		"heal":
+			return "cure_heal" if definition.has("status_cure_chance") else "heal"
+		"buff":
+			return "speed" if definition.has("speed_multiplier") and not definition.has("attack_multiplier") else ""
+	return ""
+
+
+# {
+#   責務: [_resolve: 選んだスキルを対応するSession入口へ、乱数と対象を添えて解決させます]
+#   処理: [1: 区分ごとの要求辞書を組み立て、既存のresolve入口を一回だけ呼びます]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     rng: 戦闘の乱数（RandomNumberGenerator）
+#     ticket: 現在の行動予約（Dictionary）
+#     skill_id: 選んだスキルID（String）
+#     foe: 対象にする相手のside/id（Dictionary）
+#   ]
+#   戻り値: [result: 各入口の結果辞書（Dictionary）]
+# }
+func _resolve(
+	session: RefCounted, rng: RandomNumberGenerator, ticket: Dictionary, skill_id: String, foe: Dictionary
+) -> Dictionary:
+	var self_key: Dictionary = ticket["actor"].duplicate()
+	var variance := lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, rng.randf())
+	var strike := {"ticket": ticket, "target": foe, "skill_id": skill_id, "critical_roll": rng.randf(), "variance": variance}
+	var spell := {"ticket": ticket, "target": foe, "skill_id": skill_id, "variance": variance}
+	match _resolver_of(skill_id):
+		"attack":
+			return session.resolve_normal_attack(strike)
+		"defend":
+			return session.resolve_basic_defend({"ticket": ticket, "skill_id": skill_id})
+		"physical":
+			return session.resolve_physical_skill(strike)
+		"magic":
+			return session.resolve_magic_skill(spell)
+		"self_magic":
+			return session.resolve_self_damage_magic_skill(spell)
+		"drain":
+			return session.resolve_drain_mp_skill(spell)
+		"heal":
+			return session.resolve_heal_skill({"ticket": ticket, "target": self_key, "skill_id": skill_id})
+		"cure_heal":
+			return session.resolve_cure_heal_skill(
+				{"ticket": ticket, "target": self_key, "skill_id": skill_id, "roll": rng.randf()}
+			)
+		"speed":
+			var request := {"ticket": ticket, "skill_id": skill_id}
+			var duration: Variant = _skills[skill_id].get("duration")
+			if duration is Array and duration.size() == 2:
+				request["duration_roll"] = rng.randi_range(int(duration[0]), int(duration[1]))
+			return session.resolve_speed_skill(request)
+	return {"ok": false, "reason": "unsupported_action"}
+
+
+# {
+#   責務: [_end_turn: 通常終了したラウンドの終了時状態ダメージを味方・敵の順に一回ずつ適用します]
+#   処理: [1: battle_scene_application.gdと同じ順で適用を依頼し、状態未設定は成功として扱います]
+#   引数: [session: 戦闘Session application（RefCounted）]
+#   戻り値: [result: okまたは拒否の理由（Dictionary）]
+# }
+func _end_turn(session: RefCounted) -> Dictionary:
+	var teams: Dictionary = session.snapshot()["teams"]
+	for side in ["allies", "enemies"]:
+		for member: Dictionary in teams[side]:
+			var applied: Dictionary = session.apply_end_turn_status({"side": side, "id": str(member["identity"]["id"])})
+			if not applied["ok"] and applied.get("reason") != "status_not_configured":
+				return {"ok": false, "reason": "end_turn_failed:%s" % str(applied.get("reason", "unknown"))}
+	return {"ok": true}
+
+
+# {
+#   責務: [_conclude: 停止した戦闘の勝者を、画面版と同じ判定順で決めます]
+#   処理: [1: 両陣営が生存していれば引分、敵側に生存者がいなければ左側の勝ち（同時全滅も左側）、それ以外は右側の勝ちにします]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot（Dictionary）
+#     left_id: 左側の種族ID（String）
+#     right_id: 右側の種族ID（String）
+#   ]
+#   戻り値: [result: ok・winner（引分は空文字）・rounds（Dictionary）]
+# }
+func _conclude(state: Dictionary, left_id: String, right_id: String) -> Dictionary:
+	var allies_stand: bool = state["teams"]["allies"].any(_standing)
+	var enemies_stand: bool = state["teams"]["enemies"].any(_standing)
+	var winner := ""
+	if not (allies_stand and enemies_stand):
+		winner = left_id if not enemies_stand else right_id
+	return {"ok": true, "winner": winner, "rounds": int(state["round"])}
+
+
+# {
+#   責務: [_record: 学習なしの分析用個体レコードを、既存の個体レコード契約で作ります]
+#   処理: [1: 種族定義から個体IDと既定AIを持つレコードを作り、＋選択と装備は空にします]
+#   引数: [
+#     species_id: 種族ID（String）
+#     level: レベル（int）
+#     side: left または right（String）
+#   ]
+#   戻り値: [result: monsterとaiを持つ個体レコード（Dictionary）]
+# }
+func _record(species_id: String, level: int, side: String) -> Dictionary:
+	var definition: Dictionary = _repository.load_species(species_id)
+	return Records.create_record(
+		"balance_%s_%s_%d" % [side, species_id, level],
+		definition,
+		str(definition.get("display_name", species_id)),
+		level,
+		"balance"
+	)
+
+
+# {
+#   責務: [_shuffled: 参加者keyを、渡された乱数でFisher-Yatesの順に入れ替えます]
+#   処理: [1: 配列の複製を末尾から順に乱数で入れ替えます]
+#   引数: [
+#     keys: sideとidを持つkeyの配列（Array）
+#     rng: 戦闘の乱数（RandomNumberGenerator）
+#   ]
+#   戻り値: [result: 入れ替え後のkey配列（Array）]
+# }
+func _shuffled(keys: Array, rng: RandomNumberGenerator) -> Array:
+	var members: Array = keys.duplicate(true)
+	for index in range(members.size() - 1, 0, -1):
+		var other := rng.randi_range(0, index)
+		var held: Variant = members[index]
+		members[index] = members[other]
+		members[other] = held
+	return members
+
+
+# {
+#   責務: [_living_keys: 戦闘に残っている参加者のside/id配列を、味方・敵の順で返します]
+#   処理: [1: 生存していて逃げていない個体のkeyを集めます]
+#   引数: [state: 戦闘Sessionのsnapshot（Dictionary）]
+#   戻り値: [result: keyの配列（Array）]
+# }
+func _living_keys(state: Dictionary) -> Array:
+	var keys: Array = []
+	for side in ["allies", "enemies"]:
+		for member: Dictionary in state["teams"][side]:
+			if _standing(member):
+				keys.append({"side": side, "id": str(member["identity"]["id"])})
+	return keys
+
+
+# {
+#   責務: [_member: snapshotから指定の個体を探します]
+#   処理: [1: 指定陣営でidが一致する個体を返します]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot（Dictionary）
+#     side: allies または enemies（String）
+#     id: 個体ID（String）
+#   ]
+#   戻り値: [result: 個体の辞書。なければ空（Dictionary）]
+# }
+func _member(state: Dictionary, side: String, id: String) -> Dictionary:
+	for member: Dictionary in state["teams"][side]:
+		if member["identity"]["id"] == id:
+			return member
+	return {}
+
+
+# {
+#   責務: [_first_opponent: 相手陣営で最初に生存している個体のkeyを返します]
+#   処理: [1: snapshotの並びで残っている相手を探し、いなければidを空にします]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot（Dictionary）
+#     side: 行動する側の陣営（String）
+#   ]
+#   戻り値: [result: sideとidを持つkey（Dictionary）]
+# }
+func _first_opponent(state: Dictionary, side: String) -> Dictionary:
+	var other := "enemies" if side == "allies" else "allies"
+	for member: Dictionary in state["teams"][other]:
+		if _standing(member):
+			return {"side": other, "id": str(member["identity"]["id"])}
+	return {"side": other, "id": ""}
+
+
+# {
+#   責務: [_standing: 個体が戦闘に残っているかを判定します]
+#   処理: [1: 生存していて逃げていない場合に真を返します]
+#   引数: [member: 個体の辞書（Dictionary）]
+#   戻り値: [result: 残っていれば真（bool）]
+# }
+func _standing(member: Dictionary) -> bool:
+	return bool(member.get("alive", false)) and not bool(member.get("fled", false))
