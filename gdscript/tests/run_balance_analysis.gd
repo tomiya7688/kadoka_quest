@@ -87,19 +87,28 @@ func _initialize() -> void:
 func _is_under_canonical_data(output: String, root: String) -> bool:
 	var data_dir := _normalize(root.path_join("data"))
 	var target := _normalize(output)
+	# 比較できない（空文字）時は安全側に倒し、正規data配下として拒否する
+	if data_dir.is_empty() or target.is_empty():
+		return true
 	return target == data_dir or target.begins_with(data_dir + "/")
 
 
 # {
 #   責務: [_normalize: パスを絶対パス・/区切り・簡約化・小文字へそろえます（Windowsの大小文字差を無視するため）]
-#   処理: [1: 相対パスは現在のディレクトリを前置し、globalize・簡約化して小文字にします]
+#   処理: [1: res://・user://だけglobalizeし、それ以外はそのまま使います 2: 相対パスはFileAccessと同じプロセスの現在ディレクトリを前置します 3: 現在ディレクトリを取得できない時は空文字を返します 4: 簡約化して小文字にします]
 #   引数: [path: 正規化するパス（String）]
-#   戻り値: [result: 比較用に正規化したパス（String）]
+#   戻り値: [result: 比較用に正規化したパス。取得できない時は空文字（String）]
 # }
 func _normalize(path: String) -> String:
-	var absolute := ProjectSettings.globalize_path(path).replace("\\", "/")
+	var absolute := path
+	if path.begins_with("res://") or path.begins_with("user://"):
+		absolute = ProjectSettings.globalize_path(path)
+	absolute = absolute.replace("\\", "/")
 	if not absolute.is_absolute_path():
-		absolute = DirAccess.open(".").get_current_dir().replace("\\", "/").path_join(absolute)
+		var directory := DirAccess.open(".")
+		if directory == null:
+			return ""
+		absolute = directory.get_current_dir().replace("\\", "/").path_join(absolute)
 	return absolute.simplify_path().trim_suffix("/").to_lower()
 
 

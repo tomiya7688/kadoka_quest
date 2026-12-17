@@ -152,7 +152,7 @@ func load_species(species_id: String) -> Dictionary:
 #   責務: [species_ids: data/species直下で species.json を持つ種族IDを昇順で返します]
 #   処理: [
 #     1: data/speciesフォルダを開き、無ければ空配列を返します
-#     2: 安全なIDで species.json を持つフォルダ名だけを集めて昇順にします
+#     2: フォルダ名が valid_id を満たし、かつ species.json を持つものだけを集めて昇順にします
 #   ]
 #   引数: []
 #   戻り値: [result: 種族IDの昇順配列（Array）]
@@ -163,6 +163,9 @@ func species_ids() -> Array:
 	if directory == null:
 		return ids
 	for folder_name: String in directory.get_directories():
+		# 安全なID規則（valid_id）に合わないフォルダは種族として列挙しない
+		if not valid_id(folder_name):
+			continue
 		if FileAccess.file_exists(root.path_join("data/species/%s/species.json" % folder_name)):
 			ids.append(folder_name)
 	ids.sort()
