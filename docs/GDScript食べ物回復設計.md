@@ -1,6 +1,6 @@
 # GDScript食べ物の回復量設計
 
-- 状態: 設計（未実装）。アイテムデータは #155、好み補正は #40 で扱います。
+- 状態: 一部実装。アイテムデータ（`data/items/fruits.json` と読込処理 `gdscript/engine/fruit_catalog.gd`）は #155 で実装済みです。戦闘での好み補正の反映と超好物の特殊効果は未実装で、#40 で扱います。
 - 最終確認日: 2026-12-18
 - 関連: [GDScript戦闘どうぐ設計](GDScript戦闘どうぐ設計.md)、[バランス分析の検証記録](verification/2026-12-17-GDScriptバランス分析.md)、Issue #40、Issue #155
 

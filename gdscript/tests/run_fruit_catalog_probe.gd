@@ -1,0 +1,73 @@
+# {
+#   責務: [run_fruit_catalog_probe: 果物カタログの読込と不正文書の拒否を実Godotで検証します]
+#   フィールド: [failures: 失敗した期待動作の説明の一覧]
+# }
+extends SceneTree
+
+const Catalog = preload("res://engine/fruit_catalog.gd")
+var failures: PackedStringArray = []
+
+
+# {
+#   責務: [_initialize: 検査本体を初期化後へ予約します]
+#   処理: [1: 検査本体を遅延実行します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+# {
+#   責務: [_run: 正常な読込と不正文書を検査し、結果をBase64のJSONで出力します]
+#   処理: [1: 実ファイルの4種・割合・好みを確認します 2: 不正文書が失敗を返すことを確認します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _run() -> void:
+	var loaded: Dictionary = Catalog.load_file(OS.get_cmdline_user_args()[0].path_join(Catalog.FRUITS_PATH))
+	_expect(loaded.get("ok", false), "実ファイルを読めること")
+	var items: Dictionary = loaded.get("items", {})
+	var ids := items.keys()
+	ids.sort()
+	_expect(ids == ["apple", "orange", "pear", "persimmon"], "4種のIDが読めること")
+	for id: String in items:
+		_expect(is_equal_approx(items[id]["heal_rate"], 0.2), id + "のheal_rateが0.2であること")
+	var table := {
+		"apple": {"kadoka": 0.25, "maru": 0.30},
+		"pear": {"kadoka": 0.25, "maru": 0.30},
+		"orange": {"kadoka": 0.30, "maru": 0.25},
+		"persimmon": {"kadoka": 0.30},
+	}
+	for id: String in table:
+		_expect(items.get(id, {}).get("favorites", {}) == table[id], id + "の好み補正が表どおりであること")
+	var good := {"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0.2, "favorites": {}}}}
+	_expect(Catalog.validate(good).get("ok", false), "最小の正常文書を受理すること")
+	var bad_documents: Array = [
+		{},
+		{"schema_version": 2, "items": good["items"]},
+		{"schema_version": 1},
+		{"schema_version": 1, "items": {"a": {"heal_rate": 0.2, "favorites": {}}}},
+		{"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0, "favorites": {}}}},
+		{"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0.2}}},
+		{"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0.2, "favorites": {"kadoka": "x"}}}},
+		{"schema_version": 1, "items": {"a": 5}},
+	]
+	for index in bad_documents.size():
+		var result: Dictionary = Catalog.validate(bad_documents[index])
+		_expect(not result.get("ok", true) and result.has("error"), "不正文書%dを拒否すること" % index)
+	_expect(not Catalog.load_file("res://no_such_fruits.json").get("ok", true), "欠落ファイルを拒否すること")
+	var result := {"ok": failures.is_empty(), "failures": failures}
+	print("KADOKA_FRUIT_CATALOG_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
+	quit(0 if failures.is_empty() else 1)
+
+
+# {
+#   責務: [_expect: 期待が偽なら説明を記録します]
+#   処理: [1: 条件が偽なら一覧へ追加します]
+#   引数: [condition: 期待動作が成り立つか（bool）, message: 失敗時の説明（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
