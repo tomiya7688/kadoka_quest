@@ -64,6 +64,42 @@ static func load_file(path: String) -> Dictionary:
 
 
 # {
+#   責務: [heal_rate_for: 果物と使用対象キャラから回復割合を決めます]
+#   処理: [
+#     1: カタログに果物がなければ失敗を返します
+#     2: 対象キャラの好み補正があればその割合、なければ基準のheal_rateを返します
+#   ]
+#   引数: [
+#     catalog: validateが返したitems辞書（Dictionary）
+#     item_id: 果物のID（String）
+#     character_id: 使用対象のキャラID（String）
+#   ]
+#   戻り値: [result: 成功時はok=trueとrate（float）、果物がなければok=falseとerror（Dictionary）]
+# }
+static func heal_rate_for(catalog: Dictionary, item_id: String, character_id: String) -> Dictionary:
+	var entry: Variant = catalog.get(item_id)
+	if not entry is Dictionary:
+		return {"ok": false, "rate": 0.0, "error": "unknown_item"}
+	var favorites: Dictionary = entry.get("favorites", {})
+	if favorites.has(character_id):
+		return {"ok": true, "rate": float(favorites[character_id]), "error": ""}
+	return {"ok": true, "rate": float(entry.get("heal_rate", 0.0)), "error": ""}
+
+
+# {
+#   責務: [heal_amount: 最大HPと回復割合から回復量を計算します]
+#   処理: [1: 最大HPに割合を掛けて切り捨て、最低1にします]
+#   引数: [
+#     max_hp: 対象の最大HP（int）
+#     rate: 回復割合（float）
+#   ]
+#   戻り値: [result: 回復量。常に1以上（int）]
+# }
+static func heal_amount(max_hp: int, rate: float) -> int:
+	return maxi(1, int(float(max_hp) * rate))
+
+
+# {
 #   責務: [_failure: 失敗結果を作ります]
 #   処理: [1: ok=falseの辞書を返します]
 #   引数: [
