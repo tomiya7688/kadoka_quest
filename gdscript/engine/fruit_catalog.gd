@@ -90,10 +90,10 @@ static func heal_rate_for(catalog: Dictionary, item_id: String, character_id: St
 #   責務: [heal_amount: 最大HPと回復割合から回復量を計算します]
 #   処理: [1: 最大HPに割合を掛けて切り捨て、最低1にします]
 #   引数: [
-#     max_hp: 対象の最大HP（int）
-#     rate: 回復割合（float）
+#     max_hp: 対象の最大HP（int、1以上を前提とする。0以下は呼出し側の不正として扱う）
+#     rate: 回復割合（float、正の値を前提とする）
 #   ]
-#   戻り値: [result: 回復量。常に1以上（int）]
+#   戻り値: [result: 回復量。結果は常に1以上（int）]
 # }
 static func heal_amount(max_hp: int, rate: float) -> int:
 	return maxi(1, int(float(max_hp) * rate))
