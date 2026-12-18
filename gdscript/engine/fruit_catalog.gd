@@ -66,7 +66,10 @@ static func load_file(path: String) -> Dictionary:
 # {
 #   責務: [_failure: 失敗結果を作ります]
 #   処理: [1: ok=falseの辞書を返します]
-#   引数: [error: 失敗の種類（String）, message: 説明（String）]
+#   引数: [
+#     error: 失敗の種類（String）
+#     message: 説明（String）
+#   ]
 #   戻り値: [result: 失敗結果（Dictionary）]
 # }
 static func _failure(error: String, message: String) -> Dictionary:

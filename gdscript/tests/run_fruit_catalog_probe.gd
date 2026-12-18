@@ -65,7 +65,10 @@ func _run() -> void:
 # {
 #   責務: [_expect: 期待が偽なら説明を記録します]
 #   処理: [1: 条件が偽なら一覧へ追加します]
-#   引数: [condition: 期待動作が成り立つか（bool）, message: 失敗時の説明（String）]
+#   引数: [
+#     condition: 期待動作が成り立つか（bool）
+#     message: 失敗時の説明（String）
+#   ]
 #   戻り値: [result: なし（void）]
 # }
 func _expect(condition: bool, message: String) -> void:
