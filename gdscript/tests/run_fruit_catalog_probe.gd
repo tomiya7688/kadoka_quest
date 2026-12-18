@@ -20,7 +20,7 @@ func _initialize() -> void:
 
 # {
 #   責務: [_run: 正常な読込と不正文書を検査し、結果をBase64のJSONで出力します]
-#   処理: [1: 実ファイルの4種・割合・好みを確認します 2: 不正文書が失敗を返すことを確認します]
+#   処理: [1: 実ファイルの4種・割合・好みを確認します 2: 好み別の回復割合と回復量を確認します 3: 不正文書が失敗を返すことを確認します]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
@@ -46,6 +46,21 @@ func _run() -> void:
 	}
 	for id: String in table:
 		_expect(items.get(id, {}).get("favorites", {}) == table[id], id + "の好み補正が表どおりであること")
+	var rate_cases: Array = [
+		["apple", "kadoka", 0.25],
+		["apple", "maru", 0.30],
+		["orange", "kadoka", 0.30],
+		["persimmon", "maru", 0.20],
+	]
+	for rate_case: Array in rate_cases:
+		var rate_result: Dictionary = Catalog.heal_rate_for(items, rate_case[0], rate_case[1])
+		_expect(
+			rate_result.get("ok", false) and is_equal_approx(rate_result.get("rate", 0.0), rate_case[2]),
+			"%sを%sが使う回復割合が%sであること" % [rate_case[0], rate_case[1], rate_case[2]]
+		)
+	_expect(not Catalog.heal_rate_for(items, "unknown", "kadoka").get("ok", true), "未知の果物は失敗すること")
+	_expect(Catalog.heal_amount(100, 0.25) == 25, "最大HP100で割合0.25なら25回復すること")
+	_expect(Catalog.heal_amount(1, 0.2) == 1, "最大HP1でも1以上回復すること")
 	var good := {"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0.2, "favorites": {}}}}
 	_expect(Catalog.validate(good).get("ok", false), "最小の正常文書を受理すること")
 	var bad_documents: Array = [
