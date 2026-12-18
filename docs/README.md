@@ -2,7 +2,7 @@
 
 - 目的: 変更する機能の設計書へ辿る入口です。
 - 状態: 整備中です。触った機能から順に追加します。
-- 最終確認日: 2026-12-15
+- 最終確認日: 2026-12-18
 - 関連: [コードの地図](CODEMAP.md)
 
 | 機能 | 設計書 |
@@ -13,6 +13,7 @@
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
+| Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |
 | Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |
 | 検証の記録 | [verification/README.md](verification/README.md) |
 
