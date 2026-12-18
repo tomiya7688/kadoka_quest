@@ -25,7 +25,12 @@ func _initialize() -> void:
 #   戻り値: [result: なし（void）]
 # }
 func _run() -> void:
-	var loaded: Dictionary = Catalog.load_file(OS.get_cmdline_user_args()[0].path_join(Catalog.FRUITS_PATH))
+	var user_args := OS.get_cmdline_user_args()
+	if user_args.is_empty():
+		push_error("引数にコンテンツのルートを渡してください")
+		quit(1)
+		return
+	var loaded: Dictionary = Catalog.load_file(user_args[0].path_join(Catalog.FRUITS_PATH))
 	_expect(loaded.get("ok", false), "実ファイルを読めること")
 	var items: Dictionary = loaded.get("items", {})
 	var ids := items.keys()
