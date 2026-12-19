@@ -88,7 +88,14 @@ func _record(id: String, level: int) -> Dictionary:
 #   戻り値: [result: 検証済みitems辞書（Dictionary）]
 # }
 func _catalog() -> Dictionary:
-	var document := {"schema_version": 1, "items": {"apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {}}}}
+	var document := {
+		"schema_version": 1,
+		"items":
+		{
+			"apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {}},
+			"orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {}},
+		}
+	}
 	return Catalog.validate(document)["items"]
 
 
@@ -125,14 +132,17 @@ func _open(profile: String) -> Dictionary:
 
 
 # {
-#   責務: [_count: 所持品のりんごの個数を返します]
-#   処理: [1: 所持品を読み込み、りんごの数を返します]
-#   引数: [inventory: 所持品（RefCounted）]
+#   責務: [_count: 所持品の指定した果物の個数を返します]
+#   処理: [1: 所持品を読み込み、指定した果物の数を返します]
+#   引数: [
+#     inventory: 所持品（RefCounted）
+#     item_id: 果物のID（String）。省略時はりんご
+#   ]
 #   戻り値: [result: 個数（int）。読めなければ-1]
 # }
-func _count(inventory: RefCounted) -> int:
+func _count(inventory: RefCounted, item_id: String = "apple") -> int:
 	var loaded: Dictionary = inventory.load_items()
-	return int(loaded["items"].get("apple", 0)) if loaded["ok"] else -1
+	return int(loaded["items"].get(item_id, 0)) if loaded["ok"] else -1
 
 
 # {
@@ -167,11 +177,17 @@ func _check_fruit() -> void:
 	var inventory: RefCounted = opened["inventory"]
 	_check(_count(inventory) == 2, "りんごを2個持っている: " + str(_count(inventory)))
 	var before: Dictionary = session.snapshot()
-	var cases := {["apple", "a2"]: "target_dead", ["apple", "zzz"]: "invalid_target", ["pear", "a1"]: "unknown_fruit"}
+	var cases := {
+		["apple", "a2"]: "target_dead",
+		["apple", "zzz"]: "invalid_target",
+		["pear", "a1"]: "unknown_fruit",
+		["orange", "a1"]: "not_single_target",
+	}
 	for args: Array in cases:
 		var refused: Dictionary = scene.use_fruit(args[0], args[1])
 		_check(not refused["ok"] and refused.get("reason") == cases[args], "拒否される: " + str(args) + str(refused))
 		_check(_count(inventory) == 2, "拒否では消費しない: " + str(args))
+		_check(_count(inventory, "orange") == 3, "拒否ではみかんも消費しない: " + str(args))
 		_check(session.snapshot() == before, "拒否では戦闘を変えない: " + str(args))
 	var hp_before := _ally_hp(session, "a1")
 	var used: Dictionary = scene.use_fruit("apple", "a1")

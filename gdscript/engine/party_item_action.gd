@@ -84,7 +84,7 @@ func resolve(request: Variant) -> Dictionary:
 #   処理: [
 #     1: 要求のキー（ticket・item_id・target_id）と型を確認します
 #     2: 予約と行動者を検査し、果物と生存中の対象を確認します
-#     3: 好みの回復割合から回復量を求め、予約の取得、回復、完了を順に行います
+#     3: 対象の種族idで好みの回復割合を引き、そこから回復量を求め、予約の取得、回復、完了を順に行います
 #   ]
 #   引数: [
 #     request: ticket・item_id・target_idだけを持つ要求（Variant）
@@ -117,7 +117,9 @@ func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 	# HPの加算は生死を見ないため、戦闘不能の対象はここで拒否します。
 	if not target["alive"]:
 		return _failure("target_dead")
-	var rate: Dictionary = FruitCatalog.heal_rate_for(items, item_id, target_id)
+	# 好みは種族（species_id）で定義されているため、保存個体のid（monster_…）ではなく種族idで探します。
+	var species_id := str(target["identity"]["species_id"])
+	var rate: Dictionary = FruitCatalog.heal_rate_for(items, item_id, species_id)
 	if not rate["ok"]:
 		return _failure("unknown_fruit")
 	var amount := FruitCatalog.heal_amount(int(target["stats"]["hp"]), float(rate["rate"]))

@@ -28,6 +28,7 @@ func _initialize() -> void:
 # }
 func _run() -> void:
 	_check_heal_amounts()
+	_check_saved_individual_id()
 	_check_refusals()
 	_check_orange_unchanged()
 	var result := {"ok": failures.is_empty(), "failures": failures}
@@ -51,17 +52,20 @@ func _check(condition: bool, message: String) -> void:
 
 # {
 #   責務: [_snapshot: 最大HPを指定した満資源の戦闘個体を作ります]
-#   処理: [1: Sessionの開始に必要な個体情報と能力値を組み立てます]
+#   処理: [1: Sessionの開始に必要な個体情報と能力値を組み立てます。種族idは省略時にidと同じ（好みの種族）かslimeにします]
 #   引数: [
 #     id: 個体id（String）
 #     hp: 最大HP（int）
 #     speed: 素早さ（int）
+#     species_id: 種族id（String）。空なら自動で決める
 #   ]
 #   戻り値: [result: 戦闘開始用の個体辞書（Dictionary）]
 # }
-func _snapshot(id: String, hp: int, speed: int) -> Dictionary:
+func _snapshot(id: String, hp: int, speed: int, species_id: String = "") -> Dictionary:
+	if species_id == "":
+		species_id = id if id in ["kadoka", "maru"] else "slime"
 	return {
-		"identity": {"id": id, "species_id": "slime", "name": id},
+		"identity": {"id": id, "species_id": species_id, "name": id},
 		"stats": {"hp": hp, "mp": 0, "attack": 1, "defense": 1, "magic": 1, "speed": speed},
 		"hp": hp,
 		"mp": 0,
@@ -155,6 +159,32 @@ func _check_heal_amounts() -> void:
 		for id in ["kadoka", "maru", "other", "down"]:
 			if id != expected[0]:
 				_check(_hp(session, id) == _hp_of(before, id), "%s: 他の味方（%s）は変わらない" % [expected[0], id])
+
+
+# {
+#   責務: [_check_saved_individual_id: 保存個体のid（monster_…）でも、種族idの好みで回復することを検査します]
+#   処理: [
+#     1: idがmonster_kadoka_1で種族idがkadokaの味方にりんごを使います
+#     2: 基準の0.20ではなく好みの0.25で回復したことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_saved_individual_id() -> void:
+	var session = Session.new()
+	var allies := [_snapshot("monster_kadoka_1", 100, 9, "kadoka")]
+	_check(session.start(allies, [_snapshot("foe", 30, 1)])["ok"], "保存個体のidでSessionを開始できる")
+	session.take_damage({"side": "allies", "id": "monster_kadoka_1"}, 60)
+	_check(
+		session.begin_round([{"side": "enemies", "id": "foe"}, {"side": "allies", "id": "monster_kadoka_1"}])["ok"],
+		"ラウンドを開始できる"
+	)
+	var ticket: Dictionary = session.next_actor()["pending"]["ticket"]
+	var used: Dictionary = PartyItem.new(session).resolve_fruit(
+		{"ticket": ticket, "item_id": "apple", "target_id": "monster_kadoka_1"}, _catalog()
+	)
+	_check(used["ok"] and used["executed"], "保存個体のidで実行できる: %s" % used)
+	_check(_hp(session, "monster_kadoka_1") == 65, "好み0.25で回復する: %d" % _hp(session, "monster_kadoka_1"))
 
 
 # {

@@ -53,7 +53,7 @@ class BattleFruitSceneGodotTests(unittest.TestCase):
         manager = SaveDataManager(self.saves)
         for name in ("fruit", "empty"):
             manager.create(name)
-        self.items("fruit").write_text('{"schema_version": 1, "items": {"apple": 2}}', encoding="utf-8")
+        self.items("fruit").write_text('{"schema_version": 1, "items": {"apple": 2, "orange": 3}}', encoding="utf-8")
         self.items("empty").write_text('{"schema_version": 1, "items": {"apple": 0}}', encoding="utf-8")
         unchanged = self.items("empty").read_bytes()
         imported = subprocess.run(
