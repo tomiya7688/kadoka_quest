@@ -103,7 +103,8 @@ digestの確認と置換の間に、別のプロセスが書き込む可能性�
 - `once: true`のときは、`claim_key`（`<マップID>/<イベントID>`）が取得済みか確認します。未取得なら入手と記録を同時に保存し、取得済みなら何も書きません。
 - 取得済みの記録は`items.json`の最上位キー`claimed_events`（`{"<claim_key>": true}`）に置きます。入手と記録が同じファイルの1回の置換で保存されるため、片方だけ残りません。保存に失敗すると、どちらも残りません。
 - `claimed_events`が辞書でない、または値が`true`でない場合は、`invalid_claimed_events`として拒否します。
-- `give_item`の`text`は入手したとき、`claimed_text`は取得済みのときに、メッセージの後ろへ足して表示します。
+- `message`の`then`に置いた`give_item`では、`text`（入手）か`claimed_text`（取得済み）を、メッセージの本文の後ろへ足して表示します。
+- 単独の`give_item`では、入手結果の文（`text`か`claimed_text`）だけを表示します。本文が二重にならないよう、イベントの`text`は使いません。
 - 数量は1固定です（`quantity`の検査は従来どおり）。個数の調整は未決です。
 - `greenwood`の`orange_tree`が、この仕組みでみかんを1個、1回だけ渡します。
 
