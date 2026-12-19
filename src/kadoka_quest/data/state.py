@@ -65,8 +65,12 @@ class StateStore:
         return state
 
     # {
-    #   責務: [save: 状態・保存先を保存する]
-    #   処理: [1: 状態・保存先を保存する]
+    #   責務: [save: 状態・保存先を保存する。items.jsonのschema_versionとitems以外の最上位キー（claimed_eventsなど）は引き継ぐ]
+    #   処理: [
+    #     1: inventoryを除いた状態をstate.jsonへ書く
+    #     2: 既存のitems.jsonが読めるJSONオブジェクトなら、schema_versionとitems以外のキーを取り出す
+    #     3: 読めない・無い・JSONでない場合は引き継ぐキーなしとして、従来どおりschema_versionとitemsだけを書く
+    #   ]
     #   引数: [
     #     self: 処理対象インスタンス
     #     state: 状態（dict[str, Any]）
@@ -77,7 +81,15 @@ class StateStore:
         payload = dict(state)
         inventory = dict(payload.pop("inventory", {}))
         write_json(self.path, payload)
-        write_json(self.path.parent / "items" / "items.json", {"schema_version": 1, "items": inventory})
+        item_path = self.path.parent / "items" / "items.json"
+        # GDScript版が書いた取得済みの記録などを消さないよう、既知以外のキーを引き継ぎます。
+        extras: dict[str, Any] = {}
+        try:
+            extras = {key: value for key, value in read_json(item_path).items() if key not in ("schema_version", "items")}
+        except (OSError, ValueError):
+            # 無い・読めない・JSONでないファイルは、従来どおり新しい内容だけで置き換えます。
+            pass
+        write_json(item_path, {**extras, "schema_version": 1, "items": inventory})
 
     # {
     #   責務: [ensure_starters: startersを必要な状態を用意する]

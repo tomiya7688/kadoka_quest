@@ -77,6 +77,44 @@ func gain(item_id: String, amount: Variant = 1) -> Dictionary:
 
 
 # {
+#   責務: [gain_once: 一度きりのイベントとして、未取得の場合だけアイテムを入手し、取得済み記録と同じ保存で書きます]
+#   処理: [
+#     1: 所持品を読み込み、取得済み記録claimed_eventsにclaim_keyがあれば何も書かず取得済みとして返します
+#     2: 未取得なら個数を増やし、claim_keyを取得済みに加えた文書を、読込時のdigestを条件に1回で保存します
+#     3: 保存に失敗した場合は入手も記録も残しません
+#   ]
+#   引数: [
+#     item_id: アイテムID（String）
+#     amount: 増やす数（Variant）
+#     claim_key: 取得済みを記録するキー。マップIDとイベントIDから作ります（String）
+#   ]
+#   戻り値: [result: 成功時はokとcountとitemsとclaimed（初回true、取得済みfalse）、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func gain_once(item_id: String, amount: Variant, claim_key: String) -> Dictionary:
+	if claim_key.is_empty():
+		return {"ok": false, "error": "invalid_claim_key", "message": "取得済みの記録キーが空です。"}
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	var document: Dictionary = loaded["document"]
+	var claimed: Dictionary = document.get("claimed_events", {})
+	if claimed.has(claim_key):
+		return {"ok": true, "claimed": false, "count": document["items"].get(item_id, 0), "items": document["items"]}
+	var planned := Contract.gain(document, item_id, amount)
+	if not planned["ok"]:
+		return planned
+	# 入手と取得済み記録を同じ文書へ入れ、片方だけが保存される状態を作りません。
+	var updated: Dictionary = planned["document"]
+	var next_claimed: Dictionary = updated.get("claimed_events", {})
+	next_claimed[claim_key] = true
+	updated["claimed_events"] = next_claimed
+	var committed := _commit(planned, loaded["digest"])
+	if committed["ok"]:
+		committed["claimed"] = true
+	return committed
+
+
+# {
 #   責務: [consume: アイテムを消費して保存します。不足時は何も書きません]
 #   処理: [1: 所持品を読み込み、減らした文書を読込時のdigestを条件に保存します]
 #   引数: [
