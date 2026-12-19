@@ -341,6 +341,26 @@ class FieldGiveItemTests(unittest.TestCase):
         self.assertEqual(self.document()["items"]["orange"], before + 1)
 
     # {
+    #   責務: [test_orange_grove_gives_three_once_through_handle_event: 検証: 実を複数取れる木は1回目に3個入手し、2回目と読み直し後は入手しません]
+    #   処理: [1: greenwoodのorange_groveを2回調べ、別プロセスで1回調べて、表示文・個数・取得済み記録を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_orange_grove_gives_three_once_through_handle_event(self) -> None:
+        before = self.document()["items"].get("orange", 0)
+        open_map = {"kind": "open", "map_id": "greenwood"}
+        grove = {"kind": "interact", "event_id": "orange_grove"}
+        _, first, second = self.run_actions(open_map, grove, grove)
+        self.assertEqual(first, "みかんがたくさん実っている。 みかんを3個手に入れた。")
+        self.assertEqual(second, "みかんがたくさん実っている。 もう実は残っていない。")
+        self.assertEqual(self.document()["items"]["orange"], before + 3)
+        self.assertEqual(self.document()["claimed_events"], {"greenwood/orange_grove": True})
+        # 別プロセスで読み直しても、取得済みが維持され3個は増えません。
+        _, reloaded = self.run_actions(open_map, grove)
+        self.assertEqual(reloaded, second)
+        self.assertEqual(self.document()["items"]["orange"], before + 3)
+
+    # {
     #   責務: [test_single_give_item_shows_body_once: 検証: give_item単独のイベントは入手文と取得済み文を1回だけ表示します]
     #   処理: [1: 同じidのgive_item単独イベントを2回処理し、表示文が入手文、次に取得済み文の1回だけであることを確認します]
     #   引数: [self: テストケース]
