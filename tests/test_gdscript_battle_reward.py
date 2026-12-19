@@ -92,6 +92,12 @@ class BattleRewardGodotTests(unittest.TestCase):
         self.assertEqual(payload, {"ok": True, "failures": []})
         self.assertEqual(result.returncode, 0, result.stdout[-1200:] + result.stderr)
         self.assertEqual(json.loads(self.items("hit").read_text(encoding="utf-8"))["items"]["apple"], 1)
+        # miss: 抽選が外れるのでりんごは入らない（キー無し、または0）
+        self.assertEqual(json.loads(self.items("miss").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
+        # defeat: 敗北ではりんごは入らない（キー無し、または0）
+        self.assertEqual(json.loads(self.items("defeat").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
+        # fixed: 勝利時の固定の報酬として梨が2個保存されている
+        self.assertEqual(json.loads(self.items("fixed").read_text(encoding="utf-8"))["items"]["pear"], 2)
 
 
 if __name__ == "__main__":
