@@ -13,7 +13,8 @@ const MAX_COUNT := 9007199254740991
 #   処理: [
 #     1: schema_versionが1（省略は1）で、itemsが辞書であることを確認します
 #     2: アイテムIDが空でない文字列、個数が0以上の整数であることを確認します
-#     3: 未知キーを残した写しで、schema_versionと個数を整数に置き換えます
+#     3: claimed_events（一度きりのイベントの取得済み記録）が、あれば空でない文字列キーとtrueの辞書であることを確認します
+#     4: 未知キーを残した写しで、schema_versionと個数を整数に置き換えます
 #   ]
 #   引数: [document: items.jsonの内容（Dictionary）]
 #   戻り値: [result: 成功時はokとdocument、不正時はokとerrorとmessage（Dictionary）]
@@ -32,6 +33,13 @@ static func validate(document: Dictionary) -> Dictionary:
 			return _failure("invalid_count", "所持数は0以上の整数にしてください: " + item_id)
 		# JSONの数値は小数で読まれるため、整数へ戻さないと「3.0」と書き出されます。
 		items[item_id] = int(document["items"][item_id])
+	# 取得済み記録が壊れていると二重入手の判定が狂うため、読めない形は拒否します。
+	if document.has("claimed_events"):
+		if not document["claimed_events"] is Dictionary:
+			return _failure("invalid_claimed_events", "取得済みイベントの記録が不正です。")
+		for key: Variant in document["claimed_events"]:
+			if not key is String or key.is_empty() or document["claimed_events"][key] != true:
+				return _failure("invalid_claimed_events", "取得済みイベントの記録が不正です。")
 	var normalized := document.duplicate(true)
 	normalized["schema_version"] = 1
 	normalized["items"] = items

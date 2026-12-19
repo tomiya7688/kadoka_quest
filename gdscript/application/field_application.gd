@@ -715,14 +715,15 @@ func _handle_event(event: Dictionary) -> void:
 #   処理: [
 #     1: 保存先がなければ失敗として理由を返します
 #     2: 果物カタログを読み、MapItemEventで持ち物へ加えます
-#     3: 成功なら空文字、失敗なら理由文を返します
+#     3: 成功なら入手文（specのtext）、取得済みなら取得済み文（specのclaimed_text）、失敗なら理由文を返します
 #   ]
 #   引数: [
 #     spec: give_itemのフィールドを持つ辞書
+#     claim_key: onceの取得済み記録に使う「マップID/イベントID」（String）
 #   ]
-#   戻り値: [result: 成功時は空文字、失敗時は先頭に空白を付けた理由文（String）]
+#   戻り値: [result: 成功時は空白付きの入手文または空文字、取得済み時は空白付きの取得済み文、失敗時は先頭に空白を付けた理由文（String）]
 # }
-func _give_item_status(spec: Dictionary) -> String:
+func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 	if persistence == null:
 		return " [持ち物に加えられません: 保存先がありません]"
 	var catalog: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
@@ -730,9 +731,13 @@ func _give_item_status(spec: Dictionary) -> String:
 	if not catalog.get("ok", false) or not catalog.get("items") is Dictionary:
 		return " [持ち物に加えられません: 道具の一覧を読めませんでした]"
 	var known: Dictionary = catalog["items"]
-	var result: Dictionary = MapItemEvent.apply(spec, Inventory.new(persistence.store, persistence.profile_name), known)
+	var result: Dictionary = MapItemEvent.apply(
+		spec, Inventory.new(persistence.store, persistence.profile_name), known, claim_key
+	)
 	if result["ok"]:
-		return ""
+		var key := "claimed_text" if result["already_claimed"] else "text"
+		var text := str(spec.get(key, ""))
+		return "" if text.is_empty() else " " + text
 	return " [持ち物に加えられません: %s]" % result["message"]
 
 

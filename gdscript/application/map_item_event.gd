@@ -18,16 +18,18 @@ const MAX_QUANTITY := 99
 #   処理: [
 #     1: 指定がDictionaryで、item_idが空でないStringかつ既知の道具IDであることを確認します
 #     2: quantityを確認します。省略時は1、整数でない・1未満・MAX_QUANTITYを超える値は失敗にします
-#     3: 所持品のgainへ渡して保存し、結果を返します
+#     3: onceがtrueなら、claim_keyで一度だけ入手し、取得済みなら何も変えずalready_claimedを返します
+#     4: onceがなければ所持品のgainへ渡して保存し、結果を返します
 #   ]
 #   引数: [
-#     spec: give_itemのフィールド（item_idとquantity）を持つ辞書（Variant）
+#     spec: give_itemのフィールド（item_idとquantityとonce）を持つ辞書（Variant）
 #     inventory: 所持品（Inventory）
 #     known_items: 既知の道具IDをキーに持つ辞書（Dictionary）
+#     claim_key: onceの取得済み記録に使うキー。once指定時は必須（String）
 #   ]
-#   戻り値: [result: 成功時はokとitem_idとquantityとcount、失敗時はokとerrorとmessage（Dictionary）]
+#   戻り値: [result: 成功時はokとitem_idとquantityとcountとalready_claimed、失敗時はokとerrorとmessage（Dictionary）]
 # }
-static func apply(spec: Variant, inventory: RefCounted, known_items: Dictionary) -> Dictionary:
+static func apply(spec: Variant, inventory: RefCounted, known_items: Dictionary, claim_key: String = "") -> Dictionary:
 	if not spec is Dictionary:
 		return _failure("invalid_event", "give_itemの指定が不正です。")
 	var item_id: Variant = spec.get("item_id")
@@ -38,10 +40,26 @@ static func apply(spec: Variant, inventory: RefCounted, known_items: Dictionary)
 	var whole: bool = quantity is int or (quantity is float and is_finite(quantity) and quantity == floorf(quantity))
 	if not whole or quantity < 1 or quantity > MAX_QUANTITY:
 		return _failure("invalid_quantity", "数量は1以上99以下の整数にしてください。")
+	var once: Variant = spec.get("once", false)
+	if not once is bool:
+		return _failure("invalid_once", "onceはtrueかfalseにしてください。")
+	if once:
+		if claim_key.is_empty():
+			return _failure("invalid_claim_key", "一度きりの入手にはイベントの識別が必要です。")
+		var claimed: Dictionary = inventory.gain_once(item_id, int(quantity), claim_key)
+		if not claimed["ok"]:
+			return claimed
+		return {
+			"ok": true,
+			"item_id": item_id,
+			"quantity": int(quantity) if claimed["claimed"] else 0,
+			"count": claimed["count"],
+			"already_claimed": not claimed["claimed"],
+		}
 	var gained: Dictionary = inventory.gain(item_id, int(quantity))
 	if not gained["ok"]:
 		return gained
-	return {"ok": true, "item_id": item_id, "quantity": int(quantity), "count": gained["count"]}
+	return {"ok": true, "item_id": item_id, "quantity": int(quantity), "count": gained["count"], "already_claimed": false}
 
 
 # {

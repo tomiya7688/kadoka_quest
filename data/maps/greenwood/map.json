@@ -1651,7 +1651,15 @@
       "x": 30,
       "y": 7,
       "type": "message",
-      "text": "みかんが実っている。みかんを1個手に入れた。"
+      "text": "みかんが実っている。",
+      "then": {
+        "type": "give_item",
+        "item_id": "orange",
+        "quantity": 1,
+        "once": true,
+        "text": "みかんを1個手に入れた。",
+        "claimed_text": "もう実は残っていない。"
+      }
     },
     {
       "id": "to_fresh_forest",

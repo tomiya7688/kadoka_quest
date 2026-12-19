@@ -98,6 +98,15 @@ class MapItemEventTests(unittest.TestCase):
         return json.loads(self.items.read_text(encoding="utf-8"))["items"]
 
     # {
+    #   責務: [stored_document: 保存された所持品文書全体を読みます]
+    #   処理: [1: items.jsonを辞書として返します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: 所持品文書（dict）]
+    # }
+    def stored_document(self) -> dict:
+        return json.loads(self.items.read_text(encoding="utf-8"))
+
+    # {
     #   責務: [test_give_item_adds_quantity: 検証: give_itemでquantity個が保存され、省略時は1個です]
     #   処理: [1: 3個と省略時の1個を加え、保存内容を確認します]
     #   引数: [self: テストケース]
@@ -155,6 +164,74 @@ class MapItemEventTests(unittest.TestCase):
         (ok,) = self.run_actions({"kind": "give_raw", "item_id": "apple", "quantity": 99})
         self.assertEqual((ok["ok"], ok["count"]), (True, 99))
         self.assertEqual(self.stored_items()["apple"], 99)
+
+    # {
+    #   責務: [test_once_gives_only_first_time_and_survives_reload: 検証: onceは1回目だけ入手し、2回目と読み直し後は入手しません]
+    #   処理: [1: 同じclaim_keyで2回、読み直し後に1回give_itemし、個数と取得済み記録を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_once_gives_only_first_time_and_survives_reload(self) -> None:
+        spec = {"type": "give_item", "item_id": "orange", "quantity": 1, "once": True}
+        before = self.stored_items().get("orange", 0)
+        first, second = self.run_actions(
+            {"kind": "give_once", "spec": spec, "claim_key": "greenwood/orange_tree"},
+            {"kind": "give_once", "spec": spec, "claim_key": "greenwood/orange_tree"},
+        )
+        self.assertEqual((first["ok"], first["already_claimed"], first["quantity"]), (True, False, 1))
+        self.assertEqual((second["ok"], second["already_claimed"], second["quantity"]), (True, True, 0))
+        self.assertEqual(self.stored_items()["orange"], before + 1)
+        self.assertEqual(self.stored_document()["claimed_events"], {"greenwood/orange_tree": True})
+        # 別のプロセスで読み直しても、取得済みが維持されます。
+        (reloaded,) = self.run_actions({"kind": "give_once", "spec": spec, "claim_key": "greenwood/orange_tree"})
+        self.assertTrue(reloaded["already_claimed"])
+        self.assertEqual(self.stored_items()["orange"], before + 1)
+        # 別のイベントは独立して1回入手できます。
+        (other,) = self.run_actions({"kind": "give_once", "spec": spec, "claim_key": "greenwood/other_tree"})
+        self.assertFalse(other["already_claimed"])
+        self.assertEqual(self.stored_items()["orange"], before + 2)
+
+    # {
+    #   責務: [test_once_save_failure_gives_nothing: 検証: 保存に失敗したときは入手せず、取得済みにも記録しません]
+    #   処理: [1: 保存が必ず失敗する所持品でonceを呼び、ファイル不変を確認します。その後の通常の呼出しは入手できます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_once_save_failure_gives_nothing(self) -> None:
+        spec = {"type": "give_item", "item_id": "orange", "quantity": 1, "once": True}
+        before = self.items.read_bytes()
+        failed, retry = self.run_actions(
+            {"kind": "give_once_save_fails", "spec": spec, "claim_key": "greenwood/orange_tree"},
+            {"kind": "give_once", "spec": spec, "claim_key": "greenwood/orange_tree"},
+        )
+        self.assertEqual((failed["ok"], failed["error"]), (False, "write_failed"))
+        self.assertTrue(retry["ok"] and not retry["already_claimed"])
+        self.assertNotEqual(self.items.read_bytes(), before)
+        self.assertEqual(self.stored_document()["claimed_events"], {"greenwood/orange_tree": True})
+
+    # {
+    #   責務: [test_once_requires_claim_key_and_bool: 検証: onceの指定が不正、または識別キーがなければ何も変えず失敗します]
+    #   処理: [1: キーなし・once文字列・壊れた取得済み記録を渡し、失敗とファイル不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_once_requires_claim_key_and_bool(self) -> None:
+        before = self.items.read_bytes()
+        no_key, bad_once = self.run_actions(
+            {"kind": "give_once", "spec": {"item_id": "orange", "once": True}, "claim_key": ""},
+            {"kind": "give_once", "spec": {"item_id": "orange", "once": "yes"}, "claim_key": "greenwood/orange_tree"},
+        )
+        self.assertEqual((no_key["error"], bad_once["error"]), ("invalid_claim_key", "invalid_once"))
+        self.assertEqual(self.items.read_bytes(), before)
+        document = json.loads(before.decode("utf-8"))
+        document["claimed_events"] = ["greenwood/orange_tree"]
+        self.items.write_text(json.dumps(document), encoding="utf-8")
+        broken_before = self.items.read_bytes()
+        (broken,) = self.run_actions(
+            {"kind": "give_once", "spec": {"item_id": "orange", "once": True}, "claim_key": "greenwood/orange_tree"}
+        )
+        self.assertEqual(broken["error"], "invalid_claimed_events")
+        self.assertEqual(self.items.read_bytes(), broken_before)
 
 
 if __name__ == "__main__":

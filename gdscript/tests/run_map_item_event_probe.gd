@@ -11,6 +11,26 @@ const Catalog = preload("res://engine/fruit_catalog.gd")
 
 
 # {
+#   責務: [FailingInventory: 保存だけが必ず失敗する所持品です。保存失敗時に入手も取得済み記録も残らないことの検証に使います]
+#   フィールド: []
+# }
+class FailingInventory:
+	extends Inventory
+
+	# {
+	#   責務: [save_document: 保存を行わず、常に保存失敗を返します]
+	#   処理: [1: 渡された文書を書かず、write_failedを返します]
+	#   引数: [
+	#     _document: 保存しようとした文書（Dictionary）
+	#     _expected_digest: 読込時のdigest（String）
+	#   ]
+	#   戻り値: [result: okがfalseのwrite_failed（Dictionary）]
+	# }
+	func save_document(_document: Dictionary, _expected_digest: String) -> Dictionary:
+		return {"ok": false, "error": "write_failed", "message": "保存できません（テスト用）"}
+
+
+# {
 #   責務: [_initialize: 要求ファイルの操作を順に実行し、結果を一行で出力します]
 #   処理: [1: 要求を読み、操作ごとの結果と所持品を集めてbase64のJSONで出力して終了します]
 #   引数: []
@@ -25,6 +45,12 @@ func _initialize() -> void:
 		match action["kind"]:
 			"give":
 				results.append(MapItemEvent.apply(action["spec"], inventory, known))
+			"give_once":
+				# 同じclaim_keyで繰り返し呼べるよう、毎回Inventoryを作り直さず同じ所持品を使います。
+				results.append(MapItemEvent.apply(action["spec"], inventory, known, action["claim_key"]))
+			"give_once_save_fails":
+				var failing := FailingInventory.new(SaveStore.new(request["save_root"]), request["name"])
+				results.append(MapItemEvent.apply(action["spec"], failing, known, action["claim_key"]))
 			"give_raw":
 				# JSONでは表せない値（文字列の数量など）も渡せるよう、そのままの値で呼びます。
 				results.append(
