@@ -52,6 +52,8 @@ const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
 const Inventory = preload("res://application/inventory.gd")
+const MapItemEvent = preload("res://application/map_item_event.gd")
+const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
@@ -392,7 +394,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event is InputEventKey or not event.pressed or persistence == null:
 		return
-	if not roster_view.visible and not party_view.visible and not preset_view.visible and event.physical_keycode == KEY_ESCAPE and not event.echo:
+	if (
+		not roster_view.visible
+		and not party_view.visible
+		and not preset_view.visible
+		and event.physical_keycode == KEY_ESCAPE
+		and not event.echo
+	):
 		if chrome.dialogue.visible:
 			# 選択肢のボタンへ残ったフォーカスを手放してから会話枠を閉じます。
 			chrome.close_dialogue()
@@ -638,8 +646,9 @@ func _refresh_owned_snapshot() -> void:
 	if result["ok"]:
 		owned_snapshot = result
 	else:
-		owned_snapshot = {"records": {}, "party": [], "warnings": [result["message"]],
-			"new_profile": result.get("error") == "not_found"}
+		owned_snapshot = {
+			"records": {}, "party": [], "warnings": [result["message"]], "new_profile": result.get("error") == "not_found"
+		}
 
 
 # {
@@ -665,7 +674,7 @@ func _handle_interaction(result: Dictionary) -> void:
 
 
 # {
-#   責務: [_handle_event: マップイベントの種類に応じて既存のマップ移動・台帳・暗号・教会の入口を呼びます。]
+#   責務: [_handle_event: マップイベントの種類に応じて既存のマップ移動・台帳・暗号・教会・持ち物追加(give_item)の入口を呼びます。]
 #   処理: [1: マップイベントの種類に応じて既存のマップ移動・台帳・暗号・教会の入口を呼びます。]
 #   引数: [
 #     event: 探索セッションが返したマップイベント
@@ -680,8 +689,12 @@ func _handle_event(event: Dictionary) -> void:
 		var target: Dictionary = event.get("target", {})
 		if open_map(str(target.get("map_id", "")), target):
 			status.text = str(event.get("text", "マップを移動しました。"))
-	elif event.get("type") == "message":
+	elif event.get("type") == "message" or event.get("type") == "give_item":
 		status.text = str(event.get("text", ""))
+		# message の後ろに then の give_item を持つイベントも、give_item 単独のイベントも同じ処理で持ち物へ加えます。
+		var item_spec: Variant = event.get("then") if event.get("type") == "message" else event
+		if item_spec is Dictionary and item_spec.get("type") == "give_item":
+			status.text += _give_item_status(item_spec)
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
 		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。個体編集・AI変更は未移植です。"
@@ -695,6 +708,32 @@ func _handle_event(event: Dictionary) -> void:
 		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
+
+
+# {
+#   責務: [_give_item_status: give_itemを実行し、失敗した場合だけ状態表示へ足す理由文を返します]
+#   処理: [
+#     1: 保存先がなければ失敗として理由を返します
+#     2: 果物カタログを読み、MapItemEventで持ち物へ加えます
+#     3: 成功なら空文字、失敗なら理由文を返します
+#   ]
+#   引数: [
+#     spec: give_itemのフィールドを持つ辞書
+#   ]
+#   戻り値: [result: 成功時は空文字、失敗時は先頭に空白を付けた理由文（String）]
+# }
+func _give_item_status(spec: Dictionary) -> String:
+	if persistence == null:
+		return " [持ち物に加えられません: 保存先がありません]"
+	var catalog: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
+	# 一覧を読めない場合、既知の道具が空だと誤解されないよう理由を明示します。
+	if not catalog.get("ok", false) or not catalog.get("items") is Dictionary:
+		return " [持ち物に加えられません: 道具の一覧を読めませんでした]"
+	var known: Dictionary = catalog["items"]
+	var result: Dictionary = MapItemEvent.apply(spec, Inventory.new(persistence.store, persistence.profile_name), known)
+	if result["ok"]:
+		return ""
+	return " [持ち物に加えられません: %s]" % result["message"]
 
 
 # {
@@ -963,7 +1002,15 @@ func _refresh_view() -> void:
 	var warning := "" if session.fixed_mobs.warnings.is_empty() else str(session.fixed_mobs.warnings[0])
 	if title.tooltip_text != warning:
 		title.tooltip_text = warning
-	view.show_snapshot({
-		"map": session.world, "blocks": blocks, "characters": session.character_snapshot(),
-		"player": {"species_id": "hero", "x": session.x, "y": session.y, "direction": session.direction},
-	}, images)
+	(
+		view
+		. show_snapshot(
+			{
+				"map": session.world,
+				"blocks": blocks,
+				"characters": session.character_snapshot(),
+				"player": {"species_id": "hero", "x": session.x, "y": session.y, "direction": session.direction},
+			},
+			images
+		)
+	)

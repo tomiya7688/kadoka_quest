@@ -1,0 +1,161 @@
+"""マップイベントgive_itemが持ち物を増やし、不正な指定を拒否することを実Godotで確認します。"""
+
+# {
+#   責務: [test_gdscript_map_item_event: give_itemの追加・不正拒否をprobeで検査します]
+#   フィールド: [
+#     ROOT: リポジトリ直下（Path）
+#     GODOT: Godotの実行ファイル（str | None）
+#   ]
+# }
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from kadoka_quest.data.savedata import SaveDataManager
+
+ROOT = Path(__file__).resolve().parents[1]
+GODOT = os.environ.get("KADOKA_GODOT_EXECUTABLE") or shutil.which("godot") or shutil.which("godot4")
+
+
+# {
+#   責務: [MapItemEventTests: Python版で作ったプロファイルへ、give_itemの結果を実Godotで反映して検査します]
+#   フィールド: [
+#     root: テスト専用の作業フォルダ（Path）
+#     profile: Python版で作ったプロファイル（Path）
+#     items: 所持品ファイル（Path）
+#   ]
+# }
+@unittest.skipUnless(GODOT, "Set KADOKA_GODOT_EXECUTABLE to run real map item event probes")
+class MapItemEventTests(unittest.TestCase):
+    # {
+    #   責務: [setUp: 専用の保存先にPython版のプロファイルを作ります]
+    #   処理: [1: 一時フォルダを作り、SaveDataManagerでdefaultプロファイルを作成します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="kadoka-gdscript-map-item-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.profile = SaveDataManager(self.root / "saves").create("default")
+        self.items = self.profile / "items" / "items.json"
+
+    # {
+    #   責務: [run_actions: 実Godotで操作を順に実行して結果を受け取ります]
+    #   処理: [1: 要求ファイルを書き、probeを起動して、終了コードと結果行を確認します]
+    #   引数: [
+    #     self: テストケース
+    #     actions: 操作の一覧（dict）
+    #   ]
+    #   戻り値: [result: 操作ごとの結果（list）]
+    # }
+    def run_actions(self, *actions: dict) -> list:
+        request = self.root / "request.json"
+        request.write_text(
+            json.dumps({"save_root": str(self.root / "saves"), "name": "default", "root": str(ROOT), "actions": actions}),
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_map_item_event_probe.gd",
+                "--",
+                str(request),
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])
+        self.assertNotIn("SCRIPT ERROR", result.stderr)
+        for line in result.stdout.splitlines():
+            if line.startswith("KADOKA_MAP_ITEM_RESULT="):
+                return json.loads(base64.b64decode(line.split("=", 1)[1]).decode("utf-8"))
+        self.fail(result.stdout[-1000:] + result.stderr)
+
+    # {
+    #   責務: [stored_items: 保存された所持品を読みます]
+    #   処理: [1: items.jsonのitemsを返します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: アイテムIDと個数（dict）]
+    # }
+    def stored_items(self) -> dict:
+        return json.loads(self.items.read_text(encoding="utf-8"))["items"]
+
+    # {
+    #   責務: [test_give_item_adds_quantity: 検証: give_itemでquantity個が保存され、省略時は1個です]
+    #   処理: [1: 3個と省略時の1個を加え、保存内容を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_give_item_adds_quantity(self) -> None:
+        three, one = self.run_actions(
+            {"kind": "give", "spec": {"type": "give_item", "item_id": "apple", "quantity": 3}},
+            {"kind": "give", "spec": {"type": "give_item", "item_id": "apple"}},
+        )
+        self.assertEqual((three["ok"], three["count"]), (True, 3))
+        self.assertEqual((one["ok"], one["count"]), (True, 4))
+        self.assertEqual(self.stored_items()["apple"], 4)
+
+    # {
+    #   責務: [test_invalid_specs_fail_without_change: 検証: 不正なitem_idとquantityは持ち物を変えず理由を返します]
+    #   処理: [1: 不明ID・空ID・数量0・負・小数・文字列を渡し、全て失敗かつファイル不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_invalid_specs_fail_without_change(self) -> None:
+        before = self.items.read_bytes()
+        results = self.run_actions(
+            {"kind": "give_raw", "item_id": "no_such_item", "quantity": 1},
+            {"kind": "give_raw", "item_id": "", "quantity": 1},
+            {"kind": "give_raw", "item_id": "apple", "quantity": 0},
+            {"kind": "give_raw", "item_id": "apple", "quantity": -2},
+            {"kind": "give_raw", "item_id": "apple", "quantity": 1.5},
+            {"kind": "give_raw", "item_id": "apple", "quantity": "2"},
+            {"kind": "give", "spec": "not a dict"},
+        )
+        self.assertEqual([r["ok"] for r in results], [False] * 7, results)
+        self.assertEqual(
+            [r["error"] for r in results],
+            ["invalid_item_id"] * 2 + ["invalid_quantity"] * 4 + ["invalid_event"],
+        )
+        self.assertTrue(all(r["message"] for r in results))
+        self.assertEqual(self.items.read_bytes(), before)
+
+    # {
+    #   責務: [test_quantity_upper_bound: 検証: 数量100と巨大値は拒否され、99は成功します]
+    #   処理: [1: 100と1e30を渡して持ち物不変を確認し、99を渡して成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_quantity_upper_bound(self) -> None:
+        before = self.items.read_bytes()
+        over, huge = self.run_actions(
+            {"kind": "give_raw", "item_id": "apple", "quantity": 100},
+            {"kind": "give_raw", "item_id": "apple", "quantity": 1e30},
+        )
+        self.assertEqual([over["ok"], huge["ok"]], [False, False])
+        self.assertEqual([over["error"], huge["error"]], ["invalid_quantity"] * 2)
+        self.assertEqual(self.items.read_bytes(), before)
+        (ok,) = self.run_actions({"kind": "give_raw", "item_id": "apple", "quantity": 99})
+        self.assertEqual((ok["ok"], ok["count"]), (True, 99))
+        self.assertEqual(self.stored_items()["apple"], 99)
+
+
+if __name__ == "__main__":
+    unittest.main()
