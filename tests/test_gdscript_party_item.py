@@ -101,7 +101,8 @@ class PartyItemGodotTests(unittest.TestCase):
         payload = json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
         self.assertEqual(payload, {"ok": True, "failures": []})
         self.assertEqual(result.returncode, 0, result.stdout[-1200:] + result.stderr)
-        remaining = {"default": 2, "keyboard": 1, "failure": 2, "field": 2}
+        # defaultは、どうぐのボタン（_check_buttons）と、まとめたみかんの割合の検査（_check_bundle_rate）で一個ずつ消費します。
+        remaining = {"default": 1, "keyboard": 1, "failure": 2, "field": 2}
         for name, count in remaining.items():
             self.assertEqual(json.loads(self.items(name).read_text(encoding="utf-8"))["items"]["orange"], count, name)
         for name, content in unchanged.items():

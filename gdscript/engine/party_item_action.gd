@@ -44,16 +44,19 @@ func inspect(request: Variant) -> Dictionary:
 
 
 # {
-#   責務: [resolve: 予約を一度だけ取得し、生存味方全員を回復して手番を終えます]
+#   責務: [resolve: 予約を一度だけ取得し、生存味方全員を指定の割合で回復して手番を終えます]
 #   処理: [
 #     1: 予約と行動者を検査して取得します
-#     2: 生存味方ごとに最大HPの20%（整数化、最低1）を回復します
+#     2: 生存味方ごとに最大HPに heal_rate を掛けた値（整数化、最低1）を回復します
 #     3: 予約を完了します
 #   ]
-#   引数: [request: ticketだけを持つ要求（Variant）]
+#   引数: [
+#     request: ticketだけを持つ要求（Variant）
+#     heal_rate: 最大HPに掛ける回復割合（float、正の値を前提とする）。既定は従来のみかんのHEAL_RATE
+#   ]
 #   戻り値: [result: 実行結果と個体別の実回復量とsession、または理由付き拒否（Dictionary）]
 # }
-func resolve(request: Variant) -> Dictionary:
+func resolve(request: Variant, heal_rate: float = HEAL_RATE) -> Dictionary:
 	var checked := inspect(request)
 	if not checked["ok"]:
 		return checked
@@ -67,7 +70,8 @@ func resolve(request: Variant) -> Dictionary:
 		# HPの加算は生死を見ないため、戦闘不能の味方はここで除きます。
 		if not member["alive"]:
 			continue
-		var amount := maxi(1, int(float(member["stats"]["hp"]) * HEAL_RATE))
+		# 回復量は最大HPに割合を掛けて切り捨て、0になる場合でも1以上にします。
+		var amount := maxi(1, int(float(member["stats"]["hp"]) * heal_rate))
 		var id: String = member["identity"]["id"]
 		var applied: Dictionary = _session.heal({"side": "allies", "id": id}, amount)
 		if not applied["ok"]:

@@ -30,10 +30,13 @@ class HealFailure:
 	# {
 	#   責務: [resolve_party_item: 予約を変更せず、回復の失敗を返します]
 	#   処理: [1: 固定の拒否を返します]
-	#   引数: [_request: 回復要求（Variant）]
+	#   引数: [
+	#     _request: 回復要求（Variant）
+	#     _heal_rate: 回復割合（float）
+	#   ]
 	#   戻り値: [result: ok=falseとreason（Dictionary）]
 	# }
-	func resolve_party_item(_request: Variant) -> Dictionary:
+	func resolve_party_item(_request: Variant, _heal_rate: float) -> Dictionary:
 		return {"ok": false, "reason": "action_application_failed"}
 
 
@@ -59,7 +62,9 @@ func _run() -> void:
 	Style.ensure_gamepad_actions()
 	_save_root = OS.get_cmdline_user_args()[0]
 	_check_action()
+	_check_explicit_rate()
 	await _check_buttons()
+	await _check_bundle_rate()
 	await _check_keyboard()
 	await _check_refusal("empty", EMPTY_LINE)
 	await _check_refusal("missing", "みかんを使えません")
@@ -302,6 +307,65 @@ func _check_buttons() -> void:
 	_check(int(session.snapshot()["round"]) == int(before["round"]) + 1, "手番を使い、敵の後で次のラウンドへ進む")
 	_check(session.snapshot()["pending"]["ticket"] != before["pending"]["ticket"], "新しい予約になる")
 	_check(scene.view.command_buttons.size() == 4, "次の手番も四つのコマンドを出す")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_explicit_rate: 回復割合を引数で渡したとき、生存味方全員にその割合が使われ戦闘不能は回復しないことを検査します]
+#   処理: [
+#     1: 最大HP3・50・20の味方を用意し、小さい味方と大きい味方を減らし、戦闘不能の味方を作ります
+#     2: 割合0.5で予約を実行し、生存者が最大HPの半分（最低1）回復し、戦闘不能は0のままであることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_explicit_rate() -> void:
+	var session = Session.new()
+	var allies := [_snapshot("small", 3, 9), _snapshot("big", 50, 7), _snapshot("down", 20, 6)]
+	_check(session.start(allies, [_snapshot("foe", 30, 100)])["ok"], "割合の検査のSessionを開始できる")
+	for damage: Array in [["small", 2], ["big", 30], ["down", 20]]:
+		session.take_damage({"side": "allies", "id": damage[0]}, damage[1])
+	# 戦闘不能の味方は行動順に入れず、回復されないことはHPの検査で確認します。
+	var order := [{"side": "enemies", "id": "foe"}]
+	for id in ["small", "big"]:
+		order.append({"side": "allies", "id": id})
+	_check(session.begin_round(order)["ok"], "割合の検査のラウンドを開始できる")
+	# 先頭の敵の手番を終えてから、味方の手番を検査します。
+	var enemy_ticket: Dictionary = session.next_actor()["pending"]["ticket"]
+	session.claim(enemy_ticket)
+	session.finish(enemy_ticket)
+	var ticket: Dictionary = session.next_actor()["pending"]["ticket"]
+	var used: Dictionary = PartyItem.new(session).resolve({"ticket": ticket}, 0.5)
+	_check(used["ok"] and used["executed"], "割合0.5で味方の手番を実行できる: " + str(used))
+	var hp := {}
+	for member: Dictionary in session.snapshot()["teams"]["allies"]:
+		hp[member["identity"]["id"]] = int(member["hp"])
+	# 最大HP3の半分は1.5を切り捨てて1、最低1により1回復して2になり、最大HP50の半分は25回復して45になります。
+	_check(hp == {"small": 2, "big": 45, "down": 0}, "割合0.5で生存味方全員が回復し戦闘不能は0のまま: " + str(hp))
+	_check(session.snapshot()["pending"] == null, "予約は残らない")
+
+
+# {
+#   責務: [_check_bundle_rate: 持ち物のみかんの使用で、カタログのまとめたみかんの割合が戦闘画面の全体回復に使われることを検査します]
+#   処理: [
+#     1: まとめたみかんの割合0.3を設定してどうぐのボタンを押します
+#     2: 味方のHPが最大HPの0.3（最低1）だけ増え、使用のログが出ることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_bundle_rate() -> void:
+	var opened: Dictionary = await _open("default", _application())
+	var scene: Control = opened["scene"]
+	var session: RefCounted = opened["session"]
+	scene.set_fruit_catalog({"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.3, "favorites": {}}})
+	var before: Dictionary = session.snapshot()
+	await _press(scene, 2)
+	var member: Dictionary = session.snapshot()["teams"]["allies"][0]
+	var expected: int = int(before["teams"]["allies"][0]["hp"]) + maxi(1, int(float(member["stats"]["hp"]) * 0.3))
+	_check(int(member["hp"]) == expected, "まとめたみかんの割合0.3で回復する: %s" % member["hp"])
+	_check(scene.log_lines.has(USED_LINE), "使用のログを出す: " + str(scene.log_lines))
 	scene.queue_free()
 	await process_frame
 

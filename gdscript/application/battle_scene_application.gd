@@ -31,6 +31,9 @@ const COMMAND_SKILLS := ["attack", "defend"]
 # 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
 const ITEM_COMMAND := "どうぐ"
 const ITEM_ID := "orange"
+# 持ち物のみかんを消費して使う「まとめたみかん」の定義ID。生存味方全員を回復する割合をカタログから引きます。
+const BUNDLE_ID := "orange_bundle"
+const PartyItem = preload("res://engine/party_item_action.gd")
 const ESCAPE_COMMAND := "にげる"
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
@@ -275,11 +278,11 @@ func _try_escape() -> void:
 
 
 # {
-#   責務: [_use_item: 予約の検査、所持品の消費、回復の順で、みかんを一個使います]
+#   責務: [_use_item: 予約の検査、持ち物のみかんの消費、まとめたみかんの割合による生存味方全員の回復の順で道具を使います]
 #   処理: [
 #     1: 何も消費せずに予約と行動者を検査します
-#     2: みかんを一個消費して保存します。失敗した場合は回復せずに入力を待ちます
-#     3: 回復して手番を進めます。消費後の失敗はみかんを戻さずログに残します
+#     2: 持ち物のみかんを一個消費して保存します。失敗した場合は回復せずに入力を待ちます
+#     3: まとめたみかんの回復割合で回復して手番を進めます。消費後の失敗はみかんを戻さずログに残します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -297,7 +300,7 @@ func _use_item() -> void:
 			line = "みかんを使えません（%s）" % str(consumed.get("message", consumed["error"]))
 		_wait_again(line, str(consumed["error"]))
 		return
-	var used: Dictionary = _session.resolve_party_item(request)
+	var used: Dictionary = _session.resolve_party_item(request, _bundle_heal_rate())
 	if not used["ok"] or not used["executed"]:
 		var reason := _reason_of(used)
 		var lost := "みかんは減りましたが、回復できませんでした（%s）" % reason
@@ -318,6 +321,22 @@ func _use_item() -> void:
 # }
 func set_fruit_catalog(items: Dictionary) -> void:
 	_fruit_items = items.duplicate(true)
+
+
+# {
+#   責務: [_bundle_heal_rate: まとめたみかんの回復割合を、設定済みのカタログから決めます]
+#   処理: [
+#     1: カタログにまとめたみかんの定義があれば、そのheal_rateを返します
+#     2: カタログが未設定、または定義がなければ、従来のみかんと同じ既定の割合を返します
+#   ]
+#   引数: []
+#   戻り値: [result: 最大HPに掛ける回復割合（float）]
+# }
+func _bundle_heal_rate() -> float:
+	# 本番の戦闘はカタログを設定しないため、未設定でも従来どおり0.2で全体回復させます。
+	if not _fruit_items.has(BUNDLE_ID):
+		return PartyItem.HEAL_RATE
+	return float(_fruit_items[BUNDLE_ID]["heal_rate"])
 
 
 # {
