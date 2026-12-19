@@ -694,7 +694,8 @@ func _handle_event(event: Dictionary) -> void:
 		# message の後ろに then の give_item を持つイベントも、give_item 単独のイベントも同じ処理で持ち物へ加えます。
 		var item_spec: Variant = event.get("then") if event.get("type") == "message" else event
 		if item_spec is Dictionary and item_spec.get("type") == "give_item":
-			status.text += _give_item_status(item_spec)
+			# 一度きりの取得済み記録は「マップID/イベントID」で区別します。idが取れない場合は空にして、入手せず理由を出します。
+			status.text += _give_item_status(item_spec, _claim_key(event))
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
 		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。個体編集・AI変更は未移植です。"
@@ -708,6 +709,26 @@ func _handle_event(event: Dictionary) -> void:
 		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
+
+
+# {
+#   責務: [_claim_key: 一度きりの入手の取得済み記録に使うキーを、現在のマップIDとイベントIDから作ります]
+#   処理: [
+#     1: 現在のマップ定義のidと、親イベントのid（thenを持つ場合も親のid）を文字列で取り出します
+#     2: どちらかが空なら空文字を返します（呼出し側は入手せず理由を出します）
+#     3: 両方あれば「マップID/イベントID」を返します
+#   ]
+#   引数: [
+#     event: 探索セッションが返したマップイベント（Dictionary）
+#   ]
+#   戻り値: [result: 「マップID/イベントID」。idが取れない場合は空文字（String）]
+# }
+func _claim_key(event: Dictionary) -> String:
+	var map_id := str(session.world.get("id", ""))
+	var event_id := str(event.get("id", ""))
+	if map_id.is_empty() or event_id.is_empty():
+		return ""
+	return "%s/%s" % [map_id, event_id]
 
 
 # {
