@@ -5,6 +5,8 @@
 #     COMMAND_SKILLS: COMMANDSと同じ並びのスキルid
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
 #     BUNDLE_ID: 全体回復の道具「まとめたみかん」のアイテムID。消費にもこのIDを使います
+#     ORANGE_ID: 単体回復の道具「みかん」のアイテムID。味方1体を選んで使います
+#     BACK_COMMAND: 道具・対象の選択を取り消して元のコマンドへ戻る項目名
 #     BUNDLE_USED_LINE: まとめたみかんを使えた時の戦闘ログ
 #     ESCAPE_COMMAND: 常に末尾へ出す逃走のコマンド名
 #     view: 戦闘画面の表示部品
@@ -15,6 +17,9 @@
 #     _inventory: 道具の消費を保存する所持品。渡されない戦闘ではnull
 #     _fruit_items: 果物の使用に使う検証済みカタログのitems辞書。未設定なら空
 #     _ticket: 入力を待っている味方の行動予約
+#     _menu: 選択画面の段階。空ならコマンド、itemなら道具の一覧、targetなら単体回復の対象の一覧
+#     _menu_item: 対象を選んでいる道具のID
+#     _menu_targets: 対象の一覧に並べた味方の個体id
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
 #     _winner: 決着した戦闘の勝者（allies/enemies）。決着前は空
@@ -33,6 +38,9 @@ const COMMAND_SKILLS := ["attack", "defend"]
 const ITEM_COMMAND := "どうぐ"
 # 全体回復の道具「まとめたみかん」の定義ID。消費と、生存味方全員を回復する割合のカタログ参照に使います。
 const BUNDLE_ID := "orange_bundle"
+# 単体回復の道具「みかん」の定義ID。味方1体を選んで use_fruit で使います。
+const ORANGE_ID := "orange"
+const BACK_COMMAND := "もどる"
 const BUNDLE_USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
 const PartyItem = preload("res://engine/party_item_action.gd")
 const ESCAPE_COMMAND := "にげる"
@@ -49,6 +57,9 @@ var _enemy_skill: Callable
 var _roll: Callable
 var _inventory: RefCounted
 var _fruit_items: Dictionary = {}
+var _menu := ""
+var _menu_item := ""
+var _menu_targets: Array = []
 var _ticket: Dictionary = {}
 var _started := false
 var _waiting := false
@@ -136,6 +147,7 @@ func _advance() -> void:
 				if ticket["actor"]["side"] == "allies":
 					_ticket = ticket
 					_waiting = true
+					_menu = ""
 					_show(_commands())
 					return
 				var skill := str(_enemy_skill.call(_session.snapshot(), ticket.duplicate(true)))
@@ -201,7 +213,7 @@ func _apply_end_turn_statuses() -> Dictionary:
 #   戻り値: [result: なし（void）]
 # }
 func _on_command_selected(index: int) -> void:
-	if not _waiting or index < 0 or index >= _commands().size():
+	if not _waiting or index < 0 or index >= _entries().size():
 		return
 	_waiting = false
 	# 解決後の画面更新はボタンを作り直すため、ボタン自身の通知の中では行いません。
@@ -223,9 +235,94 @@ func _commands() -> Array:
 
 
 # {
+#   責務: [_entries: 今の選択画面の段階に合わせて、画面へ出す項目名の並びを返します]
+#   処理: [
+#     1: コマンドの段階では _commands を返します
+#     2: 道具の段階では、みかんとまとめたみかんの名前と「もどる」を返します
+#     3: 対象の段階では、生存している味方の名前と「もどる」を返します
+#   ]
+#   引数: []
+#   戻り値: [result: 項目名の並び（Array）]
+# }
+func _entries() -> Array:
+	if _menu == "item":
+		return [_item_label(ORANGE_ID), _item_label(BUNDLE_ID), BACK_COMMAND]
+	if _menu == "target":
+		var names: Array = []
+		for id: String in _menu_targets:
+			names.append(_name_of(_member(_session.snapshot(), "allies", id)))
+		names.append(BACK_COMMAND)
+		return names
+	return _commands()
+
+
+# {
+#   責務: [_item_label: 道具の一覧に出す名前を返します]
+#   処理: [1: カタログに名前があればそれを、なければ既定の名前を返します]
+#   引数: [item_id: 道具のID（String）]
+#   戻り値: [result: 表示名（String）]
+# }
+func _item_label(item_id: String) -> String:
+	var fallback := "まとめたみかん" if item_id == BUNDLE_ID else "みかん"
+	return str(_fruit_items.get(item_id, {}).get("name", fallback))
+
+
+# {
+#   責務: [_apply_menu: 道具の一覧と対象の一覧で選ばれた項目を処理します]
+#   処理: [
+#     1: 「もどる」なら一段戻って入力を待ち直します
+#     2: 道具の一覧でみかんなら対象の一覧へ進み、まとめたみかんなら確認なしで全体回復を使います
+#     3: 対象の一覧では、選ばれた味方1体へ use_fruit でみかんを使います
+#   ]
+#   引数: [index: 現在の項目の並びの番号]
+#   戻り値: [result: なし（void）]
+# }
+func _apply_menu(index: int) -> void:
+	var entries: Array = _entries()
+	# 末尾は常に「もどる」なので、名前ではなく位置で判定します。
+	if index == entries.size() - 1:
+		# 対象の一覧からは道具の一覧へ、道具の一覧からはコマンドへ戻ります。
+		_menu = "item" if _menu == "target" else ""
+		_waiting = true
+		_show(_entries())
+		return
+	if _menu == "item":
+		if index == 0:
+			# 単体回復は、使う前に対象の味方を選ばせます。
+			_menu_item = ORANGE_ID
+			_menu_targets = _standing_ally_ids()
+			_menu = "target"
+			_waiting = true
+			_show(_entries())
+			return
+		_menu = ""
+		_use_item()
+		return
+	var target_id: String = str(_menu_targets[index])
+	_menu = ""
+	# use_fruit は入力待ちを前提にするため、待ち状態へ戻してから呼びます。
+	_waiting = true
+	use_fruit(_menu_item, target_id)
+
+
+# {
+#   責務: [_standing_ally_ids: 単体回復の対象にできる、生存している味方の個体idを返します]
+#   処理: [1: snapshotの味方から、戦闘に残っている個体のidを並び順に集めます]
+#   引数: []
+#   戻り値: [result: 個体idの並び（Array）]
+# }
+func _standing_ally_ids() -> Array:
+	var ids: Array = []
+	for member: Dictionary in _session.snapshot()["teams"]["allies"]:
+		if _standing(member):
+			ids.append(str(member["identity"]["id"]))
+	return ids
+
+
+# {
 #   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
 #   処理: [
-#     1: 番号ではなく並びの名前を引き、道具と逃走は専用の処理へ分けます
+#     1: 道具・対象の一覧の最中ならその処理へ回します。コマンドは番号ではなく並びの名前を引き、どうぐは一覧を開き、逃走は専用の処理へ分けます
 #     2: それ以外は選ばれたスキルを解決します
 #     3: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
 #   ]
@@ -233,9 +330,15 @@ func _commands() -> Array:
 #   戻り値: [result: なし（void）]
 # }
 func _apply_command(index: int) -> void:
+	if _menu != "":
+		_apply_menu(index)
+		return
 	var name: String = str(_commands()[index])
 	if name == ITEM_COMMAND:
-		_use_item()
+		# 道具は一覧から選ばせます。使う処理は一覧の選択後に呼びます。
+		_menu = "item"
+		_waiting = true
+		_show(_entries())
 		return
 	if name == ESCAPE_COMMAND:
 		_try_escape()
@@ -443,6 +546,8 @@ func _wait_again(line: String, reason: String) -> void:
 	if pending == null or pending["stage"] != "offered":
 		_halt(reason)
 		return
+	# 拒否の後は、一覧ではなく元のコマンドへ戻します。
+	_menu = ""
 	_waiting = true
 	_show(_commands())
 

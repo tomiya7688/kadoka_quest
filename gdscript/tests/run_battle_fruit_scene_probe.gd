@@ -38,6 +38,8 @@ func _run() -> void:
 	await _check_fruit()
 	await _check_orange_single()
 	await _check_not_owned()
+	await _check_menu_single()
+	await _check_menu_bundle()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_BATTLE_FRUIT_SCENE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -95,6 +97,7 @@ func _catalog() -> Dictionary:
 		{
 			"apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {}},
 			"orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {}},
+			"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.2, "favorites": {}},
 		}
 	}
 	return Catalog.validate(document)["items"]
@@ -106,16 +109,19 @@ func _catalog() -> Dictionary:
 #     1: a1が先に動くSessionを開始し、a1を半分傷つけてa2を戦闘不能にします
 #     2: 戦闘画面へ所持品と果物カタログを渡して開始します
 #   ]
-#   引数: [profile: 保存先のプロファイル名（String）]
+#   引数: [
+#     profile: 保存先のプロファイル名（String）
+#     a2_down: a2を戦闘不能にするか。偽ならa2も半分傷つけて生存させます（bool）
+#   ]
 #   戻り値: [result: sceneとsessionとinventoryを持つ辞書（Dictionary）]
 # }
-func _open(profile: String) -> Dictionary:
+func _open(profile: String, a2_down: bool = true) -> Dictionary:
 	var session := SessionApplication.new(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")))
 	var order := [{"side": "allies", "id": "a1"}, {"side": "allies", "id": "a2"}, {"side": "enemies", "id": "e1"}]
 	_check(session.start([_record("a1", 20), _record("a2", 20)], [_record("e1", 1)], order)["ok"], "Sessionを開始できる")
 	var max_hp: int = session.snapshot()["teams"]["allies"][0]["stats"]["hp"]
 	session._session.take_damage({"side": "allies", "id": "a1"}, int(max_hp * 0.5))
-	session._session.take_damage({"side": "allies", "id": "a2"}, max_hp * 10)
+	session._session.take_damage({"side": "allies", "id": "a2"}, max_hp * 10 if a2_down else int(max_hp * 0.5))
 	var scene: Control = load("res://application/battle_scene_application.gd").new()
 	root.add_child(scene)
 	var inventory = Inventory.new(SaveStore.new(_save_root), profile)
@@ -242,5 +248,88 @@ func _check_not_owned() -> void:
 	_check(_count(opened["inventory"]) == 0, "所持数は0のまま")
 	_check(session.snapshot() == before, "戦闘を変えない")
 	_check(scene.log_lines.has("りんごを持っていない。"), "理由のログを出す: " + str(scene.log_lines))
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_press: 指定番号のコマンドボタンを押して反映を待ちます]
+#   処理: [1: pressedを通知して二フレーム待ちます]
+#   引数: [
+#     scene: 戦闘画面（Control）
+#     index: 項目の番号（int）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _press(scene: Control, index: int) -> void:
+	(scene.view.command_buttons[index] as Button).pressed.emit()
+	await process_frame
+	await process_frame
+
+
+# {
+#   責務: [_labels: 画面に出ている項目名の並びを返します]
+#   処理: [1: コマンドボタンの文字を集めます]
+#   引数: [scene: 戦闘画面（Control）]
+#   戻り値: [result: 項目名の並び（Array）]
+# }
+func _labels(scene: Control) -> Array:
+	return scene.view.command_buttons.map(func(button): return button.text)
+
+
+# {
+#   責務: [_check_menu_single: どうぐ→みかん→味方1体の選択で、選んだ1体だけが回復し、みかんが1個減ることを検査します]
+#   処理: [
+#     1: どうぐを開いて道具の一覧を確認し、みかんの対象の一覧ともどるを確認します
+#     2: a2を選んでa2だけが回復し、みかんだけが1個減ることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_menu_single() -> void:
+	var opened: Dictionary = await _open("menu", false)
+	var scene: Control = opened["scene"]
+	var session: RefCounted = opened["session"]
+	var inventory: RefCounted = opened["inventory"]
+	await _press(scene, 2)
+	_check(_labels(scene) == ["みかん", "まとめたみかん", "もどる"], "どうぐで道具の一覧を出す: " + str(_labels(scene)))
+	await _press(scene, 0)
+	_check(_labels(scene) == ["a1", "a2", "もどる"], "みかんで対象の一覧を出す: " + str(_labels(scene)))
+	_check(_count(inventory, "orange") == 3, "対象を選ぶ前は消費しない")
+	# もどるで道具の一覧へ戻り、もう一度みかんを選び直せることを確認します。
+	await _press(scene, 2)
+	_check(_labels(scene) == ["みかん", "まとめたみかん", "もどる"], "もどるで道具の一覧へ戻る")
+	await _press(scene, 0)
+	var a1_before := _ally_hp(session, "a1")
+	var a2_before := _ally_hp(session, "a2")
+	await _press(scene, 1)
+	_check(_ally_hp(session, "a2") > a2_before, "選んだa2が回復する")
+	_check(_ally_hp(session, "a1") == a1_before, "選ばなかったa1は変わらない")
+	_check(_count(inventory, "orange") == 2, "みかんが1個減る: " + str(_count(inventory, "orange")))
+	_check(_count(inventory, "orange_bundle") == 2, "まとめたみかんは減らない")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_menu_bundle: どうぐ→まとめたみかんで、生存する味方全員が回復し、まとめたみかんが1個減ることを検査します]
+#   処理: [1: まとめたみかんを選び、対象を選ばずに全員の回復と、まとめたみかんだけの消費を確認します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_menu_bundle() -> void:
+	var opened: Dictionary = await _open("menu", false)
+	var scene: Control = opened["scene"]
+	var session: RefCounted = opened["session"]
+	var inventory: RefCounted = opened["inventory"]
+	var orange_before := _count(inventory, "orange")
+	var a1_before := _ally_hp(session, "a1")
+	var a2_before := _ally_hp(session, "a2")
+	await _press(scene, 2)
+	await _press(scene, 1)
+	_check(_ally_hp(session, "a1") > a1_before, "a1が回復する")
+	_check(_ally_hp(session, "a2") > a2_before, "a2も回復する")
+	_check(_count(inventory, "orange_bundle") == 1, "まとめたみかんが1個減る: " + str(_count(inventory, "orange_bundle")))
+	_check(_count(inventory, "orange") == orange_before, "みかんは減らない")
 	scene.queue_free()
 	await process_frame

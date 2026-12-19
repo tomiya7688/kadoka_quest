@@ -348,6 +348,8 @@ func _check_commands() -> void:
 	var held_names: Array = held["scene"].view.command_buttons.map(func(button): return button.text)
 	_check(held_names == ["こうげき", "ぼうぎょ", "どうぐ", "にげる"], "所持品があれば四つ並べる: " + str(held_names))
 	await _press(held["scene"], 2)
+	# どうぐは道具の一覧を開くため、まとめたみかんを選んで使います。
+	await _press(held["scene"], 1)
 	_check(events.is_empty(), "どうぐは逃走にならない: " + str(events))
 	_check(held["scene"].log_lines.has("まとめたみかんを分けた。パーティのHPが回復した。"), "どうぐを使える")
 	await _press(held["scene"], 3)

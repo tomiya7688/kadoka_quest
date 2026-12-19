@@ -827,6 +827,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	var inventory: RefCounted = null
 	if persistence != null:
 		inventory = Inventory.new(persistence.store, persistence.profile_name)
+	# 道具の使用に果物カタログが要るため、読めた場合だけ戦闘へ渡します。読めなければ単体回復は拒否されます。
+	var fruits: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
+	if fruits.get("ok", false) and fruits.get("items") is Dictionary:
+		battle_scene.set_fruit_catalog(fruits["items"])
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
 		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll, inventory
