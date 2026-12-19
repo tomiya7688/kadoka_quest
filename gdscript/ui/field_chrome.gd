@@ -135,13 +135,6 @@ func _build_menu() -> void:
 	)
 	_add_menu_action(
 		column,
-		"もちもの",
-		func():
-			close_menu()
-			inventory_requested.emit()
-	)
-	_add_menu_action(
-		column,
 		"冒険を保存する",
 		func():
 			close_menu()
@@ -153,6 +146,13 @@ func _build_menu() -> void:
 		func():
 			close_menu()
 			load_requested.emit()
+	)
+	_add_menu_action(
+		column,
+		"もちもの",
+		func():
+			close_menu()
+			inventory_requested.emit()
 	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
 	var help := Label.new()
