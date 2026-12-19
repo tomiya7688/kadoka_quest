@@ -24,10 +24,15 @@
 #     _waiting: 味方の入力を受け付けているかどうか
 #     _winner: 決着した戦闘の勝者（allies/enemies）。決着前は空
 #     _returned: 戻る要求を通知済みかどうか
+#     _drop_tables: 種族idごとのドロップ表。既定はbattle_rewards.gdの仮の表
+#     _fixed_rewards: 勝利時に必ず入る固定の報酬。既定は空
+#     _drop_roll: ドロップ抽選の乱数を返す関数。未設定なら戦闘の乱数
+#     _rewarded: 勝利の報酬を入れ終えたかどうか
 #   ]
 # }
 extends Control
 
+const Rewards = preload("res://engine/battle_rewards.gd")
 const View = preload("res://ui/battle_view.gd")
 const Style = preload("res://ui/pixel_theme.gd")
 const Order = preload("res://engine/turn_order.gd")
@@ -65,6 +70,10 @@ var _started := false
 var _waiting := false
 var _winner := ""
 var _returned := false
+var _drop_tables: Dictionary = Rewards.DROP_TABLES
+var _fixed_rewards: Array = []
+var _drop_roll: Callable = Callable()
+var _rewarded := false
 
 
 # {
@@ -641,7 +650,8 @@ func _shuffled_participants() -> Array:
 #   責務: [_conclude: Sessionが止まった戦闘の勝者を判定し、結果を表示して決着を通知します。戻る操作は表示のみで、画面は閉じません。]
 #   処理: [
 #     1: 両陣営とも生存している停止だけ勝者を決めず、それ以外は敵側に生存者がいなければ味方を勝者にします
-#     2: 結果の一行を足し、戻るボタンだけを残した画面を表示し、決着を通知します
+#     2: 味方の勝利なら、固定の報酬とドロップを所持品へ1回だけ入れます（敗北では入れません）
+#     3: 結果の一行を足し、戻るボタンだけを残した画面を表示し、決着を通知します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
@@ -657,9 +667,52 @@ func _conclude() -> void:
 	var winner := "allies" if not enemies_stand else "enemies"
 	log_lines.append("勝利しました。" if winner == "allies" else "敗北しました。")
 	_winner = winner
+	if winner == "allies":
+		_grant_rewards()
 	# 結果の行を読めるよう、戦闘画面は戻るボタンを残して表示したままにします。
 	view.show_result(_session.snapshot(), _session.statuses(), log_lines)
 	battle_finished.emit(winner)
+
+
+# {
+#   責務: [set_rewards: 勝利時のドロップ表・固定の報酬・抽選の乱数を差し替えます。開始前に呼びます。]
+#   処理: [1: 受け取った表・報酬・乱数を保持します（乱数が空なら戦闘の乱数を使います）]
+#   引数: [
+#     tables: 種族idからドロップ表（Array）への辞書（Dictionary）
+#     fixed: item_idとamountを持つ固定の報酬の並び（Array）
+#     roll: 0以上1以下の乱数を返す関数。種を固定した関数でテストできます（Callable）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func set_rewards(tables: Dictionary, fixed: Array, roll: Callable = Callable()) -> void:
+	_drop_tables = tables
+	_fixed_rewards = fixed
+	_drop_roll = roll
+
+
+# {
+#   責務: [_grant_rewards: 味方の勝利時に、固定の報酬とドロップを所持品へ1回だけ入れ、戦闘ログへ書きます。]
+#   処理: [
+#     1: 入れ終えている場合と、所持品が渡されていない場合は何もしません
+#     2: 倒した敵の種族から入手する道具を計画します
+#     3: 既存のgainで1件ずつ入れ、入れられた道具の行をログへ足します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _grant_rewards() -> void:
+	if _rewarded or _inventory == null:
+		return
+	_rewarded = true
+	var species: Array = []
+	for member: Dictionary in _session.snapshot()["teams"]["enemies"]:
+		species.append(member["identity"]["species_id"])
+	var roll: Callable = _drop_roll if _drop_roll.is_valid() else _roll
+	for gain: Dictionary in Rewards.plan(species, _drop_tables, _fixed_rewards, roll):
+		var gained: Dictionary = _inventory.gain(gain["item_id"], gain["amount"])
+		if gained["ok"]:
+			var label: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
+			log_lines.append("%sを手に入れた。" % label)
 
 
 # {
