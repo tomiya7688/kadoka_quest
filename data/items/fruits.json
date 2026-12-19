@@ -4,6 +4,7 @@
     "apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {"kadoka": 0.25, "maru": 0.30}},
     "pear": {"name": "なし", "heal_rate": 0.2, "favorites": {"kadoka": 0.25, "maru": 0.30}},
     "orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {"kadoka": 0.30, "maru": 0.25}},
+    "orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.2, "favorites": {}},
     "persimmon": {"name": "柿", "heal_rate": 0.2, "favorites": {"kadoka": 0.30}}
   }
 }

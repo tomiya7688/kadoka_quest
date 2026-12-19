@@ -35,7 +35,7 @@ func _run() -> void:
 	var items: Dictionary = loaded.get("items", {})
 	var ids := items.keys()
 	ids.sort()
-	_expect(ids == ["apple", "orange", "pear", "persimmon"], "4種のIDが読めること")
+	_expect(ids == ["apple", "orange", "orange_bundle", "pear", "persimmon"], "5種のIDが読めること")
 	for id: String in items:
 		_expect(is_equal_approx(items[id]["heal_rate"], 0.2), id + "のheal_rateが0.2であること")
 	var table := {
@@ -59,6 +59,10 @@ func _run() -> void:
 			"%sを%sが使う回復割合が%sであること" % [rate_case[0], rate_case[1], rate_case[2]]
 		)
 	_expect(not Catalog.heal_rate_for(items, "unknown", "kadoka").get("ok", true), "未知の果物は失敗すること")
+	# まとめたみかんは好みを持たず、どの種族でも基準の割合になることを確認します。
+	_expect(items.get("orange_bundle", {}).get("favorites", null) == {}, "まとめたみかんは好み補正を持たないこと")
+	var bundle_rate: Dictionary = Catalog.heal_rate_for(items, "orange_bundle", "kadoka")
+	_expect(bundle_rate.get("ok", false) and is_equal_approx(bundle_rate.get("rate", 0.0), 0.2), "まとめたみかんは好みが無く基準0.2になること")
 	_expect(Catalog.heal_amount(100, 0.25) == 25, "最大HP100で割合0.25なら25回復すること")
 	_expect(Catalog.heal_amount(1, 0.2) == 1, "最大HP1でも1以上回復すること")
 	var good := {"schema_version": 1, "items": {"a": {"name": "あ", "heal_rate": 0.2, "favorites": {}}}}

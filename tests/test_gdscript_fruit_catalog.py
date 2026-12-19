@@ -1,7 +1,7 @@
 """果物カタログの読込と検証を実Godotで確認します。"""
 
 # {
-#   責務: [test_gdscript_fruit_catalog: fruits.jsonの4種・割合・好み補正と不正文書の拒否をprobeで検査します]
+#   責務: [test_gdscript_fruit_catalog: fruits.jsonの5種（まとめたみかんを含む）・割合・好み補正と不正文書の拒否をprobeで検査します]
 #   フィールド: []
 # }
 from __future__ import annotations

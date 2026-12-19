@@ -281,12 +281,15 @@ func inspect_party_item(request: Variant) -> Dictionary:
 
 # {
 #   責務: [resolve_party_item: 生存味方全員の回復と手番の完了を行動処理へ委譲します。所持品の消費と保存はしません]
-#   処理: [1: 初期化済みのparty_item_action.gdへ要求を渡し、未初期化なら拒否します]
-#   引数: [request: ticketだけを持つ道具の要求（Variant）]
+#   処理: [1: 初期化済みのparty_item_action.gdへ要求と回復割合を渡し、未初期化なら拒否します]
+#   引数: [
+#     request: ticketだけを持つ道具の要求（Variant）
+#     heal_rate: 最大HPに掛ける回復割合（float）
+#   ]
 #   戻り値: [result: 回復の結果とSession、行動取消、または理由付き拒否（Dictionary）]
 # }
-func resolve_party_item(request: Variant) -> Dictionary:
-	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.resolve(request)
+func resolve_party_item(request: Variant, heal_rate: float) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.resolve(request, heal_rate)
 
 
 # {

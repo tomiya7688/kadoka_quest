@@ -349,7 +349,7 @@ func _check_commands() -> void:
 	_check(held_names == ["こうげき", "ぼうぎょ", "どうぐ", "にげる"], "所持品があれば四つ並べる: " + str(held_names))
 	await _press(held["scene"], 2)
 	_check(events.is_empty(), "どうぐは逃走にならない: " + str(events))
-	_check(held["scene"].log_lines.has("みかんを分けた。パーティのHPが回復した。"), "どうぐを使える")
+	_check(held["scene"].log_lines.has("まとめたみかんを分けた。パーティのHPが回復した。"), "どうぐを使える")
 	await _press(held["scene"], 3)
 	_check(events == ["escaped"], "四番目のにげるで逃げられる: " + str(events))
 	held["scene"].queue_free()

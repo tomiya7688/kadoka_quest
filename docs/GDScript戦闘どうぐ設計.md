@@ -72,7 +72,7 @@ sequenceDiagram
   S-->>V: 予約と行動者が有効
   V->>I: consume("orange")
   I-->>V: 保存に成功
-  V->>S: resolve_party_item(ticket)
+  V->>S: resolve_party_item(ticket, heal_rate)
   S-->>V: claim、全員回復、finish
 ```
 
