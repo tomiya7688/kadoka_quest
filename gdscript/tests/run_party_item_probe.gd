@@ -14,8 +14,8 @@ const Inventory = preload("res://application/inventory.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Repository = preload("res://data/content_repository.gd")
 const Style = preload("res://ui/pixel_theme.gd")
-const USED_LINE := "みかんを分けた。パーティのHPが回復した。"
-const EMPTY_LINE := "みかんを持っていない。"
+const USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
+const EMPTY_LINE := "まとめたみかんを持っていない。"
 var failures: PackedStringArray = []
 var _save_root := ""
 
@@ -67,8 +67,8 @@ func _run() -> void:
 	await _check_bundle_rate()
 	await _check_keyboard()
 	await _check_refusal("empty", EMPTY_LINE)
-	await _check_refusal("missing", "みかんを使えません")
-	await _check_refusal("invalid", "みかんを使えません")
+	await _check_refusal("missing", "まとめたみかんを使えません")
+	await _check_refusal("invalid", "まとめたみかんを使えません")
 	await _check_heal_failure()
 	await _check_field()
 	var result := {"ok": failures.is_empty(), "failures": failures}
@@ -449,7 +449,9 @@ func _check_heal_failure() -> void:
 	var before: Dictionary = session.snapshot()
 	await _press(scene, 2)
 	_check(session.snapshot() == before, "回復の失敗は戦闘を変えない")
-	_check(scene.log_lines.has("みかんは減りましたが、回復できませんでした（action_application_failed）"), "消費後の失敗をログに残す: " + str(scene.log_lines))
+	_check(
+		scene.log_lines.has("まとめたみかんは減りましたが、回復できませんでした（action_application_failed）"), "消費後の失敗をログに残す: " + str(scene.log_lines)
+	)
 	_check(scene.view.command_buttons.size() == 4, "予約が未使用なら入力を待つ")
 	scene.queue_free()
 	await process_frame

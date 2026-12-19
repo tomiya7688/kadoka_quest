@@ -40,6 +40,10 @@ class BattleEscapeGodotTests(unittest.TestCase):
         manager = SaveDataManager(self.saves)
         for name in ("default", "field"):
             manager.create(name)
+        # どうぐの全体回復はまとめたみかんを消費するため、defaultに一個持たせます。
+        (self.saves / "default" / "items" / "items.json").write_text(
+            '{"schema_version": 1, "items": {"orange": 3, "orange_bundle": 1}}', encoding="utf-8"
+        )
         imported = subprocess.run(
             [str(fixture.GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--editor", "--import", "--quit"],
             cwd=self.content,

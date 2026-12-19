@@ -53,7 +53,15 @@ class PartyItemGodotTests(unittest.TestCase):
         manager = SaveDataManager(self.saves)
         for name in ("default", "keyboard", "empty", "missing", "invalid", "failure", "field"):
             manager.create(name)
-        self.items("empty").write_text('{"schema_version": 1, "items": {"orange": 0}}', encoding="utf-8")
+        # 使用する場面は、まとめたみかん3個と持ち物のみかん3個を持たせます。
+        for name in ("default", "keyboard", "failure", "field"):
+            self.items(name).write_text(
+                '{"schema_version": 1, "items": {"orange": 3, "orange_bundle": 3}}', encoding="utf-8"
+            )
+        # 持ち物のみかんだけがあり、まとめたみかんが0個の場面は、全体回復を拒否してみかんを減らしません。
+        self.items("empty").write_text(
+            '{"schema_version": 1, "items": {"orange": 3, "orange_bundle": 0}}', encoding="utf-8"
+        )
         self.items("missing").unlink()
         self.items("invalid").write_text("{broken", encoding="utf-8")
         unchanged = {name: self.items(name).read_bytes() for name in ("empty", "invalid")}
@@ -101,10 +109,15 @@ class PartyItemGodotTests(unittest.TestCase):
         payload = json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
         self.assertEqual(payload, {"ok": True, "failures": []})
         self.assertEqual(result.returncode, 0, result.stdout[-1200:] + result.stderr)
-        # defaultは、どうぐのボタン（_check_buttons）と、まとめたみかんの割合の検査（_check_bundle_rate）で一個ずつ消費します。
+        # まとめたみかんの残数は、初期3個から使った回数を引いた値です。defaultは_check_buttonsと
+        # _check_bundle_rateの2回、keyboardは決定キーとゲームパッドの2回、失敗は1回、fieldは1回使います。
+        # ただし、失敗の場面は回復に失敗しても消費は保存されるため、1回として数えます。
         remaining = {"default": 1, "keyboard": 1, "failure": 2, "field": 2}
         for name, count in remaining.items():
-            self.assertEqual(json.loads(self.items(name).read_text(encoding="utf-8"))["items"]["orange"], count, name)
+            items = json.loads(self.items(name).read_text(encoding="utf-8"))["items"]
+            self.assertEqual(items["orange_bundle"], count, name)
+            # 持ち物のみかんは全体回復では減らないので、初期の3個のままです。
+            self.assertEqual(items["orange"], 3, name)
         for name, content in unchanged.items():
             self.assertEqual(self.items(name).read_bytes(), content, name)
         self.assertFalse(self.items("missing").exists())

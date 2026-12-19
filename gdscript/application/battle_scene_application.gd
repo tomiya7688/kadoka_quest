@@ -4,7 +4,8 @@
 #     COMMANDS: 味方の手番で出すコマンド名の並び
 #     COMMAND_SKILLS: COMMANDSと同じ並びのスキルid
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
-#     ITEM_ID: 道具で消費するアイテムID
+#     BUNDLE_ID: 全体回復の道具「まとめたみかん」のアイテムID。消費にもこのIDを使います
+#     BUNDLE_USED_LINE: まとめたみかんを使えた時の戦闘ログ
 #     ESCAPE_COMMAND: 常に末尾へ出す逃走のコマンド名
 #     view: 戦闘画面の表示部品
 #     log_lines: 戦闘ログの行の並び
@@ -30,9 +31,9 @@ const COMMANDS := ["こうげき", "ぼうぎょ"]
 const COMMAND_SKILLS := ["attack", "defend"]
 # 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
 const ITEM_COMMAND := "どうぐ"
-const ITEM_ID := "orange"
-# 持ち物のみかんを消費して使う「まとめたみかん」の定義ID。生存味方全員を回復する割合をカタログから引きます。
+# 全体回復の道具「まとめたみかん」の定義ID。消費と、生存味方全員を回復する割合のカタログ参照に使います。
 const BUNDLE_ID := "orange_bundle"
+const BUNDLE_USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
 const PartyItem = preload("res://engine/party_item_action.gd")
 const ESCAPE_COMMAND := "にげる"
 signal battle_finished(winner: String)
@@ -278,11 +279,11 @@ func _try_escape() -> void:
 
 
 # {
-#   責務: [_use_item: 予約の検査、持ち物のみかんの消費、まとめたみかんの割合による生存味方全員の回復の順で道具を使います]
+#   責務: [_use_item: 予約の検査、まとめたみかんの消費、まとめたみかんの割合による生存味方全員の回復の順で道具を使います]
 #   処理: [
 #     1: 何も消費せずに予約と行動者を検査します
-#     2: 持ち物のみかんを一個消費して保存します。失敗した場合は回復せずに入力を待ちます
-#     3: まとめたみかんの回復割合で回復して手番を進めます。消費後の失敗はみかんを戻さずログに残します
+#     2: まとめたみかん（BUNDLE_ID）を一個消費して保存します。持っていなければ回復せずに入力を待ちます
+#     3: まとめたみかんの回復割合で回復して手番を進めます。消費後の失敗はまとめたみかんを戻さずログに残します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -293,23 +294,24 @@ func _use_item() -> void:
 	if not checked["ok"]:
 		_wait_again("こうどうできません（%s）" % _reason_of(checked), _reason_of(checked))
 		return
-	var consumed: Dictionary = _inventory.consume(ITEM_ID)
+	# 全体回復の道具はまとめたみかんなので、持ち物のみかん（orange）は消費も回復もしません。
+	var consumed: Dictionary = _inventory.consume(BUNDLE_ID)
 	if not consumed["ok"]:
-		var line := "みかんを持っていない。"
+		var line := "まとめたみかんを持っていない。"
 		if consumed["error"] != "insufficient":
-			line = "みかんを使えません（%s）" % str(consumed.get("message", consumed["error"]))
+			line = "まとめたみかんを使えません（%s）" % str(consumed.get("message", consumed["error"]))
 		_wait_again(line, str(consumed["error"]))
 		return
 	var used: Dictionary = _session.resolve_party_item(request, _bundle_heal_rate())
 	if not used["ok"] or not used["executed"]:
 		var reason := _reason_of(used)
-		var lost := "みかんは減りましたが、回復できませんでした（%s）" % reason
+		var lost := "まとめたみかんは減りましたが、回復できませんでした（%s）" % reason
 		if not used["ok"]:
 			_wait_again(lost, reason)
 			return
 		log_lines.append(lost)
 	else:
-		log_lines.append("みかんを分けた。パーティのHPが回復した。")
+		log_lines.append(BUNDLE_USED_LINE)
 	_advance()
 
 
