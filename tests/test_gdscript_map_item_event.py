@@ -137,6 +137,25 @@ class MapItemEventTests(unittest.TestCase):
         self.assertTrue(all(r["message"] for r in results))
         self.assertEqual(self.items.read_bytes(), before)
 
+    # {
+    #   責務: [test_quantity_upper_bound: 検証: 数量100と巨大値は拒否され、99は成功します]
+    #   処理: [1: 100と1e30を渡して持ち物不変を確認し、99を渡して成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_quantity_upper_bound(self) -> None:
+        before = self.items.read_bytes()
+        over, huge = self.run_actions(
+            {"kind": "give_raw", "item_id": "apple", "quantity": 100},
+            {"kind": "give_raw", "item_id": "apple", "quantity": 1e30},
+        )
+        self.assertEqual([over["ok"], huge["ok"]], [False, False])
+        self.assertEqual([over["error"], huge["error"]], ["invalid_quantity"] * 2)
+        self.assertEqual(self.items.read_bytes(), before)
+        (ok,) = self.run_actions({"kind": "give_raw", "item_id": "apple", "quantity": 99})
+        self.assertEqual((ok["ok"], ok["count"]), (True, 99))
+        self.assertEqual(self.stored_items()["apple"], 99)
+
 
 if __name__ == "__main__":
     unittest.main()

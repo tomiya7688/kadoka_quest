@@ -725,7 +725,11 @@ func _handle_event(event: Dictionary) -> void:
 func _give_item_status(spec: Dictionary) -> String:
 	if persistence == null:
 		return " [持ち物に加えられません: 保存先がありません]"
-	var known: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH)).get("items", {})
+	var catalog: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
+	# 一覧を読めない場合、既知の道具が空だと誤解されないよう理由を明示します。
+	if not catalog.get("ok", false) or not catalog.get("items") is Dictionary:
+		return " [持ち物に加えられません: 道具の一覧を読めませんでした]"
+	var known: Dictionary = catalog["items"]
 	var result: Dictionary = MapItemEvent.apply(spec, Inventory.new(persistence.store, persistence.profile_name), known)
 	if result["ok"]:
 		return ""
