@@ -361,6 +361,46 @@ class FieldGiveItemTests(unittest.TestCase):
         self.assertEqual(self.document()["items"]["orange"], before + 3)
 
     # {
+    #   責務: [test_treasure_chest_gives_once_through_handle_event: 検証: 宝箱を調べると1回目だけ道具を入手し、2回目と読み直し後は入手しません]
+    #   処理: [1: greenwoodのtreasure_chest_greenwoodを2回調べ、別プロセスで1回調べて、表示文・個数・取得済み記録を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_treasure_chest_gives_once_through_handle_event(self) -> None:
+        before = self.document()["items"].get("orange", 0)
+        open_map = {"kind": "open", "map_id": "greenwood"}
+        chest = {"kind": "interact", "event_id": "treasure_chest_greenwood"}
+        _, first, second = self.run_actions(open_map, chest, chest)
+        self.assertEqual(first, "宝箱がある。 みかんを1個手に入れた。")
+        self.assertEqual(second, "宝箱がある。 宝箱は空っぽだ。")
+        self.assertEqual(self.document()["items"]["orange"], before + 1)
+        self.assertEqual(self.document()["claimed_events"], {"greenwood/treasure_chest_greenwood": True})
+        # 別プロセスで読み直しても、取得済みが維持され個数は増えません。
+        _, reloaded = self.run_actions(open_map, chest)
+        self.assertEqual(reloaded, second)
+        self.assertEqual(self.document()["items"]["orange"], before + 1)
+
+    # {
+    #   責務: [test_npc_gift_gives_once_through_handle_event: 検証: NPCに話しかけると1回目だけ道具を貰い、2回目と読み直し後は貰えません]
+    #   処理: [1: greenwoodのnpc_gift_greenwoodに2回話しかけ、別プロセスで1回話しかけて、表示文・個数・取得済み記録を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_npc_gift_gives_once_through_handle_event(self) -> None:
+        before = self.document()["items"].get("orange", 0)
+        open_map = {"kind": "open", "map_id": "greenwood"}
+        npc = {"kind": "interact", "event_id": "npc_gift_greenwood"}
+        _, first, second = self.run_actions(open_map, npc, npc)
+        self.assertEqual(first, "そこの旅人さん、みかんをあげよう。 みかんを1個手に入れた。")
+        self.assertEqual(second, "そこの旅人さん、みかんをあげよう。 もう渡せるものはないよ。")
+        self.assertEqual(self.document()["items"]["orange"], before + 1)
+        self.assertEqual(self.document()["claimed_events"], {"greenwood/npc_gift_greenwood": True})
+        # 別プロセスで読み直しても、取得済みが維持され個数は増えません。
+        _, reloaded = self.run_actions(open_map, npc)
+        self.assertEqual(reloaded, second)
+        self.assertEqual(self.document()["items"]["orange"], before + 1)
+
+    # {
     #   責務: [test_single_give_item_shows_body_once: 検証: give_item単独のイベントは入手文と取得済み文を1回だけ表示します]
     #   処理: [1: 同じidのgive_item単独イベントを2回処理し、表示文が入手文、次に取得済み文の1回だけであることを確認します]
     #   引数: [self: テストケース]

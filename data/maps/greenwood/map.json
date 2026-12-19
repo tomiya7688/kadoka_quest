@@ -1677,6 +1677,36 @@
       }
     },
     {
+      "id": "treasure_chest_greenwood",
+      "x": 20,
+      "y": 6,
+      "type": "message",
+      "text": "宝箱がある。",
+      "then": {
+        "type": "give_item",
+        "item_id": "orange",
+        "quantity": 1,
+        "once": true,
+        "text": "みかんを1個手に入れた。",
+        "claimed_text": "宝箱は空っぽだ。"
+      }
+    },
+    {
+      "id": "npc_gift_greenwood",
+      "x": 24,
+      "y": 7,
+      "type": "message",
+      "text": "そこの旅人さん、みかんをあげよう。",
+      "then": {
+        "type": "give_item",
+        "item_id": "orange",
+        "quantity": 1,
+        "once": true,
+        "text": "みかんを1個手に入れた。",
+        "claimed_text": "もう渡せるものはないよ。"
+      }
+    },
+    {
       "id": "to_fresh_forest",
       "x": 47,
       "y": 6,
