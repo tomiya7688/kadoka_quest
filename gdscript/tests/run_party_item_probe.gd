@@ -249,6 +249,17 @@ func _press(scene: Control, index: int) -> void:
 
 
 # {
+#   責務: [_use_bundle: どうぐからまとめたみかんを選び、全体回復を使います]
+#   処理: [1: どうぐ（番号2）を押し、道具の一覧のまとめたみかん（番号1）を押します]
+#   引数: [scene: 戦闘画面（Control）]
+#   戻り値: [result: なし（void）]
+# }
+func _use_bundle(scene: Control) -> void:
+	await _press(scene, 2)
+	await _press(scene, 1)
+
+
+# {
 #   責務: [_key: 一つのキーを押して離し、反映を待ちます]
 #   処理: [1: 押下と解放を入力へ流します]
 #   引数: [code: キーコード（Key）]
@@ -299,7 +310,7 @@ func _check_buttons() -> void:
 	var names: Array = scene.view.command_buttons.map(func(button): return button.text)
 	_check(names == ["こうげき", "ぼうぎょ", "どうぐ", "にげる"], "四つのコマンドを出す: " + str(names))
 	var before: Dictionary = session.snapshot()
-	await _press(scene, 2)
+	await _use_bundle(scene)
 	var member: Dictionary = session.snapshot()["teams"]["allies"][0]
 	var expected: int = int(before["teams"]["allies"][0]["hp"]) + maxi(1, int(float(member["stats"]["hp"]) * 0.2))
 	_check(int(member["hp"]) == expected, "どうぐでHPを回復する: %s" % member["hp"])
@@ -361,7 +372,7 @@ func _check_bundle_rate() -> void:
 	var session: RefCounted = opened["session"]
 	scene.set_fruit_catalog({"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.3, "favorites": {}}})
 	var before: Dictionary = session.snapshot()
-	await _press(scene, 2)
+	await _use_bundle(scene)
 	var member: Dictionary = session.snapshot()["teams"]["allies"][0]
 	var expected: int = int(before["teams"]["allies"][0]["hp"]) + maxi(1, int(float(member["stats"]["hp"]) * 0.3))
 	_check(int(member["hp"]) == expected, "まとめたみかんの割合0.3で回復する: %s" % member["hp"])
@@ -397,12 +408,18 @@ func _check_keyboard() -> void:
 	await _key(KEY_UP)
 	await _key(KEY_UP)
 	await _key(KEY_ENTER)
+	# どうぐを開くと道具の一覧が出るため、まとめたみかんへ移って決定します。
+	_check(scene.view.command_buttons.size() == 3, "どうぐで道具の一覧を開く")
+	await _key(KEY_DOWN)
+	await _key(KEY_ENTER)
 	_check(scene.log_lines.has(USED_LINE), "Enterでどうぐを使う: " + str(scene.log_lines))
 	# 次の手番は先頭へフォーカスが戻るため、十字キーの上で末尾へ移して決定します。
 	await _pad(JOY_BUTTON_DPAD_UP)
 	await _pad(JOY_BUTTON_DPAD_UP)
 	_check(scene.view.command_buttons[2].has_focus(), "十字キーでどうぐへ移る")
 	var used: int = scene.log_lines.count(USED_LINE)
+	await _pad(JOY_BUTTON_A)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_A)
 	_check(scene.log_lines.count(USED_LINE) == used + 1, "ゲームパッドの決定でどうぐを使う: " + str(scene.log_lines))
 	scene.queue_free()
@@ -423,7 +440,7 @@ func _check_refusal(profile: String, line: String) -> void:
 	var scene: Control = opened["scene"]
 	var session: RefCounted = opened["session"]
 	var before: Dictionary = session.snapshot()
-	await _press(scene, 2)
+	await _use_bundle(scene)
 	_check(session.snapshot() == before, profile + ": 戦闘を変えない")
 	_check(
 		not scene.log_lines.is_empty() and scene.log_lines[-1].begins_with(line),
@@ -447,7 +464,7 @@ func _check_heal_failure() -> void:
 	var opened: Dictionary = await _open("failure", session)
 	var scene: Control = opened["scene"]
 	var before: Dictionary = session.snapshot()
-	await _press(scene, 2)
+	await _use_bundle(scene)
 	_check(session.snapshot() == before, "回復の失敗は戦闘を変えない")
 	_check(
 		scene.log_lines.has("まとめたみかんは減りましたが、回復できませんでした（action_application_failed）"), "消費後の失敗をログに残す: " + str(scene.log_lines)
@@ -478,7 +495,7 @@ func _check_field() -> void:
 		await process_frame
 		_check(scene.view.command_buttons.size() == 4, "フィールドの戦闘にどうぐを出す")
 		if scene.view.command_buttons.size() == 4:
-			await _press(scene, 2)
+			await _use_bundle(scene)
 			_check(scene.log_lines.has(USED_LINE), "フィールドの戦闘でみかんを使う: " + str(scene.log_lines))
 	field.queue_free()
 	await process_frame
