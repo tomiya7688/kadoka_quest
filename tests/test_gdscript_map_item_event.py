@@ -1,7 +1,7 @@
 """マップイベントgive_itemが持ち物を増やし、不正な指定を拒否することを実Godotで確認します。"""
 
 # {
-#   責務: [test_gdscript_map_item_event: give_itemの追加・不正拒否・orange_treeイベントをprobeで検査します]
+#   責務: [test_gdscript_map_item_event: give_itemの追加・不正拒否をprobeで検査します]
 #   フィールド: [
 #     ROOT: リポジトリ直下（Path）
 #     GODOT: Godotの実行ファイル（str | None）
@@ -59,9 +59,7 @@ class MapItemEventTests(unittest.TestCase):
     def run_actions(self, *actions: dict) -> list:
         request = self.root / "request.json"
         request.write_text(
-            json.dumps(
-                {"save_root": str(self.root / "saves"), "name": "default", "root": str(ROOT), "actions": actions}
-            ),
+            json.dumps({"save_root": str(self.root / "saves"), "name": "default", "root": str(ROOT), "actions": actions}),
             encoding="utf-8",
         )
         result = subprocess.run(
@@ -138,21 +136,6 @@ class MapItemEventTests(unittest.TestCase):
         )
         self.assertTrue(all(r["message"] for r in results))
         self.assertEqual(self.items.read_bytes(), before)
-
-    # {
-    #   責務: [test_orange_tree_event_gives_one_orange: 検証: greenwoodのorange_treeイベントがorangeを1個加え、文言は変わりません]
-    #   処理: [1: 実マップのorange_treeを読んでthen指定を適用し、保存内容と文言を確認します]
-    #   引数: [self: テストケース]
-    #   戻り値: [result: なし（None）]
-    # }
-    def test_orange_tree_event_gives_one_orange(self) -> None:
-        initial = self.stored_items()["orange"]
-        (result,) = self.run_actions({"kind": "map_event", "map_id": "greenwood", "event_id": "orange_tree"})
-        self.assertEqual(result["event"]["text"], "みかんが実っている。みかんを1個手に入れた。")
-        self.assertEqual(result["event"]["type"], "message")
-        self.assertTrue(result["applied"]["ok"], result)
-        self.assertEqual((result["applied"]["item_id"], result["applied"]["quantity"]), ("orange", 1))
-        self.assertEqual(self.stored_items()["orange"], initial + 1)
 
 
 if __name__ == "__main__":

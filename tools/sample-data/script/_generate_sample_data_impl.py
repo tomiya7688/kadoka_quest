@@ -449,7 +449,7 @@ def make_starting_forest() -> dict:
         "events": [
             {"id": "back_to_starting_town", "x": 0, "y": 6, "type": "transition", "target": {"map_id": "starting_town", "x": 34, "y": 14}},
             {"id": "forest_sign", "x": 8, "y": 6, "type": "message", "blocking": True, "text": "東へ進むと新緑の森。"},
-            {"id": "orange_tree", "x": 30, "y": 7, "type": "message", "text": "みかんが実っている。みかんを1個手に入れた。", "then": {"type": "give_item", "item_id": "orange", "quantity": 1}},
+            {"id": "orange_tree", "x": 30, "y": 7, "type": "message", "text": "みかんが実っている。みかんを1個手に入れた。"},
             {"id": "to_fresh_forest", "x": 47, "y": 6, "type": "transition", "target": {"map_id": "fresh_forest", "x": 2, "y": 15}}
         ],
     }
