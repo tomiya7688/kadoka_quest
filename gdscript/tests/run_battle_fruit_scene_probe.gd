@@ -36,6 +36,7 @@ func _run() -> void:
 	root.size = Vector2i(960, 540)
 	_save_root = OS.get_cmdline_user_args()[0]
 	await _check_fruit()
+	await _check_orange_single()
 	await _check_not_owned()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_BATTLE_FRUIT_SCENE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
@@ -181,7 +182,6 @@ func _check_fruit() -> void:
 		["apple", "a2"]: "target_dead",
 		["apple", "zzz"]: "invalid_target",
 		["pear", "a1"]: "unknown_fruit",
-		["orange", "a1"]: "not_single_target",
 	}
 	for args: Array in cases:
 		var refused: Dictionary = scene.use_fruit(args[0], args[1])
@@ -195,6 +195,33 @@ func _check_fruit() -> void:
 	_check(_ally_hp(session, "a1") > hp_before, "a1のHPが回復する")
 	_check(_count(inventory) == 1, "りんごが1個減る: " + str(_count(inventory)))
 	_check(session.snapshot()["pending"] != before["pending"], "手番が進む")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_orange_single: みかんを味方1体へ使うと、その1体だけが回復して1個減ることを検査します]
+#   処理: [
+#     1: 戦闘不能の味方a2を除き、生存するa1へみかんを使います
+#     2: a1の回復、みかん1個の消費、a2のHPが変わらないことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_orange_single() -> void:
+	var opened: Dictionary = await _open("fruit")
+	var scene: Control = opened["scene"]
+	var session: RefCounted = opened["session"]
+	var inventory: RefCounted = opened["inventory"]
+	var hp_before := _ally_hp(session, "a1")
+	var other_before := _ally_hp(session, "a2")
+	var apple_before := _count(inventory)
+	var used: Dictionary = scene.use_fruit("orange", "a1")
+	_check(used["ok"] and used["executed"], "みかんを味方1体へ使える: " + str(used))
+	_check(_ally_hp(session, "a1") > hp_before, "指定したa1だけHPが回復する")
+	_check(_ally_hp(session, "a2") == other_before, "他の味方のHPは変わらない")
+	_check(_count(inventory, "orange") == 2, "みかんが1個減る: " + str(_count(inventory, "orange")))
+	_check(_count(inventory) == apple_before, "りんごは減らない")
 	scene.queue_free()
 	await process_frame
 

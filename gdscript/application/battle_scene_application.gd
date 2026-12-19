@@ -380,7 +380,7 @@ func use_fruit(item_id: String, target_id: String) -> Dictionary:
 # {
 #   責務: [_inspect_fruit: 所持品を消費する前に、果物の使用が受理されるかを検査します]
 #   処理: [
-#     1: 所持品の有無を確認し、全体回復のみかんを単体の入口で拒否します
+#     1: 所持品の有無を確認します
 #     2: 果物カタログの有無と、予約と行動者を検査します
 #     3: 対象が味方に存在し、戦闘不能でないことを確認します
 #   ]
@@ -393,9 +393,6 @@ func use_fruit(item_id: String, target_id: String) -> Dictionary:
 func _inspect_fruit(item_id: String, target_id: String) -> Dictionary:
 	if _inventory == null:
 		return {"ok": false, "reason": "no_inventory"}
-	# みかんは生存味方全員を回復する既存の入口（_use_item）が担当するため、1体回復で1個消費する不整合を避けて拒否します。
-	if item_id == ITEM_ID:
-		return {"ok": false, "reason": "not_single_target"}
 	if not _fruit_items.has(item_id):
 		return {"ok": false, "reason": "unknown_fruit"}
 	var checked: Dictionary = _session.inspect_party_item({"ticket": _ticket})
