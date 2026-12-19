@@ -5,6 +5,7 @@
 # 設計書: docs/GDScript戦闘どうぐ設計.md
 extends RefCounted
 
+const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const HEAL_RATE := 0.2
 var _session: RefCounted
 
@@ -76,6 +77,67 @@ func resolve(request: Variant) -> Dictionary:
 	if not finished["ok"]:
 		return _failure("action_finish_failed")
 	return {"ok": true, "executed": true, "healed": healed, "session": finished["session"]}
+
+
+# {
+#   責務: [resolve_fruit: 予約を一度だけ取得し、果物の好みに応じた量を味方1体へ回復して手番を終えます。所持品は消費しません]
+#   処理: [
+#     1: 要求のキー（ticket・item_id・target_id）と型を確認します
+#     2: 予約と行動者を検査し、果物と生存中の対象を確認します
+#     3: 好みの回復割合から回復量を求め、予約の取得、回復、完了を順に行います
+#   ]
+#   引数: [
+#     request: ticket・item_id・target_idだけを持つ要求（Variant）
+#     items: 検証済みの果物カタログのitems辞書（Dictionary）
+#   ]
+#   戻り値: [result: 実行結果と対象の実回復量とsession、または理由付き拒否（Dictionary）]
+# }
+func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
+	if not request is Dictionary or request.size() != 3:
+		return _failure("invalid_fruit_request")
+	for key: String in ["ticket", "item_id", "target_id"]:
+		if not request.has(key):
+			return _failure("invalid_fruit_request")
+	if not request["item_id"] is String or not request["target_id"] is String:
+		return _failure("invalid_fruit_request")
+	var checked := inspect({"ticket": request["ticket"]})
+	if not checked["ok"]:
+		return checked
+	var item_id: String = request["item_id"]
+	var target_id: String = request["target_id"]
+	if not items.has(item_id):
+		return _failure("unknown_fruit")
+	var target: Dictionary = {}
+	for member: Dictionary in _session.snapshot()["teams"]["allies"]:
+		if member["identity"]["id"] == target_id:
+			target = member
+			break
+	if target.is_empty():
+		return _failure("invalid_target")
+	# HPの加算は生死を見ないため、戦闘不能の対象はここで拒否します。
+	if not target["alive"]:
+		return _failure("target_dead")
+	var rate: Dictionary = FruitCatalog.heal_rate_for(items, item_id, target_id)
+	if not rate["ok"]:
+		return _failure("unknown_fruit")
+	var amount := FruitCatalog.heal_amount(int(target["stats"]["hp"]), float(rate["rate"]))
+	var claimed: Dictionary = _session.claim(request["ticket"])
+	if not claimed["ok"]:
+		return claimed
+	if not claimed["can_execute"]:
+		return {"ok": true, "executed": false, "reason": claimed["reason"], "session": claimed["session"]}
+	var applied: Dictionary = _session.heal({"side": "allies", "id": target_id}, amount)
+	if not applied["ok"]:
+		return _failure("action_application_failed")
+	var finished: Dictionary = _session.finish(request["ticket"])
+	if not finished["ok"]:
+		return _failure("action_finish_failed")
+	return {
+		"ok": true,
+		"executed": true,
+		"healed": [{"id": target_id, "healed": applied["healed"]}],
+		"session": finished["session"]
+	}
 
 
 # {
