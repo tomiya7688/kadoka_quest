@@ -689,10 +689,13 @@ func _handle_event(event: Dictionary) -> void:
 		var target: Dictionary = event.get("target", {})
 		if open_map(str(target.get("map_id", "")), target):
 			status.text = str(event.get("text", "マップを移動しました。"))
-	elif event.get("type") == "message" or event.get("type") == "give_item":
+	elif event.get("type") == "give_item":
+		# 単独の give_item は入手結果の文だけを表示します。event.text は使わないため、本文が二重になりません。
+		status.text = _give_item_status(event, _claim_key(event)).strip_edges()
+	elif event.get("type") == "message":
 		status.text = str(event.get("text", ""))
-		# message の後ろに then の give_item を持つイベントも、give_item 単独のイベントも同じ処理で持ち物へ加えます。
-		var item_spec: Variant = event.get("then") if event.get("type") == "message" else event
+		# message の後ろに then の give_item を持つイベントは、親の本文の後ろに入手結果の文を足します。
+		var item_spec: Variant = event.get("then")
 		if item_spec is Dictionary and item_spec.get("type") == "give_item":
 			# 一度きりの取得済み記録は「マップID/イベントID」で区別します。idが取れない場合は空にして、入手せず理由を出します。
 			status.text += _give_item_status(item_spec, _claim_key(event))

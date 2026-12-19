@@ -38,7 +38,13 @@ static func validate(document: Dictionary) -> Dictionary:
 		if not document["claimed_events"] is Dictionary:
 			return _failure("invalid_claimed_events", "取得済みイベントの記録が不正です。")
 		for key: Variant in document["claimed_events"]:
-			if not key is String or key.is_empty() or document["claimed_events"][key] != true:
+			# 値をboolと確かめてから比べます。数値などをtrueと比べるとGodotで実行時エラーになるため、型を先に見ます。
+			if (
+				not key is String
+				or key.is_empty()
+				or not (document["claimed_events"][key] is bool)
+				or document["claimed_events"][key] != true
+			):
 				return _failure("invalid_claimed_events", "取得済みイベントの記録が不正です。")
 	var normalized := document.duplicate(true)
 	normalized["schema_version"] = 1

@@ -232,6 +232,15 @@ class MapItemEventTests(unittest.TestCase):
         )
         self.assertEqual(broken["error"], "invalid_claimed_events")
         self.assertEqual(self.items.read_bytes(), broken_before)
+        # 値が数値の記録は、実行時エラーにならず invalid_claimed_events で止まります。
+        document["claimed_events"] = {"greenwood/orange_tree": 1}
+        self.items.write_text(json.dumps(document), encoding="utf-8")
+        number_before = self.items.read_bytes()
+        (number_value,) = self.run_actions(
+            {"kind": "give_once", "spec": {"item_id": "orange", "once": True}, "claim_key": "greenwood/orange_tree"}
+        )
+        self.assertEqual(number_value["error"], "invalid_claimed_events")
+        self.assertEqual(self.items.read_bytes(), number_before)
 
 
 # {
@@ -330,6 +339,30 @@ class FieldGiveItemTests(unittest.TestCase):
         _, reloaded = self.run_actions(open_map, tree)
         self.assertEqual(reloaded, second)
         self.assertEqual(self.document()["items"]["orange"], before + 1)
+
+    # {
+    #   責務: [test_single_give_item_shows_body_once: 検証: give_item単独のイベントは入手文と取得済み文を1回だけ表示します]
+    #   処理: [1: 同じidのgive_item単独イベントを2回処理し、表示文が入手文、次に取得済み文の1回だけであることを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_single_give_item_shows_body_once(self) -> None:
+        event = {
+            "type": "give_item",
+            "id": "orange_tree",
+            "text": "みかんを1個手に入れた。",
+            "item_id": "orange",
+            "quantity": 1,
+            "once": True,
+            "claimed_text": "もう実は残っていない。",
+        }
+        _, first, second = self.run_actions(
+            {"kind": "open", "map_id": "greenwood"},
+            {"kind": "raw_event", "event": event},
+            {"kind": "raw_event", "event": event},
+        )
+        self.assertEqual(first, "みかんを1個手に入れた。")
+        self.assertEqual(second, "もう実は残っていない。")
 
     # {
     #   責務: [test_missing_ids_give_nothing_and_show_reason: 検証: イベントIDまたはマップIDが取れない場合は入手せず理由を出します]
