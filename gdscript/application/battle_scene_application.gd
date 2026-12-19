@@ -12,6 +12,7 @@
 #     _enemy_skill: 敵の手番で使うスキルidを返す関数
 #     _roll: 0以上1以下の乱数を返す関数
 #     _inventory: 道具の消費を保存する所持品。渡されない戦闘ではnull
+#     _fruit_items: 果物の使用に使う検証済みカタログのitems辞書。未設定なら空
 #     _ticket: 入力を待っている味方の行動予約
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
@@ -43,6 +44,7 @@ var _session: RefCounted
 var _enemy_skill: Callable
 var _roll: Callable
 var _inventory: RefCounted
+var _fruit_items: Dictionary = {}
 var _ticket: Dictionary = {}
 var _started := false
 var _waiting := false
@@ -306,6 +308,103 @@ func _use_item() -> void:
 	else:
 		log_lines.append("みかんを分けた。パーティのHPが回復した。")
 	_advance()
+
+
+# {
+#   責務: [set_fruit_catalog: 果物の使用に使う検証済みカタログのitems辞書を設定します]
+#   処理: [1: 辞書を複製して保持します]
+#   引数: [items: FruitCatalog.validateが返したitems辞書（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func set_fruit_catalog(items: Dictionary) -> void:
+	_fruit_items = items.duplicate(true)
+
+
+# {
+#   責務: [use_fruit: 予約・行動者・対象の検査、所持品の消費、回復の順で、果物を味方1体へ一個使います]
+#   処理: [
+#     1: 入力待ちでなければ何もせず拒否します
+#     2: 何も消費せずに所持品・果物・予約と行動者・生存する味方の対象を検査します。拒否なら入力を待ち直します
+#     3: 果物を一個消費して保存します。失敗した場合は回復せずに入力を待ちます
+#     4: 回復して手番を進めます。消費後の失敗は果物を戻さずログに残します
+#   ]
+#   引数: [
+#     item_id: 使う果物のID（String）
+#     target_id: 回復する味方の個体id（String）
+#   ]
+#   戻り値: [result: okと、拒否した場合はreasonを持つ辞書（Dictionary）。消費後に回復できなかった場合はok=trueでexecuted=false]
+# }
+func use_fruit(item_id: String, target_id: String) -> Dictionary:
+	# 入力待ちでない間の二重実行を防ぐため、何も変えずに拒否します。
+	if not _waiting:
+		return {"ok": false, "reason": "not_waiting"}
+	_waiting = false
+	# 所持品を減らす前に、使用が受理されるかをすべて検査します。拒否時は同じ手番の入力を待ち直します。
+	var checked := _inspect_fruit(item_id, target_id)
+	if not checked["ok"]:
+		var refused := str(checked["reason"])
+		_wait_again("こうどうできません（%s）" % refused, refused)
+		return checked
+	var fruit_name := str(_fruit_items[item_id].get("name", item_id))
+	# 検査を通った後に果物を一個消費して保存します。所持不足や保存失敗では回復せずに入力を待ち直します。
+	var consumed: Dictionary = _inventory.consume(item_id)
+	if not consumed["ok"]:
+		var line := "%sを持っていない。" % fruit_name
+		if consumed["error"] != "insufficient":
+			line = "%sを使えません（%s）" % [fruit_name, str(consumed.get("message", consumed["error"]))]
+		_wait_again(line, str(consumed["error"]))
+		return {"ok": false, "reason": str(consumed["error"])}
+	# 消費の保存後に、Sessionの入口へ好みを反映した単体回復を依頼します。
+	var used: Dictionary = _session.resolve_fruit(
+		{"ticket": _ticket, "item_id": item_id, "target_id": target_id}, _fruit_items
+	)
+	# 消費後に回復できなかった場合は、保存済みの消費を戻さず、理由を利用者へ見せます。
+	if not used["ok"] or not used["executed"]:
+		var reason := _reason_of(used)
+		var lost := "%sは減りましたが、回復できませんでした（%s）" % [fruit_name, reason]
+		# 予約が使われていない拒否は同じ手番の入力待ちに戻し、予約が消えた場合は手番を進めます。
+		if not used["ok"]:
+			_wait_again(lost, reason)
+			return {"ok": false, "reason": reason}
+		log_lines.append(lost)
+		_advance()
+		return {"ok": true, "executed": false}
+	# 実際に回復した量を、対象の名前とともにログへ残して手番を進めます。
+	var healed: int = int(used["healed"][0]["healed"])
+	var target_name := _name_of(_member(_session.snapshot(), "allies", target_id))
+	log_lines.append("%sを%sに使った。HPが%d回復した。" % [fruit_name, target_name, healed])
+	_advance()
+	return {"ok": true, "executed": true}
+
+
+# {
+#   責務: [_inspect_fruit: 所持品を消費する前に、果物の使用が受理されるかを検査します]
+#   処理: [
+#     1: 所持品の有無を確認します
+#     2: 果物カタログの有無と、予約と行動者を検査します
+#     3: 対象が味方に存在し、戦闘不能でないことを確認します
+#   ]
+#   引数: [
+#     item_id: 果物のID（String）
+#     target_id: 回復する味方の個体id（String）
+#   ]
+#   戻り値: [result: ok=trueか、ok=falseとreasonを持つ辞書（Dictionary）]
+# }
+func _inspect_fruit(item_id: String, target_id: String) -> Dictionary:
+	if _inventory == null:
+		return {"ok": false, "reason": "no_inventory"}
+	if not _fruit_items.has(item_id):
+		return {"ok": false, "reason": "unknown_fruit"}
+	var checked: Dictionary = _session.inspect_party_item({"ticket": _ticket})
+	if not checked["ok"]:
+		return {"ok": false, "reason": _reason_of(checked)}
+	var target := _member(_session.snapshot(), "allies", target_id)
+	if target.is_empty():
+		return {"ok": false, "reason": "invalid_target"}
+	# 回復は生死を見ないため、戦闘不能の対象は消費の前に拒否します。
+	if not bool(target.get("alive", false)):
+		return {"ok": false, "reason": "target_dead"}
+	return {"ok": true}
 
 
 # {

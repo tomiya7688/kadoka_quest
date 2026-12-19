@@ -91,7 +91,13 @@ func start(allies: Variant, enemies: Variant, shuffle_order: Variant) -> Diction
 #   ]
 #   戻り値: [result: 全成功後の準備/数値Sessionコピー、または未開始を保持した拒否（Dictionary）]
 # }
-func start_with_statuses(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_statuses: Variant, initial_speed_multipliers: Variant = null) -> Dictionary:
+func start_with_statuses(
+	allies: Variant,
+	enemies: Variant,
+	shuffle_order: Variant,
+	initial_statuses: Variant,
+	initial_speed_multipliers: Variant = null
+) -> Dictionary:
 	return _start(allies, enemies, shuffle_order, initial_statuses, true, initial_speed_multipliers)
 
 
@@ -108,7 +114,14 @@ func start_with_statuses(allies: Variant, enemies: Variant, shuffle_order: Varia
 #   ]
 #   戻り値: [result: 準備と数値Session、または使用中の参照を変更しない拒否（Dictionary）]
 # }
-func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_statuses: Variant, with_statuses: bool, initial_speed_multipliers: Variant) -> Dictionary:
+func _start(
+	allies: Variant,
+	enemies: Variant,
+	shuffle_order: Variant,
+	initial_statuses: Variant,
+	with_statuses: bool,
+	initial_speed_multipliers: Variant
+) -> Dictionary:
 	# 戦闘呼び出し処理は、既に開始した戦闘を新しい参加者で二重に初期化する要求を拒否します。
 	if _session.snapshot()["phase"] != "not_started":
 		return {"ok": false, "reason": "already_initialized"}
@@ -119,7 +132,12 @@ func _start(allies: Variant, enemies: Variant, shuffle_order: Variant, initial_s
 	var candidate = Session.new()
 	var started: Dictionary
 	if with_statuses:
-		started = candidate.start_with_statuses(_snapshots(prepared["teams"]["allies"]), _snapshots(prepared["teams"]["enemies"]), initial_statuses, initial_speed_multipliers)
+		started = candidate.start_with_statuses(
+			_snapshots(prepared["teams"]["allies"]),
+			_snapshots(prepared["teams"]["enemies"]),
+			initial_statuses,
+			initial_speed_multipliers
+		)
 	else:
 		started = candidate.start(_snapshots(prepared["teams"]["allies"]), _snapshots(prepared["teams"]["enemies"]))
 	if not started["ok"]:
@@ -272,6 +290,19 @@ func resolve_party_item(request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [resolve_fruit: 果物の好みに応じた味方1体の回復と手番の完了を行動処理へ委譲します。所持品の消費と保存はしません]
+#   処理: [1: 初期化済みのparty_item_action.gdへ要求と果物カタログを渡し、未初期化なら拒否します]
+#   引数: [
+#     request: ticket・item_id・target_idだけを持つ果物の要求（Variant）
+#     items: 検証済みの果物カタログのitems辞書（Dictionary）
+#   ]
+#   戻り値: [result: 回復の結果とSession、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _party_item == null else _party_item.resolve_fruit(request, items)
+
+
+# {
 #   責務: [inspect_escape: 乱数を使う前の、逃げられる予約と行動者の検査を行動処理へ委譲します]
 #   処理: [1: 初期化済みのescape_action.gdへ要求を渡し、未初期化なら拒否します]
 #   引数: [request: ticketを持つ逃走の要求（Variant）]
@@ -408,6 +439,7 @@ func resolve_status_physical_skill(request: Variant) -> Dictionary:
 func statuses() -> Dictionary:
 	return _session.statuses()
 
+
 # {
 #   責務: [speeds: 所有Sessionの全参加者の速度状態を独立コピーとして読み取ります]
 #   処理: [1: Sessionの速度所有者集合の読取へ委譲します]
@@ -426,8 +458,6 @@ func speeds() -> Dictionary:
 # }
 func speed(key: Variant) -> Dictionary:
 	return _session.speed(key)
-
-
 
 
 # {
