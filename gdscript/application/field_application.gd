@@ -27,6 +27,7 @@
 #     church_registration: 教会・registration（RefCounted）
 #     church_result: 教会・処理結果（Dictionary）
 #     battle_scene: 開いている戦闘シーン。戦闘中でなければnull（Control）
+#     _resource_save_error: 直近の戦闘後のHP・MP保存に失敗した理由。成功または対象外なら空（String）
 #   ]
 # }
 extends Control
@@ -45,6 +46,7 @@ const PresetService = preload("res://application/party_presets.gd")
 const PresetView = preload("res://ui/party_preset_view.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Persistence = preload("res://application/field_persistence.gd")
+const SaveContract = preload("res://engine/field_save_contract.gd")
 const PasswordSession = preload("res://engine/password_session.gd")
 const PasswordView = preload("res://ui/password_view.gd")
 const GhostAcquisition = preload("res://application/ghost_acquisition.gd")
@@ -86,6 +88,7 @@ var church_registration: RefCounted
 var church_result: Dictionary = {}
 var chrome: Control
 var battle_scene: Control
+var _resource_save_error := ""
 
 
 # {
@@ -813,6 +816,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
+#     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -854,13 +858,18 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		order[other] = held
 	if not battle.start(allies, [built["record"]], order)["ok"]:
 		return false
+	# 保存されている現在HP・MPがある味方は、開始直後にその値へ反映します（無い味方は全快のままです）。
+	if not battle.apply_initial_resources(owned_snapshot.get("party_resources", {}))["ok"]:
+		return false
 	battle_scene = load(BATTLE_SCENE).instantiate()
 	add_child(battle_scene)
 	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
 	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
 	# 逃走は勝敗の経路を通さず、敗北の処理も呼びません。
-	battle_scene.battle_escaped.connect(_on_wild_battle_escaped)
+	battle_scene.battle_escaped.connect(_on_wild_battle_escaped.bind(battle))
+	# 味方の現在HP・MPは、決着した時点で保存します（戻る操作を待たず、保存し忘れを防ぎます）。
+	battle_scene.battle_finished.connect(_on_wild_battle_finished.bind(battle))
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
 	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
@@ -894,8 +903,51 @@ func _party_records() -> Array:
 	for entry: Dictionary in owned_snapshot.get("party", []).slice(0, 4):
 		var record: Variant = entry.get("record")
 		if record is Dictionary:
-			records.append({"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)})
+			var member := {"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)}
+			records.append(member)
 	return records
+
+
+# {
+#   責務: [_on_wild_battle_finished: 決着した戦闘の味方の現在HP・MPを、既存のセーブ保存経路で保存します]
+#   処理: [
+#     1: 保存先がない場合は何もしません
+#     2: 戦闘Sessionの味方の状態と勝者から更新を作り、保存して所有個体一覧を読み直します
+#     3: セーブが未作成（not_found）の場合は保存せず、それ以外の失敗は戻る時の表示へ残します
+#   ]
+#   引数: [
+#     winner: 勝った陣営（allies/enemies）
+#     battle: 決着した戦闘Session application
+#   ]
+#   戻り値: [result: なし。保存と表示用状態を更新します。]
+# }
+func _on_wild_battle_finished(winner: String, battle: RefCounted) -> void:
+	_save_battle_resources(battle, winner)
+
+
+# {
+#   責務: [_save_battle_resources: 戦闘Sessionの味方の現在HP・MPを保存し、失敗を表示用に保持します]
+#   処理: [
+#     1: 保存先がない場合は何もしません
+#     2: 勝者（逃走は空）に応じた更新を保存し、成功なら所有個体一覧を読み直します
+#     3: セーブ未作成（not_found）は保存対象がないので無視し、それ以外の失敗は理由を保持します
+#   ]
+#   引数: [
+#     battle: 戦闘Session application
+#     winner: 勝った陣営（allies/enemies）。逃走は空文字
+#   ]
+#   戻り値: [result: なし。保存と表示用状態を更新します。]
+# }
+func _save_battle_resources(battle: RefCounted, winner: String) -> void:
+	_resource_save_error = ""
+	if persistence == null:
+		return
+	var allies: Array = battle.snapshot()["teams"]["allies"]
+	var result: Dictionary = persistence.save_party_resources(SaveContract.battle_updates(allies, winner))
+	if result["ok"]:
+		_refresh_owned_snapshot()
+	elif result.get("error") != "not_found":
+		_resource_save_error = str(result.get("message", "HP・MPを保存できませんでした。"))
 
 
 # {
@@ -907,18 +959,26 @@ func _party_records() -> Array:
 func _on_wild_battle_return_requested(winner: String) -> void:
 	_close_battle_scene()
 	status.text = "戦闘に勝利しました。" if winner == "allies" else "戦闘に敗北しました。"
+	if not _resource_save_error.is_empty():
+		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	_refresh_view()
 
 
 # {
 #   責務: [_on_wild_battle_escaped: 味方が逃げ切った戦闘のシーンを閉じ、逃走の文言をフィールドへ出します]
-#   処理: [1: 戦闘シーンを取り除き、逃走の文言を設定して表示を更新します（敗北の処理は通しません）]
-#   引数: []
+#   処理: [
+#     1: 逃走時点の味方の現在HP・MPを保存します（敗北の処理は通しません）
+#     2: 戦闘シーンを取り除き、逃走の文言を設定して表示を更新します
+#   ]
+#   引数: [battle: 逃走した戦闘Session application]
 #   戻り値: [result: なし（void）]
 # }
-func _on_wild_battle_escaped() -> void:
+func _on_wild_battle_escaped(battle: RefCounted) -> void:
+	_save_battle_resources(battle, "")
 	_close_battle_scene()
 	status.text = "戦闘から逃げ切った。"
+	if not _resource_save_error.is_empty():
+		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	_refresh_view()
 
 

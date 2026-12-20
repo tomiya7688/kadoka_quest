@@ -6,6 +6,8 @@ extends RefCounted
 ## Pure field save validation/serialization, preserving unrelated state keys.
 
 const Rules = preload("res://engine/field_engine.gd")
+# 戦闘後の味方の現在HP・MPを個体idごとに持つセーブ内のキー。無い場合は能力値の全快として読みます。
+const RESOURCES_KEY := "party_resources"
 const DEFAULT_STATE := {
 	"schema_version": 1,
 	"map_id": "starting_town",
@@ -88,6 +90,78 @@ static func validate_location(
 	if move["kind"] != "moved":
 		return {"ok": false, "error": "blocked_position", "message": "復元座標へ移動できません: " + move["reason"]}
 	return {"ok": true}
+
+
+# {
+#   責務: [party_resources: セーブ状態から、検証に通る味方の現在HP・MPだけを個体idごとに取り出します]
+#   処理: [
+#     1: party_resourcesが辞書でなければ空を返します（旧セーブはここで全快扱いになります）
+#     2: 値がhp・mpを持つ非負整数の辞書の項目だけを複製して返し、不正な項目は捨てます
+#   ]
+#   引数: [state: セーブ状態（Dictionary）]
+#   戻り値: [result: 個体idから{hp, mp}への辞書（Dictionary）]
+# }
+static func party_resources(state: Dictionary) -> Dictionary:
+	var stored: Variant = state.get(RESOURCES_KEY)
+	var resources: Dictionary = {}
+	if not stored is Dictionary:
+		return resources
+	for id: Variant in stored:
+		var entry: Variant = stored[id]
+		if not id is String or not entry is Dictionary:
+			continue
+		var hp: Variant = entry.get("hp")
+		var mp: Variant = entry.get("mp")
+		if _integer(hp) and _integer(mp) and float(hp) >= 0 and float(mp) >= 0:
+			resources[id] = {"hp": int(hp), "mp": int(mp)}
+	return resources
+
+
+# {
+#   責務: [battle_updates: 戦闘の終わりの味方の状態から、セーブへ反映する現在HP・MPの更新を作ります]
+#   処理: [
+#     1: 敗北では、教会復活が未移植のため、参加した味方の保存値を消して全快に戻す更新（null）にします
+#     2: 勝利と逃走では、各味方の現在HPを1以上、現在MPをそのまま保存する更新にします（戦闘不能は1で持ち越します）
+#   ]
+#   引数: [
+#     allies: 戦闘終了時の味方のsnapshot（identity・hp・mpを持つ辞書）の配列（Array）
+#     winner: 勝者（allies/enemies）。逃走など勝敗なしは空文字（String）
+#   ]
+#   戻り値: [result: 個体idから{hp, mp}またはnull（保存値の削除）への辞書（Dictionary）]
+# }
+static func battle_updates(allies: Array, winner: String) -> Dictionary:
+	var updates: Dictionary = {}
+	for member: Dictionary in allies:
+		var id: String = member["identity"]["id"]
+		if winner == "enemies":
+			updates[id] = null
+		else:
+			updates[id] = {"hp": maxi(1, int(member["hp"])), "mp": maxi(0, int(member["mp"]))}
+	return updates
+
+
+# {
+#   責務: [apply_resources: セーブ状態の現在HP・MPへ更新を反映した新しい状態を返し、他の項目は保持します]
+#   処理: [
+#     1: 元の状態を複製し、既存の検証済み保存値へ更新を重ねます
+#     2: 更新値がnullの個体は保存値を削除します
+#   ]
+#   引数: [
+#     base: 元のセーブ状態（Dictionary）
+#     updates: 個体idから{hp, mp}またはnullへの辞書（Dictionary）
+#   ]
+#   戻り値: [result: party_resourcesを更新した、元と独立した状態（Dictionary）]
+# }
+static func apply_resources(base: Dictionary, updates: Dictionary) -> Dictionary:
+	var state := base.duplicate(true)
+	var resources := party_resources(state)
+	for id: String in updates:
+		if updates[id] == null:
+			resources.erase(id)
+		else:
+			resources[id] = {"hp": int(updates[id]["hp"]), "mp": int(updates[id]["mp"])}
+	state[RESOURCES_KEY] = resources
+	return state
 
 
 # {

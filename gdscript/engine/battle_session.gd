@@ -71,7 +71,9 @@ func start(allies: Variant, enemies: Variant) -> Dictionary:
 #   ]
 #   戻り値: [result: 従来形式の独立した数値session、または未開始を保持した拒否（Dictionary）]
 # }
-func start_with_statuses(allies: Variant, enemies: Variant, initial_statuses: Variant, initial_speed_multipliers: Variant = null) -> Dictionary:
+func start_with_statuses(
+	allies: Variant, enemies: Variant, initial_statuses: Variant, initial_speed_multipliers: Variant = null
+) -> Dictionary:
 	var prepared := _prepare_start(allies, enemies)
 	if not prepared["ok"]:
 		return prepared
@@ -152,6 +154,7 @@ func _commit_start(prepared: Dictionary, statuses: RefCounted, speeds: RefCounte
 func statuses() -> Dictionary:
 	return {} if _statuses == null else _statuses.snapshot()
 
+
 # {
 #   責務: [speeds: 専用開始で保持する全参加者の速度状態を、数値資源とは別の独立コピーで返します]
 #   処理: [1: 速度所有者がなければ空辞書、専用開始済みなら所有者集合のコピーを返します]
@@ -174,8 +177,6 @@ func speed(key: Variant) -> Dictionary:
 	if _speeds == null:
 		return _failure("speed_not_configured")
 	return _speeds.read(key)
-
-
 
 
 # {
@@ -210,8 +211,12 @@ func apply_status_cure(ticket: Variant, target: Variant, request: Variant) -> Di
 	var checked := _check_claimed_update_ticket(ticket)
 	if not checked["ok"]:
 		return checked
-	return _status_updates.cure(_pending["ticket"], target, request,
-		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive())
+	return _status_updates.cure(
+		_pending["ticket"],
+		target,
+		request,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
 
 
 # {
@@ -229,8 +234,12 @@ func apply_status_application(ticket: Variant, target: Variant, request: Variant
 	var checked := _check_claimed_update_ticket(ticket)
 	if not checked["ok"]:
 		return checked
-	return _status_updates.apply(_pending["ticket"], target, request,
-		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive())
+	return _status_updates.apply(
+		_pending["ticket"],
+		target,
+		request,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
 
 
 # {
@@ -248,8 +257,12 @@ func apply_speed_multiplier(ticket: Variant, target: Variant, request: Variant) 
 	var checked := _check_claimed_update_ticket(ticket)
 	if not checked["ok"]:
 		return checked
-	return _speed_update.apply(_pending["ticket"], target, request,
-		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive())
+	return _speed_update.apply(
+		_pending["ticket"],
+		target,
+		request,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
 
 
 # {
@@ -277,16 +290,28 @@ func apply_end_turn_status(key: Variant) -> Dictionary:
 	if not owner.alive():
 		return {"ok": true, "applied": false, "reason": "target_not_alive"}
 	var member: Dictionary = owner.snapshot()
-	var quoted := EndTurn.quote_end_turn({"current_hp": member["hp"], "max_hp": member["stats"]["hp"],
-		"status_effects": _statuses.read(key)["snapshot"]["status_effects"]})
+	var quoted := EndTurn.quote_end_turn(
+		{
+			"current_hp": member["hp"],
+			"max_hp": member["stats"]["hp"],
+			"status_effects": _statuses.read(key)["snapshot"]["status_effects"]
+		}
+	)
 	if not quoted["ok"]:
 		return quoted
 	var damaged: Dictionary = owner.take_damage(quoted["total"])
 	if not damaged["ok"]:
 		return damaged
 	_end_turn_rounds[key["side"]][key["id"]] = _round
-	return {"ok": true, "applied": true, "scope": "status_end_turn_apply", "entries": quoted["entries"],
-		"total": quoted["total"], "hp": damaged["hp"], "alive": damaged["alive"]}
+	return {
+		"ok": true,
+		"applied": true,
+		"scope": "status_end_turn_apply",
+		"entries": quoted["entries"],
+		"total": quoted["total"],
+		"hp": damaged["hp"],
+		"alive": damaged["alive"]
+	}
 
 
 # {
@@ -304,7 +329,6 @@ func _check_claimed_update_ticket(ticket: Variant) -> Dictionary:
 	return {"ok": true} if _pending["stage"] == "claimed" else _failure("pending_not_claimed")
 
 
-
 # {
 #   責務: [snapshot: 戦闘段階・ラウンド・行動順・予約・両陣営資源を内部状態と独立した辞書で返します]
 #   処理: [1: 戦闘段階・ラウンド・行動順・予約・両陣営資源を内部状態と独立した辞書で返します]
@@ -312,9 +336,15 @@ func _check_claimed_update_ticket(ticket: Variant) -> Dictionary:
 #   戻り値: [result: 内部状態から独立した戦闘段階・予約・参加者資源の辞書（Dictionary）]
 # }
 func snapshot() -> Dictionary:
-	return {"phase": _phase, "round": _round, "cursor": _cursor, "order": _order.duplicate(true),
+	return {
+		"phase": _phase,
+		"round": _round,
+		"cursor": _cursor,
+		"order": _order.duplicate(true),
 		"pending": null if _pending.is_empty() else _pending.duplicate(true),
-		"teams": _snapshots(), "scope": "base_battle_cursor"}
+		"teams": _snapshots(),
+		"scope": "base_battle_cursor"
+	}
 
 
 # {
@@ -361,8 +391,15 @@ func _plan_round(teams: Dictionary, shuffle_order: Variant) -> Dictionary:
 		return Order.plan(teams["allies"], teams["enemies"], shuffle_order)
 	# ラウンド要求へ外部倍率を持ち込まず、開始時に独立保持した全参加者の現在倍率を読みます。
 	var multipliers: Dictionary = _speeds.multipliers()
-	return StatusOrder.plan({"allies": teams["allies"], "enemies": teams["enemies"],
-		"statuses": _statuses.snapshot()["teams"], "speed_multipliers": multipliers, "shuffle_order": shuffle_order})
+	return StatusOrder.plan(
+		{
+			"allies": teams["allies"],
+			"enemies": teams["enemies"],
+			"statuses": _statuses.snapshot()["teams"],
+			"speed_multipliers": multipliers,
+			"shuffle_order": shuffle_order
+		}
+	)
 
 
 # {
@@ -391,10 +428,15 @@ func next_actor() -> Dictionary:
 			skipped.append(_order[_cursor].duplicate(true))
 			_cursor += 1
 			continue
-		_pending = {"ticket": {"round": _round, "slot": _cursor, "actor": _order[_cursor].duplicate(true)},
-			"stage": "offered"}
-		return {"ok": true, "status": "offered", "pending": _pending.duplicate(true),
-			"eligibility": checked, "skipped": skipped, "can_execute": false}
+		_pending = {"ticket": {"round": _round, "slot": _cursor, "actor": _order[_cursor].duplicate(true)}, "stage": "offered"}
+		return {
+			"ok": true,
+			"status": "offered",
+			"pending": _pending.duplicate(true),
+			"eligibility": checked,
+			"skipped": skipped,
+			"can_execute": false
+		}
 	_end_round("round_finished" if _both_sides_alive() else "stopped")
 	return {"ok": true, "status": _phase, "skipped": skipped, "can_execute": false}
 
@@ -475,6 +517,51 @@ func finish(ticket: Variant) -> Dictionary:
 func take_damage(key: Variant, amount: Variant) -> Dictionary:
 	var checked := _resolve(key)
 	return checked if not checked["ok"] else _by_id[key["side"]][key["id"]].take_damage(amount)
+
+
+# {
+#   責務: [apply_initial_resources: 開始直後の味方へ、保存されていた現在HP・MPを既存のダメージ・MP支払いで反映します]
+#   処理: [
+#     1: 味方ごとに、保存値のHPを1以上最大HP以下、MPを0以上最大MP以下へ、浮動小数点のまま丸めてから整数にします
+#     2: 最大値との差を、資源所有者のtake_damageとpay_mpで適用します（開始の「全快のみ」の契約は変えません）
+#     3: 保存値のない味方と、非負整数でない保存値は何もせず全快のままにします
+#   ]
+#   引数: [resources: 個体idから{hp, mp}への辞書（Dictionary）]
+#   戻り値: [result: 成功ok、または未開始・資源所有者の拒否（Dictionary）]
+# }
+func apply_initial_resources(resources: Dictionary) -> Dictionary:
+	if _phase == "not_started":
+		return _failure("not_started")
+	for state: RefCounted in _teams["allies"]:
+		var member: Dictionary = state.snapshot()
+		var saved: Variant = resources.get(member["identity"]["id"])
+		if not saved is Dictionary or not _count(saved.get("hp")) or not _count(saved.get("mp")):
+			continue
+		# 巨大な保存値を先にint化すると丸めの前に溢れるため、浮動小数点のまま上下限で丸めてから整数にします
+		var hp: int = int(clampf(float(saved["hp"]), 1.0, float(member["stats"]["hp"])))
+		var mp: int = int(clampf(float(saved["mp"]), 0.0, float(member["stats"]["mp"])))
+		var damaged: Dictionary = state.take_damage(member["stats"]["hp"] - hp)
+		if not damaged["ok"]:
+			return damaged
+		var paid: Dictionary = state.pay_mp(member["stats"]["mp"] - mp)
+		if not paid["ok"]:
+			return paid
+	return {"ok": true}
+
+
+# {
+#   責務: [_count: 保存値が有限な非負整数かを判定します]
+#   処理: [1: 数値で、有限、整数、0以上であれば真を返します（bool・文字列は偽）]
+#   引数: [value: 判定する値（Variant）]
+#   戻り値: [result: 非負整数なら真（bool）]
+# }
+static func _count(value: Variant) -> bool:
+	return (
+		(value is int or value is float)
+		and is_finite(float(value))
+		and float(value) >= 0
+		and float(value) == floorf(float(value))
+	)
 
 
 # {
@@ -644,12 +731,21 @@ func _check_ticket(ticket: Variant) -> Dictionary:
 		return _failure("invalid_ticket")
 	for key in ["round", "slot"]:
 		var value: Variant = ticket.get(key)
-		if not (value is int or value is float) or not is_finite(float(value)) \
-			or value < 0 or value > State.MAX_EXACT_INTEGER or float(value) != floorf(float(value)):
+		if (
+			not (value is int or value is float)
+			or not is_finite(float(value))
+			or value < 0
+			or value > State.MAX_EXACT_INTEGER
+			or float(value) != floorf(float(value))
+		):
 			return _failure("invalid_ticket")
 	# JSON.parseの整数値floatと内部intは同じ予約番号として照合し、小数/真偽値は上の検証で拒否します。
-	if _pending.is_empty() or int(ticket["round"]) != _pending["ticket"]["round"] \
-		or int(ticket["slot"]) != _pending["ticket"]["slot"] or ticket["actor"] != _pending["ticket"]["actor"]:
+	if (
+		_pending.is_empty()
+		or int(ticket["round"]) != _pending["ticket"]["round"]
+		or int(ticket["slot"]) != _pending["ticket"]["slot"]
+		or ticket["actor"] != _pending["ticket"]["actor"]
+	):
 		return _failure("ticket_not_pending")
 	return {"ok": true}
 

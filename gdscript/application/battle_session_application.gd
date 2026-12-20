@@ -484,6 +484,16 @@ func snapshot() -> Dictionary:
 
 
 # {
+#   責務: [apply_initial_resources: 開始直後の味方へ、保存されていた現在HP・MPの反映をbattle_session.gdの戦闘状態へ委譲します]
+#   処理: [1: 保存値の丸めと反映を戦闘状態へ渡します（HP・MPの更新はここで行いません）]
+#   引数: [resources: 個体idから{hp, mp}への辞書（Dictionary）]
+#   戻り値: [result: 成功ok、または戦闘状態の拒否（Dictionary）]
+# }
+func apply_initial_resources(resources: Dictionary) -> Dictionary:
+	return _session.apply_initial_resources(resources)
+
+
+# {
 #   責務: [_snapshots: 準備済みの参加個体から、battle_session.gdの戦闘状態の初期化に渡す戦闘資源辞書だけを順に取り出します]
 #   処理: [1: 各参加個体のsnapshotを列へ追加し、装備や習得スキルの情報を戦闘資源の列へ混在させません]
 #   引数: [members: snapshot・装備・習得スキルなどを持つ準備済み参加個体の列（Array）]
