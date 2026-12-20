@@ -13,6 +13,7 @@
 #     profile_name: プロファイル・名前
 #     owned_snapshot: owned・独立した状態の写し（Dictionary）
 #     roster_view: 所有個体台帳・表示（PanelContainer）
+#     inventory_view: 所持品画面（PanelContainer）
 #     party_view: パーティ・表示（PanelContainer）
 #     party_editor: パーティ・editor（RefCounted）
 #     presets: プリセット一覧（RefCounted）
@@ -37,6 +38,7 @@ const Keyboard = preload("res://ui/field_input.gd")
 const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
+const InventoryView = preload("res://ui/inventory_view.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -69,6 +71,7 @@ var persistence: RefCounted
 var profile_name := "default"
 var owned_snapshot: Dictionary = {"records": {}, "party": [], "warnings": []}
 var roster_view: PanelContainer
+var inventory_view: PanelContainer
 var party_view: PanelContainer
 var party_editor: RefCounted
 var presets: RefCounted
@@ -133,6 +136,7 @@ func _create_ui() -> void:
 	title = chrome.title
 	status = chrome.status
 	chrome.roster_requested.connect(open_owned_roster)
+	chrome.inventory_requested.connect(open_inventory)
 	chrome.save_requested.connect(save_current_position)
 	chrome.load_requested.connect(load_saved_position)
 	# モーダルの保存・選択契約は既存のシグナル接続を維持します。
@@ -142,6 +146,11 @@ func _create_ui() -> void:
 	roster_view.hide()
 	roster_view.edit_requested.connect(begin_party_edit)
 	roster_view.close_requested.connect(roster_view.hide)
+	inventory_view = InventoryView.new()
+	add_child(inventory_view)
+	PixelTheme.place_modal(inventory_view)
+	inventory_view.hide()
+	inventory_view.close_requested.connect(inventory_view.hide)
 	party_view = PartyView.new()
 	add_child(party_view)
 	PixelTheme.place_modal(party_view)
@@ -167,7 +176,7 @@ func _create_ui() -> void:
 	password_view.backspace_requested.connect(backspace_password)
 	password_view.submit_requested.connect(submit_password)
 	password_view.cancel_requested.connect(cancel_password)
-	for modal in [roster_view, party_view, preset_view, password_view]:
+	for modal in [roster_view, inventory_view, party_view, preset_view, password_view]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
 	_sync_modal_controls()
@@ -184,7 +193,9 @@ func _create_ui() -> void:
 # }
 func _sync_modal_controls() -> void:
 	# ヘッダーが見えていても、モーダルの外へ別の画面を重ねないようにします。
-	chrome.menu_button.disabled = roster_view.visible or party_view.visible or preset_view.visible or password_view.visible
+	chrome.menu_button.disabled = (
+		roster_view.visible or inventory_view.visible or party_view.visible or preset_view.visible or password_view.visible
+	)
 	# モーダルを閉じるボタンを方向キーで選んでも、探索位置や向きは変更しません。
 	if not chrome.menu_button.disabled and not chrome.menu.visible:
 		keyboard.suppress_held_movement()
@@ -306,6 +317,7 @@ func _process(delta: float) -> void:
 		or battle_scene != null
 		or password_session.active
 		or roster_view.visible
+		or inventory_view.visible
 		or party_view.visible
 		or preset_view.visible
 		or chrome.menu.visible
@@ -340,6 +352,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or password_session.active
 		or party_view.visible
 		or roster_view.visible
+		or inventory_view.visible
 		or preset_view.visible
 		or chrome.menu.visible
 	):
@@ -390,6 +403,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if password_session.active:
 		if event is InputEventKey and event.pressed and password_view.handle_key(event):
+			get_viewport().set_input_as_handled()
+		return
+	if inventory_view.visible:
+		# 所持品画面ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				inventory_view.hide()
+				keyboard.reset()
 			get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed or persistence == null:
@@ -486,6 +507,26 @@ func open_owned_roster() -> void:
 	roster_view.show_snapshot(owned_snapshot)
 	roster_view.show()
 	roster_view.edit_button.grab_focus.call_deferred()
+
+
+# {
+#   責務: [open_inventory: 所持品画面を開き、保存済みの所持品を読み直して一覧へフォーカスを移します。]
+#   処理: [
+#     1: 暗号入力中や保存先が未接続の間は何もしません
+#     2: メニューと会話を閉じ、所持品の読込先を現在のセーブへ設定して表示します
+#   ]
+#   引数: []
+#   戻り値: [result: なし。画面状態を更新します。]
+# }
+func open_inventory() -> void:
+	if password_session.active or persistence == null:
+		return
+	chrome.close_menu()
+	chrome.dialogue.hide()
+	inventory_view.configure(Inventory.new(persistence.store, persistence.profile_name), repository.root)
+	inventory_view.refresh()
+	inventory_view.show()
+	inventory_view.item_list.grab_focus.call_deferred()
 
 
 # {
