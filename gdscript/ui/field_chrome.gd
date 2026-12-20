@@ -18,6 +18,7 @@ extends Control
 const Style = preload("res://ui/pixel_theme.gd")
 const NOTICE_SECONDS := 6.0
 signal roster_requested
+signal inventory_requested
 signal save_requested
 signal load_requested
 signal choice_selected(index: int)
@@ -34,6 +35,7 @@ var menu_actions: Array[Control] = []
 var notice_text := ""
 var notice_remaining := 0.0
 
+
 # {
 #   責務: [_process: 結果欄の通知を表示してからの経過時間を進めます。]
 #   処理: [1: 描画フレームの経過秒数をadvance_noticeへ渡します。]
@@ -42,6 +44,7 @@ var notice_remaining := 0.0
 # }
 func _process(delta: float) -> void:
 	advance_notice(delta)
+
 
 # {
 #   責務: [advance_notice: 結果欄の通知を一時表示にし、決めた秒数を過ぎたら空にして、世界の表示面積を広げます。]
@@ -62,6 +65,7 @@ func advance_notice(delta: float) -> void:
 	if notice_remaining <= 0.0:
 		status.text = ""
 		notice_text = ""
+
 
 # {
 #   責務: [_ready: フィールドに重ねるHUDと閉じた操作パネルを作ります。]
@@ -104,6 +108,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_dialogue()
 
+
 # {
 #   責務: [_build_menu: フィールドの操作を選べるメニューと操作説明を作ります。]
 #   処理: [
@@ -121,9 +126,34 @@ func _build_menu() -> void:
 	var heading := Label.new()
 	heading.text = "KADOKA QUEST  /  メニュー"
 	column.add_child(heading)
-	_add_menu_action(column, "なかま・パーティ", func(): close_menu(); roster_requested.emit())
-	_add_menu_action(column, "冒険を保存する", func(): close_menu(); save_requested.emit())
-	_add_menu_action(column, "保存した冒険を読む", func(): close_menu(); load_requested.emit())
+	_add_menu_action(
+		column,
+		"なかま・パーティ",
+		func():
+			close_menu()
+			roster_requested.emit()
+	)
+	_add_menu_action(
+		column,
+		"冒険を保存する",
+		func():
+			close_menu()
+			save_requested.emit()
+	)
+	_add_menu_action(
+		column,
+		"保存した冒険を読む",
+		func():
+			close_menu()
+			load_requested.emit()
+	)
+	_add_menu_action(
+		column,
+		"もちもの",
+		func():
+			close_menu()
+			inventory_requested.emit()
+	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
 	var help := Label.new()
 	help.text = "フィールドでは矢印 / WASDで移動し、Enter / Space / Eで正面を調べてください。\nメニューではTab / 矢印で選び、Enterで決定、Escで戻ってください。\nショートカット: F5 保存 / F9 読込 / F6 なかま\nGodot版の戦闘画面・個体編集・AI編集はまだ利用できません。"
@@ -132,6 +162,7 @@ func _build_menu() -> void:
 	column.add_child(help)
 	Style.cycle_focus(menu_actions)
 	menu.hide()
+
 
 # {
 #   責務: [_add_menu_action: 操作メニューへ意味付きコールバックを持つボタンを追加します。]
@@ -148,6 +179,7 @@ func _add_menu_action(column: VBoxContainer, label: String, action: Callable) ->
 	button.pressed.connect(action)
 	column.add_child(button)
 	menu_actions.append(button)
+
 
 # {
 #   責務: [_build_dialogue: 話者名と長文スクロールを持つ独立した会話パネルを作ります。]
@@ -177,6 +209,7 @@ func _build_dialogue() -> void:
 	dismiss_button.pressed.connect(close_dialogue)
 	column.add_child(dismiss_button)
 	dialogue.hide()
+
 
 # {
 #   責務: [show_dialogue: 会話結果の話者・本文・選択肢を専用パネルへ表示します。]
@@ -218,6 +251,7 @@ func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
 		Style.cycle_focus(buttons)
 		buttons[0].grab_focus.call_deferred()
 
+
 # {
 #   責務: [choices_open: 会話の選択肢が表示中で、利用者の方向入力が選択へ向いているかを返します。]
 #   処理: [1: 会話パネルが見えていて選択肢ボタンが一つ以上あるかを返します。]
@@ -226,6 +260,7 @@ func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
 # }
 func choices_open() -> bool:
 	return dialogue.visible and dialogue_choices.get_child_count() > 0
+
 
 # {
 #   責務: [_select_choice: 会話の選択肢が選ばれたことを通知し、会話パネルを閉じます。]
@@ -238,6 +273,7 @@ func _select_choice(index: int) -> void:
 	choice_selected.emit(index)
 	close_dialogue()
 
+
 # {
 #   責務: [close_dialogue: 会話パネルを隠し、会話中に持っていた入力フォーカスを解放します。]
 #   処理: [1: 現在のControlフォーカスを解放して会話パネルを隠します。]
@@ -248,6 +284,7 @@ func close_dialogue() -> void:
 	# 会話で持っていたフォーカスを外してから隠し、次の画面へ残さないようにします。
 	get_viewport().gui_release_focus()
 	dialogue.hide()
+
 
 # {
 #   責務: [toggle_menu: 操作メニューを開閉し、開いた場合は先頭ボタンへフォーカスします。]
@@ -265,6 +302,7 @@ func toggle_menu() -> void:
 	else:
 		menu.show()
 		menu_actions[0].grab_focus.call_deferred()
+
 
 # {
 #   責務: [close_menu: 探索を再開できるようメニューと入力フォーカスを閉じます。]
