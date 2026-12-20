@@ -141,6 +141,22 @@ static func battle_updates(allies: Array, winner: String) -> Dictionary:
 
 
 # {
+#   責務: [heal_updates: 回復施設で、セーブ済みの全味方を全快へ戻す更新を作ります]
+#   処理: [
+#     1: セーブ状態の検証済み保存値（party_resources）の個体idを全て取り出します
+#     2: 各個体を保存値の削除（null）にします。保存値の無い味方は元々全快なので含めません
+#   ]
+#   引数: [state: セーブ状態（Dictionary）]
+#   戻り値: [result: 個体idからnull（保存値の削除）への辞書。保存値が無ければ空（Dictionary）]
+# }
+static func heal_updates(state: Dictionary) -> Dictionary:
+	var updates: Dictionary = {}
+	for id: String in party_resources(state):
+		updates[id] = null
+	return updates
+
+
+# {
 #   責務: [apply_resources: セーブ状態の現在HP・MPへ更新を反映した新しい状態を返し、他の項目は保持します]
 #   処理: [
 #     1: 元の状態を複製し、既存の検証済み保存値へ更新を重ねます
