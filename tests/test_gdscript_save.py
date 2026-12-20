@@ -1,4 +1,5 @@
 """Isolated real-Godot field persistence, old Python format compatibility and failure safety."""
+
 # {
 #   責務: [test_gdscript_save: Isolated real-Godot field persistence, old Python format compatibility and failure safety.]
 #   フィールド: []
@@ -109,14 +110,31 @@ class GDScriptSaveTests(unittest.TestCase):
         fixture = self.content / "probe.json"
         fixture.write_text(json.dumps({"actions": actions or [], "names": names or []}), encoding="utf-8")
         environment = dict(
-            os.environ, KADOKA_CONTENT_ROOT=str(self.content), KADOKA_SAVE_DIR=str(self.legacy_root),
-            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.save_root), KADOKA_GDSCRIPT_SAVE_NAME=name,
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_SAVE_DIR=str(self.legacy_root),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.save_root),
+            KADOKA_GDSCRIPT_SAVE_NAME=name,
         )
         result = subprocess.run(
-            [str(GODOT), "--headless", "--path", str(ROOT / "gdscript"),
-             "--script", "res://tests/run_save_probe.gd", "--", str(fixture)],
-            cwd=self.content, env=environment, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=30, check=False,
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_save_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
@@ -142,12 +160,14 @@ class GDScriptSaveTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_f5_save_f9_reload_and_new_process_restore_position_and_direction(self) -> None:
-        observations = self.probe([
-            {"kind": "open", "map_id": "fresh_forest", "entry": {"x": 22, "y": 26, "direction": "left"}},
-            {"kind": "key", "key": "F5"},
-            {"kind": "open", "map_id": "starting_town"},
-            {"kind": "key", "key": "F9"},
-        ])["observations"]
+        observations = self.probe(
+            [
+                {"kind": "open", "map_id": "fresh_forest", "entry": {"x": 22, "y": 26, "direction": "left"}},
+                {"kind": "key", "key": "F5"},
+                {"kind": "open", "map_id": "starting_town"},
+                {"kind": "key", "key": "F9"},
+            ]
+        )["observations"]
         expected = ("fresh_forest", 22, 26, "left")
         self.assertEqual(self.pose(observations[-1]), expected)
         self.assertTrue(observations[2]["status"].startswith("保存しました"))
@@ -155,7 +175,7 @@ class GDScriptSaveTests(unittest.TestCase):
         self.assertEqual(self.pose(self.probe()["observations"][0]), expected)
         loaded = StateStore(self.profile() / "state.json").load()
         self.assertEqual(loaded["player"], {"x": 22, "y": 26, "direction": "left"})
-        self.assertEqual(loaded["inventory"], DEFAULT_STATE["inventory"])
+        self.assertEqual(loaded["inventory"], {})
         for folder in ("monsters", "items", "parties"):
             self.assertTrue((self.profile() / folder).is_dir())
 
@@ -169,7 +189,8 @@ class GDScriptSaveTests(unittest.TestCase):
         state = self.state(
             current_party=["hero_01", "ball_01"],
             player={"x": 18, "y": 14, "mod_player": "保持"},
-            flags={"quest_extra": True}, mod_state={"nested": [1, "残す", False]},
+            flags={"quest_extra": True},
+            mod_state={"nested": [1, "残す", False]},
         )
         profile = self.seed(state)
         files = {
@@ -184,12 +205,14 @@ class GDScriptSaveTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         before = {relative: (profile / relative).read_bytes() for relative in files}
-        observations = self.probe([
-            {"kind": "open", "map_id": "starting_town", "entry": {"x": 18, "y": 14, "direction": "left"}},
-            {"kind": "key", "key": "F9"},
-            {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6, "direction": "right"}},
-            {"kind": "save"},
-        ])["observations"]
+        observations = self.probe(
+            [
+                {"kind": "open", "map_id": "starting_town", "entry": {"x": 18, "y": 14, "direction": "left"}},
+                {"kind": "key", "key": "F9"},
+                {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6, "direction": "right"}},
+                {"kind": "save"},
+            ]
+        )["observations"]
         self.assertEqual(self.pose(observations[2]), ("starting_town", 18, 14, "front"))
         stored = json.loads((profile / "state.json").read_text(encoding="utf-8"))
         for key in ("current_party", "flags", "mod_state", "revive_point"):
@@ -222,10 +245,14 @@ class GDScriptSaveTests(unittest.TestCase):
     # }
     def test_invalid_schema_map_and_coordinates_fail_without_overwrite(self) -> None:
         cases = [
-            self.state(schema_version=99), self.state(map_id="missing_map"),
-            self.state(player={"x": 1.5, "y": 14}), self.state(player={"x": True, "y": 14}),
-            self.state(player={"x": 999, "y": 14}), self.state(player={"x": -1, "y": 14}),
-            self.state(player={"x": 0, "y": 0}), self.state(player={"x": 25, "y": 14}),
+            self.state(schema_version=99),
+            self.state(map_id="missing_map"),
+            self.state(player={"x": 1.5, "y": 14}),
+            self.state(player={"x": True, "y": 14}),
+            self.state(player={"x": 999, "y": 14}),
+            self.state(player={"x": -1, "y": 14}),
+            self.state(player={"x": 0, "y": 0}),
+            self.state(player={"x": 25, "y": 14}),
             self.state(player={"x": 18, "y": 14, "direction": "invalid"}),
         ]
         for index, state in enumerate(cases):
@@ -261,9 +288,13 @@ class GDScriptSaveTests(unittest.TestCase):
         self.probe([{"kind": "save"}], "一つ目")
         other = self.profile("一つ目") / "state.json"
         first = other.read_bytes()
-        self.probe([
-            {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6}}, {"kind": "save"},
-        ], "二つ目")
+        self.probe(
+            [
+                {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6}},
+                {"kind": "save"},
+            ],
+            "二つ目",
+        )
         self.assertEqual(other.read_bytes(), first)
         self.assertEqual((self.legacy_root / "sentinel.json").read_bytes(), before)
         self.assertEqual(sorted(path.name for path in self.legacy_root.iterdir()), ["sentinel.json"])
@@ -276,8 +307,27 @@ class GDScriptSaveTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_name_validation_matches_python_and_invalid_names_do_not_create_files(self) -> None:
-        names = ["default", "日本語セーブ", "a" * 45, "", " ", "../other", "a/b", "a\\b", "CON", "nul.txt",
-                 "COM1", "lpt9", " name", "name ", "name.", "a:b", "a?b", "a\n", ".."]
+        names = [
+            "default",
+            "日本語セーブ",
+            "a" * 45,
+            "",
+            " ",
+            "../other",
+            "a/b",
+            "a\\b",
+            "CON",
+            "nul.txt",
+            "COM1",
+            "lpt9",
+            " name",
+            "name ",
+            "name.",
+            "a:b",
+            "a?b",
+            "a\n",
+            "..",
+        ]
         manager = SaveDataManager(self.content / "name-reference")
         results = self.probe(names=names)["names"]
         for name, result in zip(names, results):
@@ -319,8 +369,13 @@ class GDScriptSaveTests(unittest.TestCase):
         before = path.read_bytes()
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateFileW.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-            ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
         ]
         kernel.CreateFileW.restype = ctypes.c_void_p
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -328,9 +383,12 @@ class GDScriptSaveTests(unittest.TestCase):
         handle = kernel.CreateFileW(str(path), 0x80000000, 3, None, 3, 0, None)
         self.assertNotEqual(handle, ctypes.c_void_p(-1).value, ctypes.get_last_error())
         try:
-            result = self.probe([
-                {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6}}, {"kind": "save"},
-            ])["observations"][-1]
+            result = self.probe(
+                [
+                    {"kind": "open", "map_id": "greenwood", "entry": {"x": 1, "y": 6}},
+                    {"kind": "save"},
+                ]
+            )["observations"][-1]
             self.assertFalse(result["outcome"])
             self.assertIn("保存失敗", result["status"])
         finally:

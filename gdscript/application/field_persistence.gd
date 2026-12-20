@@ -83,7 +83,7 @@ func save_position(session: RefCounted) -> Dictionary:
 		if not starters["ok"]:
 			return starters
 		snapshot["current_party"] = starters["members"]
-	return store.save_profile(profile_name, snapshot, previous.get("digest", ""), Contract.INITIAL_INVENTORY)
+	return store.save_profile(profile_name, snapshot, previous.get("digest", ""), {})
 
 
 # {
