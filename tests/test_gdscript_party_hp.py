@@ -74,7 +74,10 @@ class PartyHpTests(unittest.TestCase):
     # {
     #   責務: [seed_party: 二体のパーティを持つ検証用セーブを作ります]
     #   処理: [1: 個体m1・m2を作り、指定の追加項目つきのstate.jsonを作ります]
-    #   引数: [self: テストケース, extra: state.jsonへ足す項目（dict）]
+    #   引数: [
+    #     self: テストケース
+    #     extra: state.jsonへ足す項目（dict）
+    #   ]
     #   戻り値: [result: 作ったstate（dict）]
     # }
     def seed_party(self, **extra):
@@ -111,7 +114,7 @@ class PartyHpTests(unittest.TestCase):
             self.assertEqual({"hp": member["hp"], "mp": member["mp"]}, expected, "再戦は保存したHP・MPで始まる")
 
     # {
-    #   責務: [test_saved_hp_is_used_clamped_and_invalid_entries_are_ignored: 保存済みHPで戦闘が始まり、不正な項目は全快として扱われることを確認します]
+    #   責務: [test_saved_hp_is_used_and_invalid_entries_are_ignored: 保存済みHPで戦闘が始まり、不正な項目は全快として扱われることを確認します]
     #   処理: [1: m1に正常値、m2に不正値を保存した状態で戦闘を開始し、開始値を照合する]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
