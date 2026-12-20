@@ -522,7 +522,7 @@ func take_damage(key: Variant, amount: Variant) -> Dictionary:
 # {
 #   責務: [apply_initial_resources: 開始直後の味方へ、保存されていた現在HP・MPを既存のダメージ・MP支払いで反映します]
 #   処理: [
-#     1: 味方ごとに、保存値のHPを1以上最大HP以下、MPを0以上最大MP以下へ丸めます
+#     1: 味方ごとに、保存値のHPを1以上最大HP以下、MPを0以上最大MP以下へ、浮動小数点のまま丸めてから整数にします
 #     2: 最大値との差を、資源所有者のtake_damageとpay_mpで適用します（開始の「全快のみ」の契約は変えません）
 #     3: 保存値のない味方と、非負整数でない保存値は何もせず全快のままにします
 #   ]
@@ -537,8 +537,9 @@ func apply_initial_resources(resources: Dictionary) -> Dictionary:
 		var saved: Variant = resources.get(member["identity"]["id"])
 		if not saved is Dictionary or not _count(saved.get("hp")) or not _count(saved.get("mp")):
 			continue
-		var hp: int = clampi(int(saved["hp"]), 1, member["stats"]["hp"])
-		var mp: int = clampi(int(saved["mp"]), 0, member["stats"]["mp"])
+		# 巨大な保存値を先にint化すると丸めの前に溢れるため、浮動小数点のまま上下限で丸めてから整数にします
+		var hp: int = int(clampf(float(saved["hp"]), 1.0, float(member["stats"]["hp"])))
+		var mp: int = int(clampf(float(saved["mp"]), 0.0, float(member["stats"]["mp"])))
 		var damaged: Dictionary = state.take_damage(member["stats"]["hp"] - hp)
 		if not damaged["ok"]:
 			return damaged

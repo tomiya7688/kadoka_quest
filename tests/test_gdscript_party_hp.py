@@ -111,6 +111,7 @@ class PartyHpTests(unittest.TestCase):
         for member_id, member in payload["first_end"].items():
             self.assertEqual(saved["party_resources"][member_id], {"hp": max(1, member["hp"]), "mp": member["mp"]})
         self.assertEqual(saved["party_resources"], payload["snapshot_after_finish"])
+        self.assertTrue(payload["closed"], payload)
         self.assertTrue(payload["opened_second"], payload)
         for member_id, member in payload["second_start"].items():
             expected = saved["party_resources"][member_id]
