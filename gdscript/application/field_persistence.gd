@@ -87,6 +87,23 @@ func save_position(session: RefCounted) -> Dictionary:
 
 
 # {
+#   責務: [save_party_resources: 戦闘後の味方の現在HP・MPを、既存のセーブ保存経路（digest照合・原子的書込み）で保存する]
+#   処理: [
+#     1: 現在のセーブを読み込み、セーブが無い場合は保存せずnot_foundで拒否します
+#     2: 現在HP・MPの更新だけを反映し、他の項目を保持した状態を、読込時のdigestつきで保存します
+#   ]
+#   引数: [updates: 個体idから{hp, mp}またはnull（保存値の削除）への辞書（Dictionary）]
+#   戻り値: [result: 保存結果または理由付き拒否（Dictionary）]
+# }
+func save_party_resources(updates: Dictionary) -> Dictionary:
+	var loaded := load_position()
+	if not loaded["ok"]:
+		return loaded
+	var state := Contract.apply_resources(loaded["value"], updates)
+	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
 #   責務: [read_owned_roster: owned・所有個体台帳を読み取る]
 #   処理: [1: owned・所有個体台帳を読み取る]
 #   引数: []

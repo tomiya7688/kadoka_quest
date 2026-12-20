@@ -10,6 +10,7 @@ extends RefCounted
 ## Coordinate owned-folder validation and the game's first-save starter policy.
 
 const Contract = preload("res://engine/monster_record_contract.gd")
+const SaveContract = preload("res://engine/field_save_contract.gd")
 const MonsterStore = preload("res://data/monster_store.gd")
 const Progression = preload("res://application/monster_reconstruction.gd")
 const STARTERS := [{"species_id": "hero", "name": "主人公"}, {"species_id": "ball_slime", "name": "ボールスライム"}]
@@ -36,7 +37,7 @@ func _init(content: RefCounted, store: RefCounted, name: String) -> void:
 
 # {
 #   責務: [read_snapshot: 独立した状態の写しを読み取る]
-#   処理: [1: 独立した状態の写しを読み取る]
+#   処理: [1: 独立した状態の写しを読み取り、セーブ内の味方の現在HP・MP（party_resources）も添える]
 #   引数: [state: 状態（Dictionary）]
 #   戻り値: [result: 独立した状態の写しを読み取るための結果（Dictionary）]
 # }
@@ -68,7 +69,13 @@ func read_snapshot(state: Dictionary) -> Dictionary:
 			warnings.append(entry["folder_id"] + ": 能力値補正を読込できません: " + rebuilt["modifiers"]["message"])
 	if not state.get("current_party", []) is Array:
 		warnings.append("current_partyが配列ではありません")
-	return {"ok": true, "records": records, "warnings": warnings, "party": Contract.party_entries(state, records)}
+	return {
+		"ok": true,
+		"records": records,
+		"warnings": warnings,
+		"party": Contract.party_entries(state, records),
+		"party_resources": SaveContract.party_resources(state),
+	}
 
 
 # {
