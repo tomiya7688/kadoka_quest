@@ -140,6 +140,19 @@ class InnHealTests(unittest.TestCase):
             self.assertEqual(member["mp"], member["max_mp"])
         self.assertEqual(payload["status_second"], "宿屋で休んだ。体力が回復した。", "何度でも使える")
 
+    # {
+    #   責務: [test_existing_save_at_inn_position_still_loads: 宿屋の位置（22,8）にある既存セーブが、占有で拒否されず読み込めることを確認します]
+    #   処理: [1: greenwoodの（22,8）にいるセーブでprobeを実行し、使用前の保存内容が読めることと、宿屋イベントが通行を塞がないことを照合します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_existing_save_at_inn_position_still_loads(self):
+        self.seed_party(map_id="greenwood", player={"x": 22, "y": 8}, party_resources={"m1": {"hp": 3, "mp": 0}})
+        payload = self.run_probe()
+        self.assertFalse(payload["inn"].get("blocking", False), "宿屋の位置は以前から通行できるため塞がない")
+        self.assertEqual(payload["saved_before"].get("player"), {"x": 22, "y": 8}, "blocked_positionで拒否されず読める")
+        self.assertEqual(payload["saved_after"]["party_resources"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

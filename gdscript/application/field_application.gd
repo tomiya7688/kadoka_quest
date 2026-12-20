@@ -772,16 +772,20 @@ func _handle_event(event: Dictionary) -> void:
 # }
 func _use_inn(event: Dictionary) -> void:
 	_resource_save_error = ""
+	# 保存先がなければ回復を保存できないため、理由を表示して終えます。
 	if persistence == null:
 		status.text = "[回復できません: 保存先がありません]"
 		return
+	# 現在のセーブを読み、保存済みの全味方の保存値を消す更新（全快）を作って保存します。
 	var loaded: Dictionary = persistence.load_position()
 	var result: Dictionary = loaded
 	if loaded["ok"]:
 		result = persistence.save_party_resources(SaveContract.heal_updates(loaded["value"]))
+	# 保存の結果で分岐します。
 	if result["ok"]:
 		_refresh_owned_snapshot()
 		status.text = str(event.get("text", "体力が回復した。"))
+	# not_found（セーブが無い）は保存値が無く全員が全快のため成功扱いにし、それ以外の読込・保存失敗は回復が残らないので失敗として表示します。
 	elif result.get("error") == "not_found":
 		status.text = str(event.get("text", "体力が回復した。"))
 	else:

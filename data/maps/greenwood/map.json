@@ -1711,7 +1711,7 @@
       "x": 22,
       "y": 8,
       "type": "inn",
-      "blocking": true,
+      "blocking": false,
       "text": "宿屋で休んだ。体力が回復した。"
     },
     {
