@@ -50,7 +50,7 @@ class BattleRewardGodotTests(unittest.TestCase):
     # }
     def test_reward_only_on_victory_once(self):
         manager = SaveDataManager(self.saves)
-        for name in ("hit", "miss", "defeat", "fixed"):
+        for name in ("hit", "miss", "missing", "defeat", "fixed"):
             manager.create(name)
             self.items(name).write_text('{"schema_version": 1, "items": {}}', encoding="utf-8")
         imported = subprocess.run(
@@ -94,6 +94,8 @@ class BattleRewardGodotTests(unittest.TestCase):
         self.assertEqual(json.loads(self.items("hit").read_text(encoding="utf-8"))["items"]["apple"], 1)
         # miss: 抽選が外れるのでりんごは入らない（キー無し、または0）
         self.assertEqual(json.loads(self.items("miss").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
+        # missing: ドロップ表が読めず空でも勝利の戦闘が続き、りんごは入らない
+        self.assertEqual(json.loads(self.items("missing").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
         # defeat: 敗北ではりんごは入らない（キー無し、または0）
         self.assertEqual(json.loads(self.items("defeat").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
         # fixed: 勝利時の固定の報酬として梨が2個保存されている

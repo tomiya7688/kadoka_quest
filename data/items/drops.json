@@ -1,0 +1,8 @@
+{
+  "tables": {
+    "slime": [
+      {"item_id": "apple", "chance": 0.3}
+    ]
+  },
+  "fixed": []
+}

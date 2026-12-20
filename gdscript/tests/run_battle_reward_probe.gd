@@ -3,6 +3,7 @@
 #   フィールド: [
 #     failures: 失敗した期待動作の説明の一覧
 #     _save_root: Python版で作ったプロファイルの保存先
+#     _tables: data/items/drops.jsonから読んだドロップ表（Dictionary）
 #   ]
 # }
 extends SceneTree
@@ -12,8 +13,10 @@ const Inventory = preload("res://application/inventory.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Repository = preload("res://data/content_repository.gd")
 const Rewards = preload("res://engine/battle_rewards.gd")
+const DropTable = preload("res://engine/drop_table.gd")
 var failures: PackedStringArray = []
 var _save_root := ""
+var _tables: Dictionary = {}
 
 
 # {
@@ -35,9 +38,14 @@ func _initialize() -> void:
 func _run() -> void:
 	root.size = Vector2i(960, 540)
 	_save_root = OS.get_cmdline_user_args()[0]
+	_tables = (
+		DropTable
+		. load_file(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")).root.path_join(DropTable.DROPS_PATH))["tables"]
+	)
 	_check_plan()
 	await _check_victory_drop("hit", 0.0, 1)
 	await _check_victory_drop("miss", 0.99, 0)
+	await _check_missing_table()
 	await _check_defeat()
 	await _check_fixed_reward()
 	var result := {"ok": failures.is_empty(), "failures": failures}
@@ -146,7 +154,7 @@ func _open(profile: String, ally_level: int, enemy_level: int, drop_value: float
 	var scene: Control = load("res://application/battle_scene_application.gd").new()
 	root.add_child(scene)
 	var inventory = Inventory.new(SaveStore.new(_save_root), profile)
-	scene.set_rewards(Rewards.DROP_TABLES, fixed, func() -> float: return drop_value)
+	scene.set_rewards(_tables, fixed, func() -> float: return drop_value)
 	var started: Dictionary = scene.start(
 		session,
 		func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack",
@@ -193,6 +201,22 @@ func _check_victory_drop(profile: String, drop_value: float, expected: int) -> v
 	)
 	scene.queue_free()
 	await process_frame
+
+
+# {
+#   責務: [_check_missing_table: ドロップ表が読めず空の表のときも、勝利の戦闘が続きドロップが入らないことを検査します]
+#   処理: [
+#     1: 無いファイルの読込結果（空の表）に差し替えて、勝利の戦闘を行います
+#     2: 勝った後に、りんごが入らないことを確認し、元の表へ戻します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_missing_table() -> void:
+	var loaded := _tables
+	_tables = DropTable.load_file("res://no_such_drops.json")["tables"]
+	await _check_victory_drop("missing", 0.0, 0)
+	_tables = loaded
 
 
 # {

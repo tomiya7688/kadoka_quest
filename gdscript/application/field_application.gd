@@ -58,6 +58,7 @@ const BattleSessionApplication = preload("res://application/battle_session_appli
 const Inventory = preload("res://application/inventory.gd")
 const MapItemEvent = preload("res://application/map_item_event.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
+const DropTable = preload("res://engine/drop_table.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
@@ -817,6 +818,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
 #     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
+#     6: 勝利時のドロップ表と固定の報酬をdata/items/drops.jsonから読み、戦闘画面へ渡してから開始します（読めなければ空）
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -881,6 +883,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	var fruits: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
 	if fruits.get("ok", false) and fruits.get("items") is Dictionary:
 		battle_scene.set_fruit_catalog(fruits["items"])
+	# 勝利時のドロップ表と固定の報酬はdata/items/drops.jsonから読みます。読めなければ空の表で戦闘を続けます。
+	var drops: Dictionary = DropTable.load_file(repository.root.path_join(DropTable.DROPS_PATH))
+	battle_scene.set_rewards(drops["tables"], drops["fixed"])
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
 		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll, inventory
