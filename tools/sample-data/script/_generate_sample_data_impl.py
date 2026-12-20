@@ -451,6 +451,8 @@ def make_starting_forest() -> dict:
             {"id": "forest_sign", "x": 8, "y": 6, "type": "message", "blocking": True, "text": "東へ進むと新緑の森。"},
             {"id": "orange_tree", "x": 30, "y": 7, "type": "message", "text": "みかんが実っている。", "then": {"type": "give_item", "item_id": "orange", "quantity": 1, "once": True, "text": "みかんを1個手に入れた。", "claimed_text": "もう実は残っていない。"}},
             {"id": "orange_grove", "x": 34, "y": 5, "type": "message", "text": "みかんがたくさん実っている。", "then": {"type": "give_item", "item_id": "orange", "quantity": 3, "once": True, "text": "みかんを3個手に入れた。", "claimed_text": "もう実は残っていない。"}},
+            {"id": "treasure_chest_greenwood", "x": 20, "y": 6, "type": "message", "text": "宝箱がある。", "then": {"type": "give_item", "item_id": "orange", "quantity": 1, "once": True, "text": "みかんを1個手に入れた。", "claimed_text": "宝箱は空っぽだ。"}},
+            {"id": "npc_gift_greenwood", "x": 24, "y": 7, "type": "message", "text": "そこの旅人さん、みかんをあげよう。", "then": {"type": "give_item", "item_id": "orange", "quantity": 1, "once": True, "text": "みかんを1個手に入れた。", "claimed_text": "もう渡せるものはないよ。"}},
             {"id": "to_fresh_forest", "x": 47, "y": 6, "type": "transition", "target": {"map_id": "fresh_forest", "x": 2, "y": 15}}
         ],
     }

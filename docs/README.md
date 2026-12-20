@@ -12,6 +12,7 @@
 | Godot版の戦闘シーン接続 | [戦闘シーン接続設計.md](戦闘シーン接続設計.md) |
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
+| 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
 | Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |
 | Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |
