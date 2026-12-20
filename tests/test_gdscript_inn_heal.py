@@ -31,7 +31,10 @@ class InnHealTests(unittest.TestCase):
     # {
     #   責務: [run_gd: 資源をimportしてから指定のGDScriptを実行し、標準出力と終了コードを返します]
     #   処理: [1: import後に専用セーブ領域でスクリプトを実行します]
-    #   引数: [self: テストケース, script: res://からのスクリプトパス（str）]
+    #   引数: [
+    #     self: テストケース
+    #     script: res://からのスクリプトパス（str）
+    #   ]
     #   戻り値: [result: 実行結果（CompletedProcess）]
     # }
     def run_gd(self, script):
@@ -83,7 +86,10 @@ class InnHealTests(unittest.TestCase):
     # {
     #   責務: [seed_party: 二体のパーティを持つ検証用セーブを作ります]
     #   処理: [1: 個体m1・m2を作り、指定の追加項目つきのstate.jsonを作ります]
-    #   引数: [self: テストケース, extra: state.jsonへ足す項目（dict）]
+    #   引数: [
+    #     self: テストケース
+    #     extra: state.jsonへ足す項目（dict）
+    #   ]
     #   戻り値: [result: 作ったstate（dict）]
     # }
     def seed_party(self, **extra):
