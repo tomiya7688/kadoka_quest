@@ -8,11 +8,12 @@ const FIELD_SCENE := "res://scenes/field.tscn"
 
 
 # {
-#   責務: [_initialize: 検証用セーブを読み込んだフィールドで戦闘を二回行い、各時点の味方のHP・MPと保存内容を出力します]
+#   責務: [_initialize: 検証用セーブを読み込んだフィールドで戦闘を二回行い、各時点の味方のHP・MPと保存内容を出力します。一回目が決着しなければ失敗として終了します]
 #   処理: [
 #     1: 一回目の戦闘の開始時・終了時の味方の状態と、決着直後にセーブへ保存された内容を記録します
 #     2: 戻る操作で戦闘を閉じ、二回目の戦闘の開始時の味方の状態を記録します
-#     3: 結果をbase64のJSONで出力します
+#     3: 勝者が allies か enemies でなければ error を記録し、push_errorを出して、その時点の結果を出力して終了コード1で終了します
+#     4: 決着していれば結果をbase64のJSONで出力し、終了コード0で終了します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -26,7 +27,14 @@ func _initialize() -> void:
 	result["party_resources_before"] = field.owned_snapshot.get("party_resources", {})
 	result["opened_first"] = field.start_wild_battle(0.0, 0.0)
 	result["first_start"] = _allies(field)
-	result["winner"] = await _fight(field)
+	var winner: String = await _fight(field)
+	result["winner"] = winner
+	if winner != "allies" and winner != "enemies":
+		result["error"] = "battle_not_finished: winner=" + winner
+		push_error("戦闘が決着しませんでした（勝者: %s）。" % winner)
+		print("KADOKA_PARTY_HP_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
+		quit(1)
+		return
 	result["first_end"] = _allies(field)
 	result["saved_after_finish"] = _saved_state(field)
 	result["snapshot_after_finish"] = field.owned_snapshot.get("party_resources", {})
@@ -41,9 +49,9 @@ func _initialize() -> void:
 
 # {
 #   責務: [_fight: こうげきを押して戦闘を決着まで進め、勝者を返します]
-#   処理: [1: コマンドが残る間こうげきを押し続けます（上限で打ち切ります）。2: 戻るボタンの有無から決着を判定します]
+#   処理: [1: コマンドが残る間こうげきを押し続けます（上限で打ち切ります）。2: 戻るボタンの有無から決着を判定します。未決着なら "unfinished" を返します]
 #   引数: [field: 戦闘シーンを開いているフィールド]
-#   戻り値: [result: 決着していれば味方の勝敗の文言、していなければ空文字（String）]
+#   戻り値: [result: 決着していれば勝者（"allies" か "enemies"）、上限で打ち切られ未決着なら "unfinished"（String）]
 # }
 func _fight(field: Control) -> String:
 	var battle: Control = field.battle_scene
@@ -54,7 +62,7 @@ func _fight(field: Control) -> String:
 		await process_frame
 		presses += 1
 	if battle.view.return_button == null:
-		return ""
+		return "unfinished"
 	return battle._winner
 
 

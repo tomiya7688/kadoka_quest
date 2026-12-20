@@ -30,7 +30,7 @@ class PartyHpTests(unittest.TestCase):
 
     # {
     #   責務: [run_probe: 資源をimportしてからprobeを実行し、結果の辞書を返します]
-    #   処理: [1: import後に専用セーブ領域でprobeを実行し、出力の結果行を復号します]
+    #   処理: [1: import後に専用セーブ領域でprobeを実行し、終了コードと出力の結果行を検査して復号します。probeが戦闘の未決着（error）や勝者なしを報告したら失敗にします]
     #   引数: [self: 専用の内容フォルダを持つテストケース]
     #   戻り値: [result: probeの結果（dict）]
     # }
@@ -69,7 +69,10 @@ class PartyHpTests(unittest.TestCase):
         self.assertNotIn("SCRIPT ERROR", result.stderr)
         lines = [line for line in result.stdout.splitlines() if line.startswith("KADOKA_PARTY_HP_RESULT=")]
         self.assertTrue(lines, result.stdout[-1200:] + result.stderr)
-        return json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
+        payload = json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
+        self.assertNotIn("error", payload, payload)
+        self.assertIn(payload["winner"], ("allies", "enemies"), "戦闘が決着していません: " + str(payload["winner"]))
+        return payload
 
     # {
     #   責務: [seed_party: 二体のパーティを持つ検証用セーブを作ります]
