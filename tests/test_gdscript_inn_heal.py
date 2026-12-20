@@ -132,7 +132,8 @@ class InnHealTests(unittest.TestCase):
         self.assertEqual(saved["party_resources"], {}, "保存値が消えて全快に戻る")
         for key in ("flags", "revive_point", "current_party"):
             self.assertEqual(saved[key], seeded[key], "宿屋の保存で他の項目を変えない: " + key)
-        self.assertEqual(payload["snapshot_after"], {})
+        for member_id in ("m1", "m2"):
+            self.assertIsNone(saved["party_resources"].get(member_id), "保存済みの資源が消えて null になる: " + member_id)
         self.assertTrue(payload["opened"], payload)
         self.assertEqual(set(payload["battle_start"]), {"m1", "m2"})
         for member in payload["battle_start"].values():

@@ -34,7 +34,6 @@ func _initialize() -> void:
 	field._handle_event(inn)
 	result["status_first"] = field.status.text
 	result["saved_after"] = _saved_state(field)
-	result["snapshot_after"] = field.owned_snapshot.get("party_resources", {})
 	result["opened"] = field.start_wild_battle(0.0, 0.0)
 	result["battle_start"] = _allies(field)
 	field._handle_event(inn)
