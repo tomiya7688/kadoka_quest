@@ -1707,6 +1707,14 @@
       }
     },
     {
+      "id": "greenwood_inn",
+      "x": 22,
+      "y": 8,
+      "type": "inn",
+      "blocking": true,
+      "text": "宿屋で休んだ。体力が回復した。"
+    },
+    {
       "id": "to_fresh_forest",
       "x": 47,
       "y": 6,

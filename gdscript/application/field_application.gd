@@ -750,12 +750,43 @@ func _handle_event(event: Dictionary) -> void:
 		open_password_input()
 	elif event.get("type") == "church":
 		register_church(event.get("revive"))
+	elif event.get("type") == "inn":
+		_use_inn(event)
 	elif event.get("type") == "wild_contact":
 		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
 		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
 		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
+
+
+# {
+#   責務: [_use_inn: 回復施設（inn）で味方全員のHP・MPを全快にして保存し、結果を状態表示へ出します。何度でも使え、利用料は無料です]
+#   処理: [
+#     1: 保存先がなければ失敗として理由を表示します
+#     2: 現在のセーブを読み、保存済みの全味方の保存値を消す更新（全快）を保存します
+#     3: 成功なら所有個体一覧を読み直し、eventのtextまたは既定の文を表示します。保存失敗は理由を表示します（セーブ未作成は回復対象がないので成功扱い）
+#   ]
+#   引数: [event: 探索セッションが返したinnイベント（Dictionary）]
+#   戻り値: [result: なし。画面状態と保存内容を更新します。]
+# }
+func _use_inn(event: Dictionary) -> void:
+	_resource_save_error = ""
+	if persistence == null:
+		status.text = "[回復できません: 保存先がありません]"
+		return
+	var loaded: Dictionary = persistence.load_position()
+	var result: Dictionary = loaded
+	if loaded["ok"]:
+		result = persistence.save_party_resources(SaveContract.heal_updates(loaded["value"]))
+	if result["ok"]:
+		_refresh_owned_snapshot()
+		status.text = str(event.get("text", "体力が回復した。"))
+	elif result.get("error") == "not_found":
+		status.text = str(event.get("text", "体力が回復した。"))
+	else:
+		_resource_save_error = str(result.get("message", "HP・MPを保存できませんでした。"))
+		status.text = "[回復できません: HP・MPの保存失敗: " + _resource_save_error + "]"
 
 
 # {
