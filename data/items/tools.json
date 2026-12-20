@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "items": {
+    "kago": {"name": "カゴ", "description": "みかんをまとめる入れ物です。持っているだけで、使っても効果はありません。"}
+  }
+}
