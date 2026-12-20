@@ -31,6 +31,8 @@ Godot版には所持品の仕組みがありません。初回保存で `items/i
 {"schema_version": 1, "items": {"orange": 3}}
 ```
 
+新しいセーブの`items/items.json`は、空の持ち物（`{"schema_version": 1, "items": {}}`）で作ります。Godot版に初期のみかんはありません。
+
 | 項目 | 条件 | 不正なときの`error` |
 | --- | --- | --- |
 | `schema_version` | 1です。省略は1とみなします | `unsupported_schema` |

@@ -6,11 +6,13 @@ extends RefCounted
 ## Pure field save validation/serialization, preserving unrelated state keys.
 
 const Rules = preload("res://engine/field_engine.gd")
-const INITIAL_INVENTORY := {"orange": 3}
 const DEFAULT_STATE := {
-	"schema_version": 1, "map_id": "starting_town", "player": {"x": 18, "y": 14},
+	"schema_version": 1,
+	"map_id": "starting_town",
+	"player": {"x": 18, "y": 14},
 	"revive_point": {"map_id": "starting_town", "x": 18, "y": 11, "name": "はじまりの街の教会"},
-	"current_party": [], "flags": {"story_complete": false, "ghost_entrance_open": false},
+	"current_party": [],
+	"flags": {"story_complete": false, "ghost_entrance_open": false},
 }
 
 
@@ -59,7 +61,10 @@ static func _integer(value: Variant) -> bool:
 #   戻り値: [result: okまたはblocked_position等の理由付き拒否]
 # }
 static func validate_location(
-	state: Dictionary, world: Dictionary, blocks: Dictionary, characters: Array = [],
+	state: Dictionary,
+	world: Dictionary,
+	blocks: Dictionary,
+	characters: Array = [],
 ) -> Dictionary:
 	var document := validate_document(state)
 	if not document["ok"]:
@@ -68,8 +73,17 @@ static func validate_location(
 	# Source NPC spawn coordinates are not current occupancy. Loading reserves the
 	# player first, then resets/relocates NPCs. Saving supplies live logical actors.
 	var rules = Rules.new(world, blocks)
-	var move: Dictionary = rules.resolve_player_move(
-		int(player["x"]), int(player["y"]), 0, 0, str(player.get("direction", "front")), characters, [],
+	var move: Dictionary = (
+		rules
+		. resolve_player_move(
+			int(player["x"]),
+			int(player["y"]),
+			0,
+			0,
+			str(player.get("direction", "front")),
+			characters,
+			[],
+		)
 	)
 	if move["kind"] != "moved":
 		return {"ok": false, "error": "blocked_position", "message": "復元座標へ移動できません: " + move["reason"]}
