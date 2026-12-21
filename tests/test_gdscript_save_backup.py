@@ -86,7 +86,10 @@ class GDScriptSaveBackupTests(unittest.TestCase):
     # {
     #   責務: [saves: 指定した番号のセーブを順に保存する操作の一覧を作ります]
     #   処理: [1: 番号ごとにmarkerつきのstateを持つ保存操作を返します]
-    #   引数: [numbers: marker番号（int）]
+    #   引数: [
+    #     self: テストケース
+    #     numbers: marker番号（int）
+    #   ]
     #   戻り値: [result: 保存操作の一覧（list）]
     # }
     def saves(self, *numbers: int) -> list:
@@ -124,6 +127,28 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertEqual(result["candidate"]["value"]["marker"], 2)
         self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
         self.assertFalse((self.profile / "state.json").exists())
+
+    # {
+    #   責務: [test_corrupt_load_blocks_save_and_keeps_generations_and_broken: 破損後の読込で保存が拒否され、世代と.brokenが変わらないことを検査します]
+    #   処理: [
+    #     1: 3回保存後に本体を壊し、同じprobeで読込と保存を行います
+    #     2: 保存がcorrupt_load_pendingで拒否され、state.jsonが無いまま、世代と.brokenのバイト列が変わらないことを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_corrupt_load_blocks_save_and_keeps_generations_and_broken(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        generations_before = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
+        results = self.run_actions({"kind": "load"}, *self.saves(9))
+        self.assertEqual(results[0]["error"], "corrupt")
+        self.assertFalse(results[1]["ok"])
+        self.assertEqual(results[1]["error"], "corrupt_load_pending")
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+        generations_after = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
+        self.assertEqual(generations_after, generations_before)
 
     # {
     #   責務: [test_invalid_state_without_generation_fails_without_candidate: 版キー欠落で世代が無い時の失敗を検査します]

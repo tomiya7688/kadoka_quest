@@ -1,6 +1,9 @@
 # {
 #   責務: [field_save_store: Named folders/state JSON. Never writes existing monsters, AI, items or presets.]
-#   フィールド: [root: 基準ディレクトリ（String）]
+#   フィールド: [
+#     root: 基準ディレクトリ（String）
+#     _corrupt_pending: 破損と判定され、復旧が決まるまで保存を拒否するセーブ名と退避先（Dictionary）
+#   ]
 # }
 extends RefCounted
 ## Named folders/state JSON. Never writes existing monsters, AI, items or presets.
@@ -11,6 +14,8 @@ const DEFAULT_ROOT := "user://savedata"
 const BACKUP_DIR := "backups"
 const MAX_GENERATIONS := 2
 var root: String
+# 読込で破損と判定したセーブ名ごとの退避先です。保留中の保存を拒否する判定に使います。
+var _corrupt_pending: Dictionary = {}
 
 
 # {
@@ -141,7 +146,7 @@ func list_profiles() -> Dictionary:
 #   処理: [
 #     1: 名前を解決し、state.jsonを読んで整合性を検証します
 #     2: 読込成功なら、そのまま返します。本体が無い場合も壊れとは扱わず、そのまま返します
-#     3: 読めない・検証に失敗した場合は、本体を.brokenへ退避し、最も新しい正常な世代を候補にして失敗を返します
+#     3: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
 #   ]
 #   引数: [name: 名前（String）]
 #   戻り値: [result: 成功時はok・value・digest。失敗時はok=false・error・messageと、壊れた時のbroken_pathおよび世代候補candidate（Dictionary）]
@@ -157,7 +162,10 @@ func load_profile(name: String) -> Dictionary:
 		return loaded
 	if loaded["ok"] and _is_valid_state(loaded["value"]):
 		return loaded
-	return _recover_from_generations(profile["path"], loaded)
+	var recovered := _recover_from_generations(profile["path"], loaded)
+	# 本体を退避した以上、復旧が決まるまで保存を拒否して本体の上書きを防ぎます。
+	_corrupt_pending[profile["name"]] = recovered["broken_path"]
+	return recovered
 
 
 # {
@@ -246,7 +254,7 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 
 # {
 #   責務: [save_profile: プロファイルを保存する]
-#   処理: [1: 期待digestを照合し、既存の正常な本体があれば世代として退避してから、新しい本体を書き込む]
+#   処理: [1: 破損で保留中のセーブは拒否し、期待digestを照合し、既存の正常な本体があれば世代として退避してから、新しい本体を書き込む]
 #   引数: [
 #     name: 名前（String）
 #     value: 値（Dictionary）
@@ -259,6 +267,9 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 	var profile := resolve_profile(name)
 	if not profile["ok"]:
 		return profile
+	# 破損を退避したセーブは、復旧が決まるまで本体を書き換えません。
+	if _corrupt_pending.has(profile["name"]):
+		return {"ok": false, "error": "corrupt_load_pending", "message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"}
 	var path: String = profile["path"]
 	var current := Documents.read_object(path.path_join("state.json"))
 	if not current["ok"] and current["error"] != "not_found":
