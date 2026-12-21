@@ -24,7 +24,7 @@
 #     _waiting: 味方の入力を受け付けているかどうか
 #     _winner: 決着した戦闘の勝者（allies/enemies）。決着前は空
 #     _returned: 戻る要求を通知済みかどうか
-#     _drop_tables: 種族idごとのドロップ表。既定はbattle_rewards.gdの仮の表
+#     _drop_tables: 種族idごとのドロップ表。既定は空の表で、field_applicationがdata/items/drops.jsonから設定します
 #     _fixed_rewards: 勝利時に必ず入る固定の報酬。既定は空
 #     _drop_roll: ドロップ抽選の乱数を返す関数。未設定なら戦闘の乱数
 #     _rewarded: 勝利の報酬を入れ終えたかどうか
@@ -70,7 +70,7 @@ var _started := false
 var _waiting := false
 var _winner := ""
 var _returned := false
-var _drop_tables: Dictionary = Rewards.DROP_TABLES
+var _drop_tables: Dictionary = {}
 var _fixed_rewards: Array = []
 var _drop_roll: Callable = Callable()
 var _rewarded := false
