@@ -19,6 +19,7 @@ const DROPS_PATH := "data/items/drops.json"
 #   戻り値: [result: tables（種族idから行の配列への辞書）とfixed（item_idとamountの配列）を持つDictionary]
 # }
 static func parse(document: Dictionary) -> Dictionary:
+	# 種族ごとの不正な設定を除外し、ほかの種族の有効なドロップ表を利用できるようにします。
 	var tables := {}
 	var raw_tables: Variant = document.get("tables", {})
 	if raw_tables is Dictionary:
@@ -35,6 +36,7 @@ static func parse(document: Dictionary) -> Dictionary:
 				if item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0:
 					rows.append({"item_id": item_id, "chance": float(chance)})
 			tables[species_id] = rows
+	# 固定報酬の個数を正の整数へ統一し、戦闘報酬の計算へ渡します。
 	var fixed: Array = []
 	var raw_fixed: Variant = document.get("fixed", [])
 	if raw_fixed is Array:

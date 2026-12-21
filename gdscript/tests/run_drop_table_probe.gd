@@ -30,13 +30,13 @@ func _initialize() -> void:
 # }
 func _run() -> void:
 	var user_args := OS.get_cmdline_user_args()
-	if user_args.is_empty():
-		push_error("引数にコンテンツのルートを渡してください")
+	if user_args.size() != 2:
+		push_error("コンテンツのルートと検査専用ディレクトリを渡してください")
 		quit(1)
 		return
 	_check_real_file(user_args[0])
 	_check_malformed_rows()
-	_check_unreadable_files()
+	_check_unreadable_files(user_args[1])
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_DROP_TABLE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -106,18 +106,16 @@ func _check_malformed_rows() -> void:
 #   責務: [_check_unreadable_files: 無いファイルと壊れたJSONのどちらも、空の表と空の固定の報酬を返すことを確認します]
 #   処理: [
 #     1: 存在しないパスを読み、空の表と空の固定の報酬になることを確認します
-#     2: 壊れたJSONを書き込んで読み、同じ空の結果になることを確認します
+#     2: 検査専用ディレクトリ内の壊れたJSONを読み、同じ空の結果になることを確認します
 #   ]
-#   引数: []
+#   引数: [fixture_dir: Pythonが作成した検査専用ディレクトリの絶対パス]
 #   戻り値: [result: なし（void）]
 # }
-func _check_unreadable_files() -> void:
-	var missing: Dictionary = DropTable.load_file("res://no_such_drops.json")
+func _check_unreadable_files(fixture_dir: String) -> void:
+	var missing: Dictionary = DropTable.load_file(fixture_dir.path_join("missing_drops.json"))
 	_check(missing == {"tables": {}, "fixed": []}, "無いファイルは空の表")
-	var file := FileAccess.open("user://broken_drops.json", FileAccess.WRITE)
-	_check(file != null, "壊れたJSONを用意できる")
-	if file != null:
-		file.store_string("{ broken")
-		file.close()
-	var broken: Dictionary = DropTable.load_file("user://broken_drops.json")
+	# 壊れたJSONの実在を確認してから、存在しないファイルとは別の失敗経路を検査します。
+	var broken_path := fixture_dir.path_join("broken_drops.json")
+	_check(FileAccess.file_exists(broken_path), "検査専用の壊れたJSONが存在する")
+	var broken: Dictionary = DropTable.load_file(broken_path)
 	_check(broken == {"tables": {}, "fixed": []}, "壊れたJSONは空の表")

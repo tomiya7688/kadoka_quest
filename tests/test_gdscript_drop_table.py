@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 import test_gdscript_roster as fixture
@@ -24,11 +26,19 @@ ROOT = fixture.ROOT
 class DropTableGodotTests(unittest.TestCase):
     # {
     #   責務: [test_drop_table_loads_and_ignores_malformed: probeの失敗一覧が空であることを確認します]
-    #   処理: [1: probeを実行します 2: 出力のJSONを復号して失敗一覧と終了コードを確認します]
+    #   処理: [
+    #     1: 検査専用ディレクトリに壊れたJSONを用意してGodotプローブを実行します
+    #     2: 出力のJSONを復号して失敗一覧と終了コードを確認します
+    #   ]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
     def test_drop_table_loads_and_ignores_malformed(self):
+        # プレイヤーのGodot保存領域から独立した検査ファイルを用意します。
+        temporary = tempfile.TemporaryDirectory(prefix="kadoka-drop-table-")
+        self.addCleanup(temporary.cleanup)
+        fixture_dir = Path(temporary.name)
+        (fixture_dir / "broken_drops.json").write_text("{ broken", encoding="utf-8")
         result = subprocess.run(
             [
                 str(fixture.GODOT),
@@ -39,6 +49,7 @@ class DropTableGodotTests(unittest.TestCase):
                 "res://tests/run_drop_table_probe.gd",
                 "--",
                 str(ROOT),
+                str(fixture_dir),
             ],
             capture_output=True,
             text=True,
