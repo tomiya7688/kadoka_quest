@@ -233,8 +233,9 @@ class GDScriptSaveTests(unittest.TestCase):
         observations = self.probe([{"kind": "save"}, {"kind": "load"}])["observations"]
         for observation in observations:
             self.assertEqual(self.pose(observation), ("starting_town", 18, 14, "front"))
-            self.assertIn("失敗", observation["status"])
-        self.assertEqual(path.read_bytes(), broken)
+        # 起動時の読込で壊れた本体は削除されず、.brokenへ退避される（世代バックアップ #339）。
+        self.assertIn("失敗", observations[0]["status"])
+        self.assertEqual((path.parent / "state.json.broken").read_bytes(), broken)
         self.assertEqual(list(path.parent.glob("*.tmp")), [])
 
     # {
