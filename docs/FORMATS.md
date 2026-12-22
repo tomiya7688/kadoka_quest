@@ -347,6 +347,29 @@ ai.json
 - ドロップ表の読込処理は、型が異なる種族別の表や不正な候補・固定報酬を除外します。道具IDの存在確認は読込処理では行いません。
 - ドロップ表のファイルが存在しない場合、読み取れない場合、JSONが不正な場合、または最上位がオブジェクトでない場合は、空の `tables`・`fixed`・`gold` を返します。
 
+## GDScript版の店
+
+`data/items/shops.json` は、店の品ぞろえと値段を定義するJSONオブジェクトです。
+
+```json
+{
+  "schema_version": 1,
+  "shops": {
+    "greenwood": {
+      "name": "グリーンウッドの店",
+      "items": [{"item_id": "apple", "buy": 8, "sell": 4}]
+    }
+  }
+}
+```
+
+- `shops` は、店のIDごとに `name`（画面に出す名前）と `items`（品ぞろえの配列）を持ちます。
+- `items` の各行は `item_id` と、`buy`（買値）・`sell`（売値）の一方または両方を持ちます。値は1以上9,999,999以下の整数です。`buy` が無い道具は売るだけ、`sell` が無い道具は買うだけです。
+- 不正な値の行、同じ道具の2行目以降、`sell` が `buy` を超える行は、読む時に除きます。
+- マップのイベントは `{"type": "shop", "shop_id": "greenwood"}` で店を開きます。Python版はこの種類を扱いません。
+
+詳細は[GDScript店設計](GDScript店設計.md)です。
+
 ## Named save data
 
 ```text

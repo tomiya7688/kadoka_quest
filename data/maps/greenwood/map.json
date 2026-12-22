@@ -1715,6 +1715,15 @@
       "text": "宿屋で休んだ。体力が回復した。"
     },
     {
+      "id": "greenwood_shop",
+      "x": 26,
+      "y": 8,
+      "type": "shop",
+      "shop_id": "greenwood",
+      "blocking": false,
+      "text": "店に入った。品ぞろえを見て、買ったり売ったりできます。"
+    },
+    {
       "id": "to_fresh_forest",
       "x": 47,
       "y": 6,

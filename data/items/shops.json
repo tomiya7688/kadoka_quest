@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "shops": {
+    "greenwood": {
+      "name": "グリーンウッドの店",
+      "items": [
+        {"item_id": "apple", "buy": 8, "sell": 4},
+        {"item_id": "pear", "buy": 8, "sell": 4},
+        {"item_id": "orange", "buy": 8, "sell": 4},
+        {"item_id": "persimmon", "buy": 8, "sell": 4},
+        {"item_id": "orange_bundle", "sell": 12},
+        {"item_id": "kago", "buy": 30, "sell": 15}
+      ]
+    }
+  }
+}
