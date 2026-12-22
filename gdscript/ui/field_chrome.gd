@@ -19,6 +19,7 @@ const Style = preload("res://ui/pixel_theme.gd")
 const NOTICE_SECONDS := 6.0
 signal roster_requested
 signal inventory_requested
+signal settings_requested
 signal save_requested
 signal load_requested
 signal choice_selected(index: int)
@@ -153,6 +154,14 @@ func _build_menu() -> void:
 		func():
 			close_menu()
 			inventory_requested.emit()
+	)
+	# 設定は「もちもの」の次に置き、開く操作は設定画面の接続先へ任せます。
+	_add_menu_action(
+		column,
+		"せってい",
+		func():
+			close_menu()
+			settings_requested.emit()
 	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
 	var help := Label.new()

@@ -6,30 +6,48 @@
 #     profile_names: 最後に列挙した保存済みセーブ名の一覧（Array）
 #     field: 切替後のフィールド画面。切替前はnullで、二回目の切替要求を拒否する目印にもなります（Control）
 #     recovery_candidate: 復旧の確認画面に出した候補のセーブ名とdigest。復旧の時に同じ記録か照合し、使い終わったら空にします（Dictionary）
-#     settings: 現在反映している利用者設定。音量と画面を持ち、保存するまではファイルに書きません（Dictionary）
-#     settings_snapshot: 設定画面を開いた時の設定。やめる時にこの値へ戻します（Dictionary）
-#     settings_load_error: 設定の読込に失敗した理由。無い（初回）時は空で、壊れた時などは設定画面で知らせます（String）
-#     last_screen_result: 最後に画面の反映を頼んだ結果。ヘッドレスでは反映されないため、理由を確かめるのに使います（Dictionary）
+#     settings_session: 設定の進行（読込・反映・変更・保存・取消・既定値）を担当するSettingsSession（RefCounted）
+#     settings: 現在反映している利用者設定。settings_sessionの値への窓口です（Dictionary）
+#     settings_snapshot: 設定画面を開いた時の設定。settings_sessionの控えへの窓口です（Dictionary）
+#     settings_load_error: 設定の読込に失敗した理由。settings_sessionの値への窓口です（String）
+#     last_screen_result: 最後に画面の反映を頼んだ結果。settings_sessionの値への窓口です（Dictionary）
 #   ]
 # }
 extends Control
 
 const SaveStore = preload("res://data/field_save_store.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
-const SettingsContract = preload("res://engine/settings_contract.gd")
+const SettingsSession = preload("res://application/settings_session.gd")
 const PixelTheme = preload("res://ui/pixel_theme.gd")
 const TitleView = preload("res://ui/title_view.gd")
 const FieldScene = preload("res://scenes/field.tscn")
-const SETTINGS_LOAD_NOTICE := "設定を読めなかったため、はじめの設定を使っています"
 var store: RefCounted
 var view: Control
 var profile_names: Array = []
 var field: Control
 var recovery_candidate: Dictionary = {}
-var settings: Dictionary = SettingsContract.defaults()
-var settings_snapshot: Dictionary = {}
-var settings_load_error := ""
-var last_screen_result: Dictionary = {}
+var settings_session: SettingsSession = SettingsSession.new()
+# 設定の値は設定の進行（settings_session）が持ち、以下は既存の検査と呼出元が読む同名の窓口です。
+var settings: Dictionary:
+	get:
+		return settings_session.settings
+	set(value):
+		settings_session.settings = value
+var settings_snapshot: Dictionary:
+	get:
+		return settings_session.snapshot
+	set(value):
+		settings_session.snapshot = value
+var settings_load_error: String:
+	get:
+		return settings_session.load_error
+	set(value):
+		settings_session.load_error = value
+var last_screen_result: Dictionary:
+	get:
+		return settings_session.last_screen_result
+	set(value):
+		settings_session.last_screen_result = value
 
 
 # {
@@ -69,27 +87,8 @@ func _ready() -> void:
 #   戻り値: [result: なし]
 # }
 func _load_and_apply_settings() -> void:
-	# 保存と同じ保存先を使い、読む場所と書く場所がずれないようにします。
-	var loaded: Dictionary = SettingsStore.load_settings(SettingsStore.configured_path())
-	settings = loaded["settings"]
-	# 初回起動（ファイルが無い）は警告にせず、壊れている・読めない場合だけ設定画面で知らせます。
-	settings_load_error = "" if loaded["ok"] or loaded["error"] == "not_found" else str(loaded["error"])
-	_apply_settings()
-
-
-# {
-#   責務: [_apply_settings: 現在の設定の音量と画面を、表示と音声へ反映します。ファイルには書きません]
-#   処理: [
-#     1: 音量をマスターバスへ反映します
-#     2: 画面の反映を頼み、結果を覚えます
-#   ]
-#   引数: []
-#   戻り値: [result: なし]
-# }
-func _apply_settings() -> void:
-	# 音量はマスターバスへ直接反映し、画面は全画面かウィンドウかの反映を頼みます。結果を覚えるのは、反映できない環境の理由を検査で確かめるためです。
-	SettingsStore.apply_master_volume(settings)
-	last_screen_result = SettingsStore.apply_screen(settings)
+	# 保存と同じ保存先を使い、読む場所と書く場所がずれないようにします。読込と反映は設定の進行へ任せます。
+	settings_session.load_and_apply(SettingsStore.configured_path())
 
 
 # {
@@ -106,11 +105,11 @@ func _apply_settings() -> void:
 func open_settings() -> bool:
 	if field != null:
 		return false
-	# 開いた時点の設定を取消用に複製します。編集中の値を書き換えても、やめるで元へ戻せるようにするためです。
-	settings_snapshot = settings.duplicate(true)
+	# 開いた時点の設定を取消用に控えます。編集中の値を書き換えても、やめるで元へ戻せるようにするためです。
+	settings_session.begin()
 	view.settings_view.show_settings(settings)
 	# 壊れた設定で既定値を使っている時だけ知らせます。初回起動（ファイルが無い）は警告しません。
-	view.settings_view.show_notice(SETTINGS_LOAD_NOTICE if not settings_load_error.is_empty() else "")
+	view.settings_view.show_notice(settings_session.notice_text())
 	view.settings_view.show_status("")
 	view.open_page("settings")
 	return true
@@ -126,10 +125,8 @@ func open_settings() -> bool:
 #   戻り値: [result: なし]
 # }
 func change_volume(volume: int) -> void:
-	# 音量の変更は反映だけ行い保存しません。取消用の控えを書き換えないよう、複製してから変えます。
-	settings = settings.duplicate(true)
-	settings["volume"] = volume
-	_apply_settings()
+	# 音量の変更は反映だけ行い保存しません。
+	settings_session.change_volume(volume)
 
 
 # {
@@ -142,10 +139,8 @@ func change_volume(volume: int) -> void:
 #   戻り値: [result: なし]
 # }
 func change_screen(screen: String) -> void:
-	# 画面の変更も反映だけ行い保存しません。取消用の控えを書き換えないよう、複製してから変えます。
-	settings = settings.duplicate(true)
-	settings["screen"] = screen
-	_apply_settings()
+	# 画面の変更も反映だけ行い保存しません。
+	settings_session.change_screen(screen)
 
 
 # {
@@ -161,39 +156,16 @@ func change_screen(screen: String) -> void:
 func save_from_view() -> bool:
 	if field != null:
 		return false
-	# 保存先への書込みは既存の書込み処理に任せ、途中で壊れたファイルを残さないようにします。
-	var saved: Dictionary = SettingsStore.save_settings(settings, SettingsStore.configured_path())
+	# 保存と控えの更新は設定の進行へ任せます。失敗時は設定と控えを変えません。
+	var saved: Dictionary = settings_session.save(SettingsStore.configured_path())
 	# 失敗時は画面の値を変えず、利用者が入力を直して再試行できるよう設定画面に残します。
 	if not saved["ok"]:
-		view.settings_view.show_status("設定を保存できません。" + _save_reason(str(saved["error"])))
+		view.settings_view.show_status(str(saved["message"]))
 		return false
-	# 取消用の控えを更新するのは保存に成功した時だけです。失敗したら画面を閉じず入力を残すため、控えは古いままにします。
-	settings_snapshot = settings.duplicate(true)
 	# 読込失敗の知らせは、正しい内容を保存して初めて消します。
-	settings_load_error = ""
 	view.settings_view.show_notice("")
 	view.open_page("home")
 	return true
-
-
-# {
-#   責務: [_save_reason: 保存の失敗の種類を、利用者へ見せる日本語の理由にします。保存先のパスは含めません]
-#   処理: [
-#     1: 一時ファイルを作れなかった場合は、保存先に書けないことを示します
-#     2: 置き換えに失敗した場合は、前の設定が残っていることを示します
-#     3: それ以外は一般的な理由を示します
-#   ]
-#   引数: [error: 保存処理が返した失敗の種類（String）]
-#   戻り値: [result: 利用者へ表示する理由（String）]
-# }
-func _save_reason(error: String) -> String:
-	# 内部の失敗の種類を利用者向けの文に変えます。保存先のパスは見せません。
-	match error:
-		"write_failed":
-			return "保存先のフォルダに書き込めません。"
-		"replace_failed":
-			return "前の設定は残しています。"
-	return "時間をおいてもう一度試してください。"
 
 
 # {
@@ -208,9 +180,8 @@ func _save_reason(error: String) -> String:
 func cancel_settings() -> void:
 	if field != null:
 		return
-	# 開いた時の設定へ戻すため控えから復元します。複製するのは、以後の変更で控えを汚さないためです。
-	settings = settings_snapshot.duplicate(true)
-	_apply_settings()
+	# 開いた時の設定へ戻すため、控えから復元して反映します。
+	settings_session.cancel()
 	# 画面の表示も戻し、フィールドの値とずれないようにします。
 	view.settings_view.show_settings(settings)
 	view.open_page("home")
@@ -227,8 +198,7 @@ func cancel_settings() -> void:
 # }
 func reset_settings() -> void:
 	# 既定値は画面に反映するだけで保存しません。ファイルを変えるのは利用者が保存した時だけにするためです。
-	settings = SettingsContract.defaults()
-	_apply_settings()
+	settings_session.reset()
 	view.settings_view.show_settings(settings)
 	view.settings_view.show_status("")
 
