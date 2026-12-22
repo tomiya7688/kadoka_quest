@@ -45,9 +45,9 @@ func _init(save_root: String, content_root: String) -> void:
 # {
 #   責務: [inspect: 指定したセーブ1件を読むだけで検査し、問題の一覧と件数をまとめます]
 #   処理: [
-#     1: セーブ名を解決し、フォルダが無ければ not_found で返します
+#     1: セーブ名を解決します。解決後の名前が指定と違う（40文字超の切り詰め）時は invalid_name で拒否し、フォルダが無ければ not_found で返します
 #     2: state.jsonを読み、読めた時だけ形・現在地・手持ちを検査します。読めなければ欠落か破損を記録します
-#     3: monsters/の個体フォルダを名前順に読み、個体ごとに検査します
+#     3: monsters/の個体フォルダを名前順に読み、個体ごとに検査します（リンクは読みません）
 #     4: items/items.jsonを読み、形が正しい時だけ取得済みイベントを検査します
 #     5: 問題を並べ替え・集計して返します
 #   ]
@@ -58,6 +58,9 @@ func inspect(name: String) -> Dictionary:
 	var profile: Dictionary = store.resolve_profile(name)
 	if not profile["ok"]:
 		return profile
+	# 保存先は40文字を超える名前を切り詰めるため、指定と別のセーブを検査しないよう拒否します（新規開始と同じ規則）
+	if profile["name"] != name:
+		return {"ok": false, "error": "invalid_name", "message": "セーブ名は40文字以内にしてください。"}
 	var path: String = profile["path"]
 	if not DirAccess.dir_exists_absolute(path):
 		return {"ok": false, "error": "not_found", "message": "セーブがありません: " + name}
@@ -141,15 +144,36 @@ func _monster_issues(path: String, folder_ids: Dictionary) -> Array:
 			issues.append(Contract.issue(Contract.KIND_CORRUPT, Contract.SEVERITY_ERROR, label, "リンクされた個体フォルダは読みません"))
 			continue
 		var folder := root.path_join(id)
-		var monster_read: Dictionary = Documents.read_object(folder.path_join("monster.json"))
-		var ai_read: Dictionary = Documents.read_object(folder.path_join("ai.json"))
+		var monster_read: Dictionary = _read_member(folder, "monster.json")
+		var ai_read: Dictionary = _read_member(folder, "ai.json")
 		var species_found := true
 		if monster_read["ok"]:
 			var species_id: Variant = monster_read["value"].get("species_id")
 			if species_id is String:
-				species_found = not repository.load_species(species_id).is_empty()
+				# 種族データのidが個体のspecies_idと違えば、別の種族を読んだことになるので参照切れにします（OwnedRosterと同じ基準）
+				var species: Dictionary = repository.load_species(species_id)
+				species_found = not species.is_empty() and species.get("id") == species_id
 		issues.append_array(Contract.monster_issues(id, monster_read, ai_read, species_found))
 	return issues
+
+
+# {
+#   責務: [_read_member: 個体フォルダ内のmonster.json・ai.jsonを、リンクなら読まずに失敗として読込みます]
+#   処理: [
+#     1: 個体フォルダを開き、対象のファイルがリンクなら読まずに linked_file の失敗を返します
+#     2: リンクでなければ Documents.read_object で読みます
+#   ]
+#   引数: [
+#     folder: 個体フォルダの絶対パス（String）
+#     file_name: monster.json または ai.json（String）
+#   ]
+#   戻り値: [result: Documents.read_object と同じ形の読込結果（Dictionary）]
+# }
+func _read_member(folder: String, file_name: String) -> Dictionary:
+	var inside := DirAccess.open(folder)
+	if inside != null and inside.is_link(file_name):
+		return {"ok": false, "error": "linked_file", "message": "リンクされたファイルは読みません"}
+	return Documents.read_object(folder.path_join(file_name))
 
 
 # {

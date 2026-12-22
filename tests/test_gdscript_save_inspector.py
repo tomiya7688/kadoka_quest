@@ -17,8 +17,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("KADOKA_GODOT_EXECUTABLE") or shutil.which("godot") or shutil.which("godot4")
 RESULT_PREFIX = "KADOKA_SAVE_CHECK_RESULT="
-# 一時ファイルはCドライブに作らず、この下へ作ります（KADOKA_TEST_TMPで変更可）。
-TMP_BASE = Path(os.environ.get("KADOKA_TEST_TMP", "E:/program_files/soft/claude/tmp/save-check-339"))
+# 一時ファイルの置き場所。KADOKA_TEST_TMPが無ければOSの一時フォルダを使い、絶対パスに直します。
+TMP_BASE = Path(os.environ.get("KADOKA_TEST_TMP") or tempfile.gettempdir()).resolve()
 ALIVE_A = "monster_aaaaaa"
 ALIVE_B = "monster_bbbbbb"
 MISSING_TYPE = "missing"
@@ -136,6 +136,26 @@ def make_normal_save(save: Path) -> None:
 
 
 # {
+#   責務: [make_link: ファイルのシンボリックリンクを作ります。権限が無くて作れない環境では、そのテストをskipします]
+#   処理: [
+#     1: linkからtargetへのシンボリックリンクを作ります
+#     2: OSErrorになったら、理由を付けてテストをskipします
+#   ]
+#   引数: [
+#     link: 作るリンクのパス（Path）
+#     target: リンク先のファイル（Path）
+#     test: skipするテストのインスタンス（unittest.TestCase）
+#   ]
+#   戻り値: [result: なし（None）]
+# }
+def make_link(link: Path, target: Path, test: unittest.TestCase) -> None:
+    try:
+        os.symlink(target, link)
+    except OSError as error:
+        test.skipTest(f"シンボリックリンクを作れないためskipします: {error}")
+
+
+# {
 #   責務: [tree_snapshot: セーブのフォルダ内の全ファイル・フォルダの名前と内容を、比較できる形で取ります]
 #   処理: [1: 全エントリを相対パス順に並べ、ファイルは内容のバイト列、フォルダは印をつけて辞書にします]
 #   引数: [root: 対象フォルダ（Path）]
@@ -158,13 +178,16 @@ def tree_snapshot(root: Path) -> dict:
 #   引数: [
 #     save_root: セーブの保存先（Path）
 #     save_name: セーブ名（str）。Noneなら--saveを付けません
+#     content_root: 内容の基準（Path）。Noneなら既定の基準を使います
 #   ]
 #   戻り値: [result: 終了コード・結果辞書（無ければNone）・標準エラーを持つ辞書（dict）]
 # }
-def run_inspector(save_root: Path, save_name: str | None) -> dict:
+def run_inspector(save_root: Path, save_name: str | None, content_root: Path | None = None) -> dict:
     arguments = ["--save-root=" + save_root.as_posix()]
     if save_name is not None:
         arguments.append("--save=" + save_name)
+    # 内容の基準を差し替える時だけ環境変数を渡し、他は親の環境を引き継ぎます
+    environment = None if content_root is None else dict(os.environ, KADOKA_CONTENT_ROOT=content_root.as_posix())
     completed = subprocess.run(
         [
             GODOT,
@@ -180,6 +203,7 @@ def run_inspector(save_root: Path, save_name: str | None) -> dict:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=environment,
         timeout=600,
     )
     report = None
@@ -220,15 +244,16 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #     arrange: セーブを壊す関数（Path→None）
     #     expected: 期待する(path, kind, severity)の並び（list）
     #     expected_code: 期待する終了コード（int）
+    #     content_root: 内容の基準（Path）。Noneなら既定の基準を使います
     #   ]
     #   戻り値: [result: 検査結果の辞書（dict）]
     # }
-    def check(self, arrange, expected: list, expected_code: int) -> dict:
+    def check(self, arrange, expected: list, expected_code: int, content_root: Path | None = None) -> dict:
         make_normal_save(self.save)
         if arrange is not None:
             arrange(self.save)
         before = tree_snapshot(self.save)
-        result = run_inspector(self.save_root, "default")
+        result = run_inspector(self.save_root, "default", content_root)
         self.assertEqual(result["code"], expected_code, result["stderr"])
         self.assertIsNotNone(result["report"], result["stderr"])
         actual = [(item["path"], item["kind"], item["severity"]) for item in result["report"]["issues"]]
@@ -750,6 +775,185 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
             (save / "monsters").write_text("not a folder", encoding="utf-8")
 
         self.check(monsters_is_file, [("monsters", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_party_empty_slots_are_ok: current_partyの空き枠（null）は正常として読み飛ばされ、問題0件・終了コード0になることを確かめます]
+    #   処理: [1: 空き枠を含む4枠のcurrent_partyで検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_party_empty_slots_are_ok(self) -> None:
+        # {
+        #   責務: [empty_slots: 空き枠（null）を含む4枠のcurrent_partyを書きます（arrange関数）]
+        #   処理: [1: current_partyを[ALIVE_A, null, ALIVE_B, null]にして書きます]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def empty_slots(save: Path) -> None:
+            state = normal_state()
+            state["current_party"] = [ALIVE_A, None, ALIVE_B, None]
+            write_json(save / "state.json", state)
+
+        self.check(empty_slots, [], 0)
+
+    # {
+    #   責務: [test_party_over_four_is_corrupt: current_partyが5枠以上の時にcorrupt（error）が1件出ることを確かめます]
+    #   処理: [1: 空き枠を含む5要素のcurrent_partyで検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_party_over_four_is_corrupt(self) -> None:
+        # {
+        #   責務: [five_slots: 5要素のcurrent_partyを書きます（arrange関数）]
+        #   処理: [1: current_partyを[ALIVE_A, ALIVE_B, null, null, null]にして書きます]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def five_slots(save: Path) -> None:
+            state = normal_state()
+            state["current_party"] = [ALIVE_A, ALIVE_B, None, None, None]
+            write_json(save / "state.json", state)
+
+        self.check(five_slots, [("state.json", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_party_non_string_is_corrupt: 空き枠以外の文字列でない値（数値）がcurrent_partyにある時にcorrupt（error）になることを確かめます]
+    #   処理: [1: current_partyに数値を入れて検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_party_non_string_is_corrupt(self) -> None:
+        # {
+        #   責務: [number_slot: current_partyに数値を入れたstate.jsonを書きます（arrange関数）]
+        #   処理: [1: current_partyを[ALIVE_A, 5]にして書きます]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def number_slot(save: Path) -> None:
+            state = normal_state()
+            state["current_party"] = [ALIVE_A, 5]
+            write_json(save / "state.json", state)
+
+        self.check(number_slot, [("state.json", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_linked_monster_json_is_reported_without_reading: monster.jsonがリンクの時、読まずにそのパスのcorrupt（error）が1件出ることを確かめます]
+    #   処理: [1: monster.jsonをセーブの外の正しいファイルへのリンクにして検査します。リンクを作れない環境はskipします]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_linked_monster_json_is_reported_without_reading(self) -> None:
+        # {
+        #   責務: [link_monster: monster.jsonを外のファイルへのリンクに置き換えます（arrange関数）]
+        #   処理: [
+        #     1: 外に正しいmonster.jsonを書き、個体のmonster.jsonを消します
+        #     2: 外のファイルへのリンクを作ります。作れなければskipします
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def link_monster(save: Path) -> None:
+            outside = self.base / "outside_monster.json"
+            write_json(outside, normal_monster(ALIVE_A))
+            target = save / "monsters" / ALIVE_A / "monster.json"
+            target.unlink()
+            make_link(target, outside, self)
+
+        self.check(link_monster, [(f"monsters/{ALIVE_A}/monster.json", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_linked_ai_json_is_reported_without_reading: ai.jsonがリンクの時、読まずにそのパスのcorrupt（error）が1件出ることを確かめます]
+    #   処理: [1: ai.jsonをセーブの外の正しいファイルへのリンクにして検査します。リンクを作れない環境はskipします]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_linked_ai_json_is_reported_without_reading(self) -> None:
+        # {
+        #   責務: [link_ai: ai.jsonを外のファイルへのリンクに置き換えます（arrange関数）]
+        #   処理: [
+        #     1: 外に正しいai.jsonを書き、個体のai.jsonを消します
+        #     2: 外のファイルへのリンクを作ります。作れなければskipします
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def link_ai(save: Path) -> None:
+            outside = self.base / "outside_ai.json"
+            write_json(outside, normal_ai())
+            target = save / "monsters" / ALIVE_A / "ai.json"
+            target.unlink()
+            make_link(target, outside, self)
+
+        self.check(link_ai, [(f"monsters/{ALIVE_A}/ai.json", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_ai_schema_error_is_reported_on_ai_json: ai.jsonのschema_versionが未対応の時、問題はmonster.jsonではなくai.jsonのcorrupt（error）になることを確かめます]
+    #   処理: [1: ai.jsonのschema_versionを999にして検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_ai_schema_error_is_reported_on_ai_json(self) -> None:
+        # {
+        #   責務: [ai_version: ai.jsonのschema_versionを未対応の値にして書きます（arrange関数）]
+        #   処理: [1: 正しいai.jsonのschema_versionを999へ変えて書きます]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def ai_version(save: Path) -> None:
+            ai = normal_ai()
+            ai["schema_version"] = 999
+            write_json(save / "monsters" / ALIVE_A / "ai.json", ai)
+
+        self.check(ai_version, [(f"monsters/{ALIVE_A}/ai.json", CORRUPT, ERROR)], 1)
+
+    # {
+    #   責務: [test_species_id_mismatch_is_broken_reference: 種族データのidが個体のspecies_idと違う時にbroken_reference（error）になることを確かめます]
+    #   処理: [1: 内容の基準を一時フォルダへ複写し、ball_slimeのidを変えて検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_species_id_mismatch_is_broken_reference(self) -> None:
+        content = self.base / "content"
+        shutil.copytree(ROOT / "data", content / "data")
+        species_file = content / "data" / "species" / "ball_slime" / "species.json"
+
+        # {
+        #   責務: [wrong_species_id: 複写した内容のball_slimeのidを別の値にします（arrange関数）]
+        #   処理: [1: 複写したspecies.jsonのidを別の値にして書きます]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def wrong_species_id(save: Path) -> None:
+            species = json.loads(species_file.read_text(encoding="utf-8"))
+            species["id"] = "other_slime"
+            write_json(species_file, species)
+
+        self.check(
+            wrong_species_id,
+            [
+                (f"monsters/{ALIVE_A}/monster.json", BROKEN, ERROR),
+                (f"monsters/{ALIVE_B}/monster.json", BROKEN, ERROR),
+            ],
+            1,
+            content,
+        )
+
+    # {
+    #   責務: [test_long_name_is_rejected_not_truncated: 40文字を超えるセーブ名は切り詰めて別のセーブを検査せず、終了コード2で拒否されることを確かめます]
+    #   処理: [
+    #     1: 40文字のセーブを作り、41文字の名前で検査を起動します
+    #     2: 終了コード2・結果なし・ファイルの不変を確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_long_name_is_rejected_not_truncated(self) -> None:
+        make_normal_save(self.save_root / ("a" * 40))
+        before = tree_snapshot(self.base)
+        result = run_inspector(self.save_root, "a" * 41)
+        self.assertEqual(result["code"], 2, result["stderr"])
+        self.assertIsNone(result["report"])
+        self.assertEqual(tree_snapshot(self.base), before, "拒否された検査がファイルを変えました")
 
 
 # {

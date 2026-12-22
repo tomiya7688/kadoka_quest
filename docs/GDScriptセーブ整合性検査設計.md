@@ -2,7 +2,7 @@
 
 - 目的: 1つのセーブの中で、壊れたファイル・欠けたファイル・参照切れを見つけ、区別して示します（Issue #339）。
 - 状態: 実装済み
-- 最終確認日: 2026-12-22
+- 最終確認日: 2026-12-23
 - 関連: [GDScriptセーブ世代バックアップ設計](GDScriptセーブ世代バックアップ設計.md)、[GDScript所持品設計](GDScript所持品設計.md)
 
 ## 要約
@@ -37,15 +37,20 @@
 | --- | --- | --- |
 | `state.json` | 無い・壊れている・形が違う | error |
 | `state.json` の現在地 | マップのデータが無い | error |
-| `current_party` | 配列でない、個体が無い、同じ個体が2回ある | error |
+| `current_party` | 配列でない、5枠を超える、個体が無い、同じ個体が2回ある、文字列でない値がある | error |
+| `current_party` の空き枠（`null`） | 正常なので読み飛ばす（問題にしない） | なし |
 | `party_resources` | 個体が無い | warning |
 | `items/items.json` | 壊れている・形が違う | error |
 | `items/items.json` | 無い | warning |
 | `claimed_events` | マップまたはイベントが無い | warning |
 | `monsters/<ID>/` | `monster.json` か `ai.json` が無い・壊れている・IDが違う | error |
-| `monsters/<ID>/` | 種族のデータが無い | error |
+| `monsters/<ID>/monster.json`・`ai.json` | リンクなら読まずに corrupt（そのファイルのパスで出す） | error |
+| `monsters/<ID>/ai.json` | `schema_version` などAI側の形式だけが不正な時は `ai.json` のパスで出す | error |
+| `monsters/<ID>/` | 種族のデータが無い、または種族の `id` が `species_id` と違う | error |
 
-`items/items.json` が無いのは、道具を一度も手に入れていない時にも起こるので、warning です。
+`current_party` の空き枠は、`party_selection.gd` と `party_editor.gd` が4枠まで `null` を補って保存するための正常な形です。`items/items.json` が無いのは、道具を一度も手に入れていない時にも起こるので、warning です。
+
+セーブ名は40文字を超えると保存先が切り詰めるため、指定した名前と解決後の名前が違う時は検査せず、`invalid_name`（終了コード2）で拒否します。
 
 ## 一部だけ古い状態の方針
 

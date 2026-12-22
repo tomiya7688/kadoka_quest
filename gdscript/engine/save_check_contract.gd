@@ -17,6 +17,8 @@ const SEVERITY_WARNING := "warning"
 const STATE_PATH := "state.json"
 const ITEMS_PATH := "items/items.json"
 const MONSTERS_DIR := "monsters"
+# 手持ちの枠数の上限です。party_selection.gd の start が受け付ける4枠と同じ値にします。
+const MAX_PARTY_SLOTS := 4
 
 
 # {
@@ -62,7 +64,7 @@ static func read_problem(path: String, read: Dictionary, missing_severity: Strin
 #   処理: [
 #     1: 形（schema・map_id・座標・向き）が不正なら corrupt を1件だけ出し、以降の参照は検査しません
 #     2: 現在地のマップが無ければ broken_reference（error）を出します
-#     3: current_party が配列でなければ corrupt、要素が文字列でない・同じ個体が2回ある時は corrupt、個体フォルダが無ければ broken_reference（error）を出します
+#     3: current_party が配列でなければ corrupt、5枠を超える時は corrupt（error）を1件出します。null は空き枠として読み飛ばし、文字列でない値・同じ個体が2回ある時は corrupt、個体フォルダが無ければ broken_reference（error）を出します
 #     4: party_resources の個体フォルダが無い項目は、キー順に broken_reference（warning）を出します。辞書でない時は無視します（実行時と同じく全快扱い）
 #   ]
 #   引数: [
@@ -82,11 +84,21 @@ static func state_issues(state: Dictionary, map_exists: bool, folder_ids: Dictio
 	var party: Variant = state.get("current_party", [])
 	if not party is Array:
 		issues.append(issue(KIND_CORRUPT, SEVERITY_ERROR, STATE_PATH, "current_party が配列ではありません"))
+	elif party.size() > MAX_PARTY_SLOTS:
+		# 上限を超えると余分な枠が決められないので、ここで1件だけ出し、個別の枠は検査しません
+		issues.append(
+			issue(
+				KIND_CORRUPT, SEVERITY_ERROR, STATE_PATH, "current_party は最大%d枠です（%d件ありました）" % [MAX_PARTY_SLOTS, party.size()]
+			)
+		)
 	else:
 		var seen: Dictionary = {}
 		for index in party.size():
 			var label := "current_party[%d]" % index
 			var id: Variant = party[index]
+			# 空き枠（null）は正常です。party_selection.gd と party_editor.gd が4枠まで null を補って保存します
+			if id == null:
+				continue
 			if not id is String:
 				issues.append(issue(KIND_CORRUPT, SEVERITY_ERROR, STATE_PATH, label + ": 個体IDが文字列ではありません"))
 				continue
@@ -119,7 +131,7 @@ static func state_issues(state: Dictionary, map_exists: bool, folder_ids: Dictio
 #   責務: [monster_issues: 1体の個体フォルダの monster.json・ai.json の欠落・破損・ID不一致と種族の参照を検査します]
 #   処理: [
 #     1: monster.json と ai.json のどちらかが無ければ missing、壊れていれば corrupt（error）を、ファイルごとに出します
-#     2: 両方読めた時は個体の形式とフォルダ名との一致を検査し、不正なら corrupt（monster.json）を出します
+#     2: 両方読めた時は個体の形式とフォルダ名との一致を検査します。不正で、個体側は正しくAI側だけが不正なら ai.json、それ以外は monster.json に corrupt を出します
 #     3: 形式が正しい時に種族データが無ければ broken_reference（error）を出します。読めないファイルの原因は重ねて出しません
 #   ]
 #   引数: [
@@ -141,10 +153,18 @@ static func monster_issues(folder_id: String, monster_read: Dictionary, ai_read:
 		return issues
 	var validated := Monster.validate_record(monster_read["value"], ai_read["value"], folder_id)
 	if not validated["ok"]:
-		return [issue(KIND_CORRUPT, SEVERITY_ERROR, monster_path, str(validated.get("message", "個体の形式が不正です")))]
+		# validate_record が ai.json について見るのは schema_version だけです。aiを空にして個体側だけ検査し直します
+		var monster_only := Monster.validate_record(monster_read["value"], {}, folder_id)
+		if monster_only["ok"]:
+			return [issue(KIND_CORRUPT, SEVERITY_ERROR, ai_path, str(validated.get("message", "AIの形式が不正です")))]
+		return [issue(KIND_CORRUPT, SEVERITY_ERROR, monster_path, str(monster_only.get("message", "個体の形式が不正です")))]
 	if not species_found:
 		var species_id := str(monster_read["value"].get("species_id", ""))
-		return [issue(KIND_BROKEN_REFERENCE, SEVERITY_ERROR, monster_path, "species_id: " + species_id + " の種族データがありません")]
+		return [
+			issue(
+				KIND_BROKEN_REFERENCE, SEVERITY_ERROR, monster_path, "species_id: " + species_id + " の種族データが無いか、種族のidが一致しません"
+			)
+		]
 	return []
 
 
@@ -183,23 +203,41 @@ static func items_issues(document: Dictionary, maps: Dictionary) -> Array:
 
 
 # {
-#   責務: [sort_issues: 問題を path・kind・detail の昇順に並べ替えます（同じセーブなら同じ出力になるように）]
+#   責務: [sort_issues: 問題を path・kind・detail の順に並べ替えます（同じセーブなら同じ出力になるように）]
 #   処理: [
-#     1: 各問題について path・kind・detail を区切り文字でつないだ並べ替え用の文字列を作ります
-#     2: 文字列の昇順に並べ、元の問題の辞書を並べ替えた配列として返します
+#     1: 問題の配列の複製を作ります
+#     2: issue_less で path、kind、detail を順に個別に比べて並べます
 #   ]
 #   引数: [issues: 問題の配列（Array）]
 #   戻り値: [result: 並べ替えた問題の配列（Array）]
 # }
 static func sort_issues(issues: Array) -> Array:
-	var keyed: Array = []
-	for item: Dictionary in issues:
-		keyed.append([str(item["path"]) + "\n" + str(item["kind"]) + "\n" + str(item["detail"]), item])
-	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	var sorted: Array = []
-	for pair: Array in keyed:
-		sorted.append(pair[1])
+	var sorted: Array = issues.duplicate()
+	sorted.sort_custom(issue_less)
 	return sorted
+
+
+# {
+#   責務: [issue_less: 2件の問題の順序を、path・kind・detail の順に1項目ずつ比べて決めます]
+#   処理: [
+#     1: path が違えば path の昇順を返します
+#     2: path が同じで kind が違えば kind の昇順を返します
+#     3: kind も同じなら detail の昇順を返します。全部同じなら false を返します
+#   ]
+#   引数: [
+#     a: 比べる問題の1件目（Dictionary）
+#     b: 比べる問題の2件目（Dictionary）
+#   ]
+#   戻り値: [result: aをbより前に置くならtrue（bool）]
+# }
+static func issue_less(a: Dictionary, b: Dictionary) -> bool:
+	# 区切り文字で連結しない。値に区切りと同じ文字があると、項目ごとの比較と違う順になるため
+	for key: String in ["path", "kind", "detail"]:
+		var left := str(a[key])
+		var right := str(b[key])
+		if left != right:
+			return left < right
+	return false
 
 
 # {
