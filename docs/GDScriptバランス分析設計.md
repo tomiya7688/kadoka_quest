@@ -98,8 +98,8 @@
 | `average_hp_loss_rate` | 勝った戦闘で減ったHPの割合の平均（0〜1）。勝ちが無い時は `null` |
 | `gold` | 敵1体のお金（`drops.json` の `gold`。無い種族は0） |
 | `expected_drop_value` | 落とす道具の「確率×売値」の合計（売値が無い道具は0） |
-| `recovery_item_id`、`recovery_cost` | 最も安く戻せる果物と、減った割合を戻す費用。勝ちが無い時は `null` |
-| `net_gold` | `gold + expected_drop_value - recovery_cost`。勝ちが無い時は `null` |
+| `recovery_item_id`、`recovery_cost` | 最も安く戻せる果物と、減った割合を戻す費用。勝ちが無い時と、店で買える回復の果物が無い時は `null` |
+| `net_gold` | `gold + expected_drop_value - recovery_cost`。勝ちが無い時と、店で買える回復の果物が無い時は `null` |
 
 - 回復の費用は「減った割合 ÷ 果物の回復率 × 買値」です。果物の回復率は、好物なら好物の率を使います。個数は切り上げず、何度も戦った時の平均として扱います。
 - 戻せる果物は、店で買えて、`fruits.json` に回復率がある道具です。同じ費用なら道具IDの昇順で選びます。複数の店で買える時は、最も安い値段です。
