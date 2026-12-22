@@ -37,7 +37,7 @@ func _init(saves: RefCounted, name: String) -> void:
 #     3: 所持品文書を検証します
 #   ]
 #   引数: []
-#   戻り値: [result: 成功時はokとitemsとdocumentとdigest、失敗時はokとerrorとmessage（Dictionary）]
+#   戻り値: [result: 成功時はokとitemsとgoldとdocumentとdigest、失敗時はokとerrorとmessage（Dictionary）]
 # }
 func load_items() -> Dictionary:
 	# 所持品はstate.jsonが正しいセーブにだけ属するため、先に状態を確認します。
@@ -57,7 +57,13 @@ func load_items() -> Dictionary:
 	var checked: Dictionary = Contract.validate(read["value"])
 	if not checked["ok"]:
 		return checked
-	return {"ok": true, "items": checked["document"]["items"], "document": checked["document"], "digest": read["digest"]}
+	return {
+		"ok": true,
+		"items": checked["document"]["items"],
+		"gold": Contract.gold_of(checked["document"]),
+		"document": checked["document"],
+		"digest": read["digest"]
+	}
 
 
 # {
@@ -174,3 +180,48 @@ func _commit(planned: Dictionary, digest: String) -> Dictionary:
 	if not written["ok"]:
 		return written
 	return {"ok": true, "count": planned["count"], "items": planned["document"]["items"]}
+
+
+# {
+#   責務: [gain_rewards: 戦闘の勝利の戦利品（道具と所持金）を、1回の保存でまとめて入れます。何も増えない時は書きません]
+#   処理: [
+#     1: 所持品を1回読み込みます
+#     2: 道具を1件ずつContract.gainへ順に適用し、契約で拒否された1件だけ飛ばします
+#     3: 所持金が1以上なら、add_goldで上限までを加えます。失敗したら何も書きません
+#     4: 増えたものが無ければ書かずに成功を返します。あれば読込時のdigestを条件に1回だけ保存します
+#   ]
+#   引数: [
+#     gains: item_idとamountを持つ辞書の並び（Array）
+#     gold: 入手する所持金（int）
+#   ]
+#   戻り値: [result: 成功時はokとgained（反映した道具の並び）とgold_gained（実際に増えた所持金）とgold（保存後の所持金）、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func gain_rewards(gains: Array, gold: int) -> Dictionary:
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	var document: Dictionary = loaded["document"]
+	var gained: Array = []
+	for gain: Variant in gains:
+		if not gain is Dictionary:
+			continue
+		# 1件が契約で拒否されても、ほかの道具は入れます。
+		var planned: Dictionary = Contract.gain(document, str(gain.get("item_id", "")), gain.get("amount", 0))
+		if not planned["ok"]:
+			continue
+		document = planned["document"]
+		gained.append({"item_id": str(gain["item_id"]), "amount": int(gain["amount"])})
+	var before := Contract.gold_of(document)
+	if gold > 0:
+		var with_gold: Dictionary = Contract.add_gold(document, gold)
+		if not with_gold["ok"]:
+			return with_gold
+		document = with_gold["document"]
+	var gold_gained := Contract.gold_of(document) - before
+	# 増えるものが無い時は書きません。書込みが要らないことを成功として返します。
+	if gained.is_empty() and gold_gained == 0:
+		return {"ok": true, "gained": [], "gold_gained": 0, "gold": before}
+	var written := save_document(document, loaded["digest"])
+	if not written["ok"]:
+		return written
+	return {"ok": true, "gained": gained, "gold_gained": gold_gained, "gold": Contract.gold_of(document)}

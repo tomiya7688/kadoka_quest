@@ -14,6 +14,28 @@ const SaveStore = preload("res://data/field_save_store.gd")
 const Repository = preload("res://data/content_repository.gd")
 const Rewards = preload("res://engine/battle_rewards.gd")
 const DropTable = preload("res://engine/drop_table.gd")
+
+
+# {
+#   責務: [FailingInventory: 保存だけが必ず失敗する所持品です。戦闘の勝利時に書込みが失敗した時の検査に使います]
+#   フィールド: []
+# }
+class FailingInventory:
+	extends Inventory
+
+	# {
+	#   責務: [save_document: 必ず書込み失敗を返し、ファイルには何も書きません]
+	#   処理: [1: 失敗の結果を返します]
+	#   引数: [
+	#     _document: 保存しようとした文書（Dictionary）
+	#     _expected_digest: 読込時のdigest（String）
+	#   ]
+	#   戻り値: [result: okがfalseの結果（Dictionary）]
+	# }
+	func save_document(_document: Dictionary, _expected_digest: String) -> Dictionary:
+		return {"ok": false, "error": "write_failed", "message": "書込みに失敗しました。"}
+
+
 var failures: PackedStringArray = []
 var _save_root := ""
 var _tables: Dictionary = {}
@@ -48,6 +70,8 @@ func _run() -> void:
 	await _check_missing_table()
 	await _check_defeat()
 	await _check_fixed_reward()
+	await _check_gold()
+	await _check_write_failure()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_BATTLE_REWARD_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -130,6 +154,8 @@ func _check_plan() -> void:
 		"確率0は入らない"
 	)
 	_check(Rewards.plan(["ghost"], table, [], Rewards.seeded_roll(1)).is_empty(), "表のない種族は入らない")
+	_check(Rewards.gold_total(["slime", "slime", "ghost", "rock"], {"slime": 4, "ghost": 8}) == 16, "所持金は種族ごとに足し、同じ種族は回数だけ足す")
+	_check(Rewards.gold_total(["rock"], {"slime": 4}) == 0, "表に無い種族の所持金は0")
 
 
 # {
@@ -144,17 +170,31 @@ func _check_plan() -> void:
 #     enemy_level: 敵のレベル（int）
 #     drop_value: ドロップ抽選が返す固定の乱数値（float）
 #     fixed: 固定の報酬（Array）
+#     gold: 種族idから所持金への表（Dictionary）
+#     failing: 書込みが必ず失敗する所持品を使うか（bool）
 #   ]
 #   戻り値: [result: sceneとinventoryを持つ辞書（Dictionary）]
 # }
-func _open(profile: String, ally_level: int, enemy_level: int, drop_value: float, fixed: Array) -> Dictionary:
+func _open(
+	profile: String,
+	ally_level: int,
+	enemy_level: int,
+	drop_value: float,
+	fixed: Array,
+	gold: Dictionary = {},
+	failing: bool = false
+) -> Dictionary:
 	var session := SessionApplication.new(Repository.new(OS.get_environment("KADOKA_CONTENT_ROOT")))
 	var order := [{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
 	_check(session.start([_record("a1", ally_level)], [_record("e1", enemy_level)], order)["ok"], "Sessionを開始できる")
 	var scene: Control = load("res://application/battle_scene_application.gd").new()
 	root.add_child(scene)
-	var inventory = Inventory.new(SaveStore.new(_save_root), profile)
-	scene.set_rewards(_tables, fixed, func() -> float: return drop_value)
+	var inventory = (
+		FailingInventory.new(SaveStore.new(_save_root), profile)
+		if failing
+		else Inventory.new(SaveStore.new(_save_root), profile)
+	)
+	scene.set_rewards(_tables, fixed, func() -> float: return drop_value, gold)
 	var started: Dictionary = scene.start(
 		session,
 		func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack",
@@ -250,5 +290,77 @@ func _check_fixed_reward() -> void:
 	scene.call("_grant_rewards")
 	scene.call("_on_return_selected")
 	_check(_count(opened["inventory"], "pear") == 2, "再度の呼出しでも1回だけ")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_gold: 所持品の所持金を返します]
+#   処理: [1: 所持品を読み込み、所持金を返します]
+#   引数: [inventory: 所持品（RefCounted）]
+#   戻り値: [result: 所持金（int）。読めなければ-1]
+# }
+func _gold(inventory: RefCounted) -> int:
+	var loaded: Dictionary = inventory.load_items()
+	return int(loaded["gold"]) if loaded["ok"] else -1
+
+
+# {
+#   責務: [_check_gold: 勝利で敵の種族の所持金が1回だけ入り、敗北では入らないことを検査します]
+#   処理: [
+#     1: 金額の表（slime=4）で勝つと4入り、戦闘ログに所持金の行が出ることを確認します
+#     2: 勝利後に報酬の処理を再度呼んでも増えないことを確認します
+#     3: 敗北では所持金が増えないことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_gold() -> void:
+	var opened: Dictionary = await _open("gold", 50, 1, 0.99, [], {"slime": 4})
+	var scene: Control = opened["scene"]
+	await _fight(scene)
+	_check(scene.get("_winner") == "allies", "gold: 味方が勝つ")
+	_check(_gold(opened["inventory"]) == 4, "gold: 勝利で4入る: " + str(_gold(opened["inventory"])))
+	_check((scene.get("log_lines") as Array).has("4ゴールドを手に入れた。"), "gold: 戦闘ログに所持金の行が出る")
+	scene.call("_grant_rewards")
+	_check(_gold(opened["inventory"]) == 4, "gold: 再度の呼出しでも1回だけ")
+	scene.queue_free()
+	await process_frame
+	var lost: Dictionary = await _open("gold_defeat", 1, 50, 0.0, [], {"slime": 4})
+	var lost_scene: Control = lost["scene"]
+	await _fight(lost_scene)
+	_check(lost_scene.get("_winner") == "enemies", "gold: 敗北する")
+	_check(_gold(lost["inventory"]) == 0, "gold: 敗北では所持金が増えない")
+	lost_scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_write_failure: 勝利時の書込みが失敗しても、道具と所持金が増えず、1行の失敗の記録だけが残り、決着の通知が続くことを検査します]
+#   処理: [
+#     1: 書込みが必ず失敗する所持品で、固定の報酬と所持金つきの勝利を行います
+#     2: 戦闘ログに失敗の行が1つだけ出て、手に入れたの行が無いことを確認します
+#     3: items.jsonのバイト列が変わらず、勝者の通知が1回届くことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_write_failure() -> void:
+	var path: String = _save_root.path_join("write_fail").path_join("items").path_join("items.json")
+	var before: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var opened: Dictionary = await _open("write_fail", 50, 1, 0.99, [{"item_id": "pear", "amount": 2}], {"slime": 4}, true)
+	var scene: Control = opened["scene"]
+	var finished: Array = []
+	scene.battle_finished.connect(func(winner: String) -> void: finished.append(winner))
+	await _fight(scene)
+	var lines: Array = scene.get("log_lines")
+	_check(scene.get("_winner") == "allies", "write_fail: 味方が勝つ")
+	_check(lines.count("戦利品を受け取れませんでした。") == 1, "write_fail: 失敗の行が1つ出る: " + str(lines))
+	_check(
+		lines.filter(func(line: String) -> bool: return line.contains("手に入れた")).is_empty(),
+		"write_fail: 手に入れたの行は出ない: " + str(lines)
+	)
+	_check(FileAccess.get_file_as_bytes(path) == before, "write_fail: items.jsonのバイト列が変わらない")
+	_check(finished == ["allies"], "write_fail: 決着の通知が1回届く: " + str(finished))
 	scene.queue_free()
 	await process_frame

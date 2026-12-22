@@ -27,6 +27,7 @@
 #     _drop_tables: 種族idごとのドロップ表。既定は空の表で、field_applicationがdata/items/drops.jsonから設定します
 #     _fixed_rewards: 勝利時に必ず入る固定の報酬。既定は空
 #     _drop_roll: ドロップ抽選の乱数を返す関数。未設定なら戦闘の乱数
+#     _gold_table: 種族idごとの所持金（int）の表。既定は空で、field_applicationがdata/items/drops.jsonから設定します
 #     _rewarded: 勝利の報酬を入れ終えたかどうか
 #   ]
 # }
@@ -73,6 +74,7 @@ var _returned := false
 var _drop_tables: Dictionary = {}
 var _fixed_rewards: Array = []
 var _drop_roll: Callable = Callable()
+var _gold_table: Dictionary = {}
 var _rewarded := false
 
 
@@ -675,27 +677,29 @@ func _conclude() -> void:
 
 
 # {
-#   責務: [set_rewards: 勝利時のドロップ表・固定の報酬・抽選の乱数を差し替えます。開始前に呼びます。]
-#   処理: [1: 受け取った表・報酬・乱数を保持します（乱数が空なら戦闘の乱数を使います）]
+#   責務: [set_rewards: 勝利時のドロップ表・固定の報酬・抽選の乱数・所持金の表を差し替えます。開始前に呼びます。]
+#   処理: [1: 受け取った表・報酬・乱数・金額を保持します（乱数が空なら戦闘の乱数を使います）]
 #   引数: [
 #     tables: 種族idからドロップ表（Array）への辞書（Dictionary）
 #     fixed: item_idとamountを持つ固定の報酬の並び（Array）
 #     roll: 0以上1以下の乱数を返す関数。種を固定した関数でテストできます（Callable）
+#     gold: 種族idから所持金（int）への辞書。省略時は空の表で、所持金は入りません（Dictionary）
 #   ]
 #   戻り値: [result: なし（void）]
 # }
-func set_rewards(tables: Dictionary, fixed: Array, roll: Callable = Callable()) -> void:
+func set_rewards(tables: Dictionary, fixed: Array, roll: Callable = Callable(), gold: Dictionary = {}) -> void:
 	_drop_tables = tables
 	_fixed_rewards = fixed
 	_drop_roll = roll
+	_gold_table = gold
 
 
 # {
-#   責務: [_grant_rewards: 味方の勝利時に、固定の報酬とドロップを所持品へ1回だけ入れ、戦闘ログへ書きます。]
+#   責務: [_grant_rewards: 味方の勝利時に、固定の報酬・ドロップ・所持金を所持品へ1回だけ入れ、戦闘ログへ書きます。]
 #   処理: [
 #     1: 入れ終えている場合と、所持品が渡されていない場合は何もしません
-#     2: 倒した敵の種族から入手する道具を計画します
-#     3: 既存のgainで1件ずつ入れ、入れられた道具の行をログへ足します
+#     2: 倒した敵の種族から入手する道具と所持金を計画します
+#     3: gain_rewardsで1回の保存にまとめて入れ、成功したら道具と所持金の行をログへ足します。失敗したら1行だけ書きます
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -708,11 +712,17 @@ func _grant_rewards() -> void:
 	for member: Dictionary in _session.snapshot()["teams"]["enemies"]:
 		species.append(member["identity"]["species_id"])
 	var roll: Callable = _drop_roll if _drop_roll.is_valid() else _roll
-	for gain: Dictionary in Rewards.plan(species, _drop_tables, _fixed_rewards, roll):
-		var gained: Dictionary = _inventory.gain(gain["item_id"], gain["amount"])
-		if gained["ok"]:
-			var label: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
-			log_lines.append("%sを手に入れた。" % label)
+	var gains: Array = Rewards.plan(species, _drop_tables, _fixed_rewards, roll)
+	var gold: int = Rewards.gold_total(species, _gold_table)
+	var granted: Dictionary = _inventory.gain_rewards(gains, gold)
+	if not granted["ok"]:
+		log_lines.append("戦利品を受け取れませんでした。")
+		return
+	for gain: Dictionary in granted["gained"]:
+		var label: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
+		log_lines.append("%sを手に入れた。" % label)
+	if int(granted["gold_gained"]) > 0:
+		log_lines.append("%dゴールドを手に入れた。" % int(granted["gold_gained"]))
 
 
 # {

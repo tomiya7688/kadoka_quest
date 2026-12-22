@@ -98,6 +98,31 @@ func _run() -> void:
 		_check(view.bundle_note.text.contains("まとめられません"), "理由が出る: " + view.bundle_note.text)
 		_check(not view.bundle(), "足りない時のまとめるは効かない: %s" % [case])
 		_check(inventory.load_items()["items"] == before, "所持品は変わらない: %s" % [case])
+	# 所持金: 保存された所持金を見出しの下に表示します。所持金の無い古いセーブは0です。
+	_check(view.gold_label.text == "所持金: 0ゴールド", "所持金の無いセーブは0と表示: " + view.gold_label.text)
+	var stored: Dictionary = inventory.load_items()
+	var saved: Dictionary = inventory.save_document({"schema_version": 1, "items": {"apple": 1}, "gold": 12}, stored["digest"])
+	_check(saved["ok"], "所持金つきの所持品を保存できる")
+	view.refresh()
+	_check(view.gold_label.text == "所持金: 12ゴールド", "所持金を表示する: " + view.gold_label.text)
+	# 読めない所持品: 一度正常に表示した後で壊したり消したりして refresh しても、所持金の表示は空文字になります。
+	var items_path: String = OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT").path_join("default").path_join("items").path_join(
+		"items.json"
+	)
+	_write_text(items_path, '{"schema_version": 1, "items": {"apple": 1}, "gold": 12}')
+	view.refresh()
+	_check(view.gold_label.text == "所持金: 12ゴールド", "正常な所持品では所持金を表示する: " + view.gold_label.text)
+	_write_text(items_path, "{ broken")
+	view.refresh()
+	_check(view.gold_label.text == "", "壊れた所持品では所持金を空文字にする: " + view.gold_label.text)
+	_write_text(items_path, '{"schema_version": 1, "items": {"apple": 1}, "gold": 3}')
+	view.refresh()
+	_check(view.gold_label.text == "所持金: 3ゴールド", "復旧すると再び表示する: " + view.gold_label.text)
+	DirAccess.remove_absolute(items_path)
+	view.refresh()
+	_check(view.gold_label.text == "", "所持品が無い時は所持金を空文字にする: " + view.gold_label.text)
+	# 後続の検査のため、空の正常な所持品に戻します。
+	_write_text(items_path, '{"schema_version": 1, "items": {}}')
 	# 空の所持品。
 	_set_items(inventory, {})
 	view.refresh()
@@ -109,6 +134,21 @@ func _run() -> void:
 		)
 	)
 	quit(0)
+
+
+# {
+#   責務: [_write_text: 検査用に所持品ファイルを直接書き換えます。壊れた内容や消えた状態を作るために使います]
+#   処理: [1: 書込みで開いて文字列を書き、閉じます]
+#   引数: [
+#     path: 書き込むファイルのパス（String）
+#     text: 書く内容（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _write_text(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
 
 
 # {
