@@ -15,9 +15,7 @@ const SaveStore = preload("res://data/field_save_store.gd")
 # }
 func _initialize() -> void:
 	# 要求ファイルは専用の保存先とセーブ名を指定するため、実際のセーブには触れません。
-	var request: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0])
-	)
+	var request: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
 	var store := SaveStore.new(request["save_root"])
 	var results: Array = []
 	for action: Dictionary in request["actions"]:

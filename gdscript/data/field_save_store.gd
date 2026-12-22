@@ -188,13 +188,7 @@ func load_profile(name: String) -> Dictionary:
 #   戻り値: [result: 最低限の整合性を満たすか（bool）]
 # }
 static func _is_valid_state(value: Variant) -> bool:
-	return (
-		value is Dictionary
-		and (
-			value.has("schema_version")
-			or (value.has("map_id") and value.get("player") is Dictionary)
-		)
-	)
+	return value is Dictionary and (value.has("schema_version") or (value.has("map_id") and value.get("player") is Dictionary))
 
 
 # {
@@ -311,9 +305,7 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 #   ]
 #   戻り値: [result: プロファイルを保存するための結果（Dictionary）]
 # }
-func save_profile(
-	name: String, value: Dictionary, expected_digest: String, inventory: Dictionary
-) -> Dictionary:
+func save_profile(name: String, value: Dictionary, expected_digest: String, inventory: Dictionary) -> Dictionary:
 	var profile := resolve_profile(name)
 	if not profile["ok"]:
 		return profile
@@ -325,11 +317,7 @@ func save_profile(
 			and not _find_quarantined_state(profile["path"]).is_empty()
 		)
 	):
-		return {
-			"ok": false,
-			"error": "corrupt_load_pending",
-			"message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"
-		}
+		return {"ok": false, "error": "corrupt_load_pending", "message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"}
 	var path: String = profile["path"]
 	var current := Documents.read_object(path.path_join("state.json"))
 	if not current["ok"] and current["error"] != "not_found":
@@ -350,9 +338,7 @@ func save_profile(
 			var backup_dir := path.path_join(BACKUP_DIR)
 			if DirAccess.make_dir_recursive_absolute(backup_dir) != OK:
 				return {"ok": false, "error": "backup_failed", "message": "バックアップフォルダを作れません。"}
-			staged = backup_dir.path_join(
-				".state." + Crypto.new().generate_random_bytes(12).hex_encode() + ".tmp"
-			)
+			staged = backup_dir.path_join(".state." + Crypto.new().generate_random_bytes(12).hex_encode() + ".tmp")
 			if DirAccess.copy_absolute(path.path_join("state.json"), staged) != OK:
 				return {"ok": false, "error": "backup_failed", "message": "現在のセーブを退避できません。"}
 	var written := Documents.write_atomic(path.path_join("state.json"), value)
@@ -382,8 +368,7 @@ func _prepare_profile(path: String, name: String, inventory: Dictionary) -> Dict
 			return {"ok": false, "error": "mkdir_failed", "message": "保存フォルダを作成できません: " + path}
 	var initial := {
 		"items/items.json": {"schema_version": 1, "items": inventory},
-		"meta.json":
-		{"schema_version": 1, "name": name, "created_at": Time.get_datetime_string_from_system()},
+		"meta.json": {"schema_version": 1, "name": name, "created_at": Time.get_datetime_string_from_system()},
 	}
 	for relative: String in initial:
 		if not FileAccess.file_exists(path.path_join(relative)):
