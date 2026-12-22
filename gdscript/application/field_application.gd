@@ -21,6 +21,9 @@
 #     preset_view: プリセット・表示（PanelContainer）
 #     password_session: 暗号・セッション
 #     password_view: 暗号・表示（PanelContainer）
+#     settings_session: 利用者設定の進行（読込・変更・保存・取消）（RefCounted）
+#     settings_panel: ゲーム中の設定画面を包む枠（PanelContainer）
+#     settings_view: 設定画面の部品（VBoxContainer）
 #     password_outcome: 暗号・結果（Dictionary）
 #     ghost_acquisition: おばけ・acquisition（RefCounted）
 #     ghost_request: おばけ・要求（Dictionary）
@@ -62,6 +65,9 @@ const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
 const Inventory = preload("res://application/inventory.gd")
+const SettingsSession = preload("res://application/settings_session.gd")
+const SettingsStore = preload("res://data/settings_store.gd")
+const SettingsView = preload("res://ui/settings_view.gd")
 const MapItemEvent = preload("res://application/map_item_event.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const DropTable = preload("res://engine/drop_table.gd")
@@ -90,6 +96,9 @@ var presets: RefCounted
 var preset_view: PanelContainer
 var password_session = PasswordSession.new()
 var password_view: PanelContainer
+var settings_session: SettingsSession = SettingsSession.new()
+var settings_panel: PanelContainer
+var settings_view: VBoxContainer
 var password_outcome: Dictionary = {}
 var ghost_acquisition: RefCounted
 var ghost_request: Dictionary = {}
@@ -198,7 +207,22 @@ func _create_ui() -> void:
 	password_view.backspace_requested.connect(backspace_password)
 	password_view.submit_requested.connect(submit_password)
 	password_view.cancel_requested.connect(cancel_password)
-	for modal in [roster_view, inventory_view, shop_view, party_view, preset_view, password_view]:
+	# 設定画面は所持品と同じ枠で重ね、閉じた時の背面操作の止めと再開を他のモーダルと揃えます。
+	settings_panel = PanelContainer.new()
+	add_child(settings_panel)
+	PixelTheme.place_modal(settings_panel)
+	# 設定画面の部品は縦に長いため、モーダルと同じ縦スクロールの列へ入れます。
+	var settings_column := PixelTheme.modal_column(settings_panel)
+	settings_view = SettingsView.new()
+	settings_column.add_child(settings_view)
+	settings_panel.hide()
+	settings_view.volume_changed.connect(settings_session.change_volume)
+	settings_view.screen_changed.connect(settings_session.change_screen)
+	settings_view.reset_requested.connect(reset_field_settings)
+	settings_view.save_requested.connect(save_field_settings)
+	settings_view.cancel_requested.connect(cancel_field_settings)
+	chrome.settings_requested.connect(open_settings)
+	for modal in [roster_view, inventory_view, shop_view, party_view, preset_view, password_view, settings_panel]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
 	_sync_modal_controls()
@@ -222,6 +246,7 @@ func _sync_modal_controls() -> void:
 		or party_view.visible
 		or preset_view.visible
 		or password_view.visible
+		or settings_panel.visible
 	)
 	# モーダルを閉じるボタンを方向キーで選んでも、探索位置や向きは変更しません。
 	if not chrome.menu_button.disabled and not chrome.menu.visible:
@@ -351,6 +376,7 @@ func _process(delta: float) -> void:
 		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
+		or settings_panel.visible
 		or chrome.menu.visible
 		or chrome.choices_open()
 	):
@@ -386,6 +412,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or inventory_view.visible
 		or shop_view.visible
 		or preset_view.visible
+		or settings_panel.visible
 		or chrome.menu.visible
 	):
 		return
@@ -436,6 +463,18 @@ func _input(event: InputEvent) -> void:
 	if password_session.active:
 		if event is InputEventKey and event.pressed and password_view.handle_key(event):
 			get_viewport().set_input_as_handled()
+		return
+	if settings_panel.visible:
+		# 設定画面では、Escを「やめる」と同じ取消にし、F5・F6・F9と左右キーの音量変更以外は背面へ渡しません。
+		# Tab・Enter・Spaceは渡したままにして、枠内のボタンの操作を生かします。
+		if event is InputEventKey and event.pressed:
+			if event.physical_keycode == KEY_ESCAPE:
+				# キーリピートのEscでは閉じず、入力だけ処理済みにします（二重に閉じないため）。
+				if not event.echo:
+					cancel_field_settings()
+				get_viewport().set_input_as_handled()
+			elif event.physical_keycode in [KEY_F5, KEY_F6, KEY_F9] or settings_view.handle_key(event):
+				get_viewport().set_input_as_handled()
 		return
 	if inventory_view.visible:
 		# 所持品画面ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
@@ -567,6 +606,102 @@ func open_inventory() -> void:
 	inventory_view.refresh()
 	inventory_view.show()
 	inventory_view.item_list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [open_settings: 保存済みの設定を読み直して設定画面を開き、開く前に効いていた設定を取消用に控えます。読めなかった設定は知らせを出します]
+#   処理: [
+#     1: 暗号入力中・戦闘中・会話の選択中・設定画面の表示中は何もしません
+#     2: メニューと会話を閉じ、読み直す前の反映済みの設定を控えます。壊れた設定を読むと既定値になるため、先に控えておきます
+#     3: 設定を保存先から読み直して反映し、控えを取消用に入れます
+#     4: 表示を設定へ合わせ、知らせと結果欄を初期化してから枠を出します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）。画面状態を更新します。]
+# }
+func open_settings() -> void:
+	if settings_panel.visible or password_session.active or battle_scene != null or chrome.choices_open():
+		return
+	chrome.close_menu()
+	chrome.dialogue.hide()
+	# 読み直すと壊れた設定は既定値（音量100）になるため、読み直す前に効いていた設定を控えます。取消しはこの値へ戻します。
+	var before: Dictionary = SettingsSession.applied.duplicate(true)
+	# 開くたびに保存済みの設定を読み直し、前回の編集の値を残さないようにします。
+	settings_session.load_and_apply(SettingsStore.configured_path())
+	settings_session.begin(before)
+	settings_view.show_settings(settings_session.settings)
+	settings_view.show_notice(settings_session.notice_text())
+	settings_view.show_status("")
+	settings_panel.show()
+	settings_view.focus_first()
+
+
+# {
+#   責務: [close_settings: 設定画面を閉じ、探索の入力の持ち越しを消します]
+#   処理: [
+#     1: 設定画面の枠を隠します
+#     2: 探索の入力の状態を初期化します（ボタンで閉じた直後のキーが探索へ漏れないようにするため）
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）。画面状態を更新します。]
+# }
+func close_settings() -> void:
+	settings_panel.hide()
+	keyboard.reset()
+
+
+# {
+#   責務: [save_field_settings: 設定を保存し、成功した時だけ設定画面を閉じます。失敗時は画面に残って理由を出します]
+#   処理: [
+#     1: 設定の進行で保存します
+#     2: 失敗したら理由を結果欄へ出して画面に残します
+#     3: 成功したら知らせを消して設定画面を閉じます
+#   ]
+#   引数: []
+#   戻り値: [result: 保存できた場合はtrue（bool）]
+# }
+func save_field_settings() -> bool:
+	if not settings_panel.visible:
+		return false
+	var saved: Dictionary = settings_session.save(SettingsStore.configured_path())
+	if not saved["ok"]:
+		settings_view.show_status(str(saved["message"]))
+		return false
+	settings_view.show_notice("")
+	close_settings()
+	return true
+
+
+# {
+#   責務: [cancel_field_settings: やめるとEscの取消として、設定を開いた時の値へ戻して設定画面を閉じます。ファイルには書きません]
+#   処理: [
+#     1: 控えの設定へ戻して反映し、表示を合わせます
+#     2: 設定画面を閉じます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）。画面状態を更新します。]
+# }
+func cancel_field_settings() -> void:
+	if not settings_panel.visible:
+		return
+	settings_session.cancel()
+	settings_view.show_settings(settings_session.settings)
+	close_settings()
+
+
+# {
+#   責務: [reset_field_settings: 既定の設定へ戻して反映し、表示を既定値へ合わせます。保存はしません]
+#   処理: [
+#     1: 既定値を反映します
+#     2: 表示を既定値へ合わせ、結果欄を空にします
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）。画面状態を更新します。]
+# }
+func reset_field_settings() -> void:
+	settings_session.reset()
+	settings_view.show_settings(settings_session.settings)
+	settings_view.show_status("")
 
 
 # {
