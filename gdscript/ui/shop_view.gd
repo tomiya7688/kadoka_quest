@@ -22,8 +22,6 @@ extends PanelContainer
 
 signal close_requested
 const Style = preload("res://ui/pixel_theme.gd")
-const FruitCatalog = preload("res://engine/fruit_catalog.gd")
-const TOOLS_PATH := "data/items/tools.json"
 var inventory: RefCounted
 var shop: Dictionary = {}
 var catalog: Dictionary = {}
@@ -85,49 +83,25 @@ func _ready() -> void:
 
 
 # {
-#   責務: [configure: 店の取引先と店データを設定し、前回の結果文を消して買う画面から始めます]
+#   責務: [configure: 店の取引先と店データと道具の表示名を設定し、前回の結果文を消して買う画面から始めます]
 #   処理: [
 #     1: 所持品の取引先と店データを保持し、モードを買うに戻し、前回の取引の結果文を消します
-#     2: fruits.jsonとtools.jsonを読み、道具IDごとの表示名にまとめます。読めないファイルは無視し、IDをそのまま表示します
+#     2: 道具IDごとの表示名を保持します。読込は呼び出し側（データ層）が行い、無い道具はIDをそのまま表示します
 #   ]
 #   引数: [
 #     target: Inventory（RefCounted）
-#     content_root: data/items/を含むコンテンツのルート（String）
+#     names: 道具IDから表示名への辞書（Dictionary）。ItemNameRepository.load_namesで得ます
 #     shop_data: shop_contract.shop_ofで得た店（{name, items}）（Dictionary）
 #   ]
 #   戻り値: [result: なし（void）]
 # }
-func configure(target: RefCounted, content_root: String, shop_data: Dictionary) -> void:
+func configure(target: RefCounted, names: Dictionary, shop_data: Dictionary) -> void:
 	inventory = target
 	shop = shop_data
 	mode = "buy"
 	# 前回の店で出した「〜を買いました」などの結果文を、開き直した店に残しません。
 	result_note.text = ""
-	catalog = _load_names(content_root)
-
-
-# {
-#   責務: [_load_names: 果物と道具の表示名をIDごとに読みます]
-#   処理: [
-#     1: fruits.jsonを読み、果物の名前を入れます。読めなければ無視します
-#     2: tools.jsonを読み、道具の名前を入れます。読めなければ無視します
-#   ]
-#   引数: [content_root: data/items/を含むコンテンツのルート（String）]
-#   戻り値: [result: 道具IDから表示名への辞書（Dictionary）]
-# }
-func _load_names(content_root: String) -> Dictionary:
-	var names := {}
-	var fruits: Dictionary = FruitCatalog.load_file(content_root.path_join(FruitCatalog.FRUITS_PATH))
-	if fruits.get("ok", false):
-		for id: String in fruits["items"]:
-			names[id] = fruits["items"][id]["name"]
-	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(content_root.path_join(TOOLS_PATH)))
-	if tools is Dictionary and tools.get("items") is Dictionary:
-		for id: Variant in tools["items"]:
-			var entry: Variant = tools["items"][id]
-			if id is String and entry is Dictionary and entry.get("name") is String:
-				names[id] = entry["name"]
-	return names
+	catalog = names
 
 
 # {

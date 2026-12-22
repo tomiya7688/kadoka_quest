@@ -74,6 +74,7 @@
 | --- | --- | --- |
 | engine | `gdscript/engine/shop_contract.gd` | 店データの検査と、売買後の文書の計算 |
 | application | `gdscript/application/inventory.gd` | 読込・計算・1回の書込み |
+| data | `gdscript/data/item_name_repository.gd` | 果物と道具の表示名を読む（画面は読まず、辞書を受け取る） |
 | ui | `gdscript/ui/shop_view.gd` | 店の画面 |
 | application | `gdscript/application/field_application.gd` | イベントから画面を開く配線 |
 
