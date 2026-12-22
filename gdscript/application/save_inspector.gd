@@ -110,9 +110,10 @@ func _folder_ids(path: String, issues: Array) -> Dictionary:
 # {
 #   責務: [_monster_issues: 個体フォルダを1体ずつ読み、欠落・破損・ID不一致・種族の参照切れを検査します]
 #   処理: [
-#     1: フォルダ名の昇順に並べ、不正なIDとリンクは読まずに corrupt を出します
-#     2: monster.json と ai.json を読み、monster.json が読めた時だけ種族データの有無を確かめます
-#     3: Contract.monster_issues で問題にします
+#     1: monstersが存在するのに開けない時は、corrupt を1件出して空で返します（無い時・同名ファイルの時は何も足しません）
+#     2: フォルダ名の昇順に並べ、不正なIDとリンクは読まずに corrupt を出します
+#     3: monster.json と ai.json を読み、monster.json が読めた時だけ種族データの有無を確かめます
+#     4: Contract.monster_issues で問題にします
 #   ]
 #   引数: [
 #     path: セーブのフォルダの絶対パス（String）
@@ -125,6 +126,9 @@ func _monster_issues(path: String, folder_ids: Dictionary) -> Array:
 	var root := path.path_join(MONSTERS_DIR)
 	var directory := DirAccess.open(root)
 	if directory == null:
+		# 同名ファイルの時はdir_exists_absoluteがfalseになり、_folder_idsの報告と二重にしません
+		if DirAccess.dir_exists_absolute(root):
+			issues.append(Contract.issue(Contract.KIND_CORRUPT, Contract.SEVERITY_ERROR, MONSTERS_DIR, "monstersフォルダを開けません"))
 		return issues
 	var ids: Array = folder_ids.keys()
 	ids.sort()

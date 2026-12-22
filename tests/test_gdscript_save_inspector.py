@@ -190,7 +190,7 @@ def run_inspector(save_root: Path, save_name: str | None) -> dict:
 
 
 # {
-#   責務: [GdscriptSaveInspectorTests: セーブ整合性検査の表の各行・順序・終了コード・非破壊をGodotで検査するテストです]
+#   責務: [GDScriptSaveInspectorTests: セーブ整合性検査の表の各行・順序・終了コード・非破壊をGodotで検査するテストです]
 #   フィールド: []
 # }
 @unittest.skipUnless(GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real Godot save inspector check")
@@ -198,7 +198,7 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     # {
     #   責務: [setUp: 一時のセーブ保存先を用意し、テスト後に削除します]
     #   処理: [1: TMP_BASE配下に専用フォルダを作り、終了時に消す登録をします]
-    #   引数: []
+    #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）]
     # }
     def setUp(self) -> None:
@@ -216,6 +216,7 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #     3: 問題の(path, kind, severity)の一覧と終了コードを比べ、検査の後に内容が同じことを確かめます
     #   ]
     #   引数: [
+    #     self: 処理対象インスタンス
     #     arrange: セーブを壊す関数（Path→None）
     #     expected: 期待する(path, kind, severity)の並び（list）
     #     expected_code: 期待する終了コード（int）
@@ -262,6 +263,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_state_corrupt(self) -> None:
+        # {
+        #   責務: [cut: state.jsonを途中で切れた内容に書き換えます（arrange関数）]
+        #   処理: [
+        #     1: state.jsonを途中で切れたJSON文字列で上書きします
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def cut(save: Path) -> None:
             (save / "state.json").write_text('{"schema_version": 1, "map_id"', encoding="utf-8")
 
@@ -274,6 +283,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_state_wrong_shape(self) -> None:
+        # {
+        #   責務: [unsupported: schema_versionを未対応の値（2）にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: 正しい内容を作り、schema_versionを2にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def unsupported(save: Path) -> None:
             state = normal_state()
             state["schema_version"] = 2
@@ -288,6 +305,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_current_map_missing(self) -> None:
+        # {
+        #   責務: [no_map: 存在しないマップIDを現在地にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: map_idをno_such_mapにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def no_map(save: Path) -> None:
             state = normal_state()
             state["map_id"] = "no_such_map"
@@ -302,6 +327,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_current_party_not_array(self) -> None:
+        # {
+        #   責務: [text_party: current_partyを配列でない文字列にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: current_partyを文字列にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def text_party(save: Path) -> None:
             state = normal_state()
             state["current_party"] = ALIVE_A
@@ -316,6 +349,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_party_individual_missing(self) -> None:
+        # {
+        #   責務: [ghost_member: 手持ちに存在しない個体IDを入れたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: current_partyの2体目をmonster_zzzzzzにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def ghost_member(save: Path) -> None:
             state = normal_state()
             state["current_party"] = [ALIVE_A, "monster_zzzzzz"]
@@ -330,6 +371,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_party_duplicate(self) -> None:
+        # {
+        #   責務: [twice: 同じ個体を手持ちに2回入れたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: current_partyを同じIDの2件にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def twice(save: Path) -> None:
             state = normal_state()
             state["current_party"] = [ALIVE_A, ALIVE_A]
@@ -344,6 +393,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_party_resources_individual_missing(self) -> None:
+        # {
+        #   責務: [extra_record: 存在しない個体の記録をHPの記録に足したstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: party_resourcesにmonster_zzzzzzの記録を足して書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def extra_record(save: Path) -> None:
             state = normal_state()
             state["party_resources"]["monster_zzzzzz"] = {"hp": 1, "mp": 0}
@@ -359,6 +416,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_items_corrupt(self) -> None:
+        # {
+        #   責務: [negative: 所持数が負のitems.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: herbの所持数を-1にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def negative(save: Path) -> None:
             items = normal_items()
             items["items"]["herb"] = -1
@@ -373,6 +438,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_items_missing(self) -> None:
+        # {
+        #   責務: [remove: items/items.jsonを消します（arrange関数）]
+        #   処理: [
+        #     1: items/items.jsonを削除します
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def remove(save: Path) -> None:
             (save / "items" / "items.json").unlink()
 
@@ -386,6 +459,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_claimed_map_missing(self) -> None:
+        # {
+        #   責務: [no_map: 存在しないマップの取得済み記録を入れたitems.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: claimed_eventsをno_such_map/orange_treeにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def no_map(save: Path) -> None:
             items = normal_items()
             items["claimed_events"] = {"no_such_map/orange_tree": True}
@@ -400,6 +481,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_claimed_event_missing(self) -> None:
+        # {
+        #   責務: [no_event: マップはあるが存在しないイベントの取得済み記録を入れたitems.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: claimed_eventsをgreenwood/no_such_eventにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def no_event(save: Path) -> None:
             items = normal_items()
             items["claimed_events"] = {"greenwood/no_such_event": True}
@@ -414,6 +503,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_monster_json_missing(self) -> None:
+        # {
+        #   責務: [remove: 手持ちの1体のmonster.jsonを消します（arrange関数）]
+        #   処理: [
+        #     1: monsters/monster_aaaaaa/monster.jsonを削除します
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def remove(save: Path) -> None:
             (save / "monsters" / ALIVE_A / "monster.json").unlink()
 
@@ -426,6 +523,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_ai_json_missing(self) -> None:
+        # {
+        #   責務: [remove: 手持ちの1体のai.jsonを消します（arrange関数）]
+        #   処理: [
+        #     1: monsters/monster_aaaaaa/ai.jsonを削除します
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def remove(save: Path) -> None:
             (save / "monsters" / ALIVE_A / "ai.json").unlink()
 
@@ -438,6 +543,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_monster_json_corrupt(self) -> None:
+        # {
+        #   責務: [cut: 途中で切れたmonster.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: monster.jsonを途中で切れたJSON文字列で上書きします
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def cut(save: Path) -> None:
             (save / "monsters" / ALIVE_A / "monster.json").write_text('{"id": ', encoding="utf-8")
 
@@ -450,6 +563,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_ai_json_corrupt(self) -> None:
+        # {
+        #   責務: [cut: 途中で切れたai.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: ai.jsonを途中で切れたJSON文字列で上書きします
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def cut(save: Path) -> None:
             (save / "monsters" / ALIVE_A / "ai.json").write_text('{"schema_version": ', encoding="utf-8")
 
@@ -462,6 +583,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_monster_id_mismatch(self) -> None:
+        # {
+        #   責務: [other_id: フォルダ名と違うIDのmonster.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: monster.jsonのidをmonster_ccccccにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def other_id(save: Path) -> None:
             write_json(save / "monsters" / ALIVE_A / "monster.json", normal_monster("monster_cccccc"))
 
@@ -474,6 +603,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_species_missing(self) -> None:
+        # {
+        #   責務: [no_species: 存在しない種族IDのmonster.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: species_idをno_such_speciesにして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def no_species(save: Path) -> None:
             write_json(save / "monsters" / ALIVE_A / "monster.json", normal_monster(ALIVE_A, "no_such_species"))
 
@@ -489,6 +626,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_issues_are_sorted(self) -> None:
+        # {
+        #   責務: [many: 複数の問題を同時に作ります（arrange関数）]
+        #   処理: [
+        #     1: items.jsonを壊し、ai.jsonを消し、手持ちと取得済み記録の参照切れを作ります
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def many(save: Path) -> None:
             (save / "items" / "items.json").write_text("{", encoding="utf-8")
             (save / "monsters" / ALIVE_A / "ai.json").unlink()
@@ -519,6 +664,14 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_creating_staging_folder_is_ignored(self) -> None:
+        # {
+        #   責務: [staging: 壊れた内容の.pending_フォルダを作ります（arrange関数）]
+        #   処理: [
+        #     1: monsters/.pending_abcを作り、壊れたmonster.jsonを入れます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
         def staging(save: Path) -> None:
             (save / "monsters" / ".pending_abc").mkdir()
             (save / "monsters" / ".pending_abc" / "monster.json").write_text("{", encoding="utf-8")
@@ -546,6 +699,57 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
         self.assertEqual(result["code"], 2, result["stderr"])
         self.assertIsNone(result["report"])
         self.assertEqual(tree_snapshot(self.base), before, "拒否された検査がファイルを変えました")
+
+    # {
+    #   責務: [test_monsters_folder_missing_adds_nothing: monstersフォルダが無い時は、monstersに関する問題を足さず、終了コード0になることを確かめます]
+    #   処理: [
+    #     1: 手持ちを空にしてからmonstersフォルダを消して検査します
+    #     2: 問題0件・終了コード0になることを確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_monsters_folder_missing_adds_nothing(self) -> None:
+        # {
+        #   責務: [drop_monsters: 手持ちを空にしたstate.jsonを書き、monstersフォルダを消します（arrange関数）]
+        #   処理: [1: current_partyとparty_resourcesを空にしてから、monstersフォルダを削除します]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def drop_monsters(save: Path) -> None:
+            state = normal_state()
+            state["current_party"] = []
+            state["party_resources"] = {}
+            write_json(save / "state.json", state)
+            shutil.rmtree(save / "monsters")
+
+        self.check(drop_monsters, [], 0)
+
+    # {
+    #   責務: [test_monsters_as_file_is_reported_once: monstersが同名のファイルの時、問題がちょうど1件（corrupt・error）だけになることを確かめます]
+    #   処理: [
+    #     1: 手持ちを空にし、monstersフォルダを消してから同名のファイルを作って検査します
+    #     2: monstersのcorrupt（error）が1件だけになり、終了コード1になることを確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_monsters_as_file_is_reported_once(self) -> None:
+        # {
+        #   責務: [monsters_is_file: 手持ちを空にし、monstersフォルダを同名のファイルに置き換えます（arrange関数）]
+        #   処理: [1: state.jsonを空の手持ちで書き、monstersフォルダを消してから同名のファイルを作ります]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def monsters_is_file(save: Path) -> None:
+            state = normal_state()
+            state["current_party"] = []
+            state["party_resources"] = {}
+            write_json(save / "state.json", state)
+            shutil.rmtree(save / "monsters")
+            (save / "monsters").write_text("not a folder", encoding="utf-8")
+
+        self.check(monsters_is_file, [("monsters", CORRUPT, ERROR)], 1)
 
 
 # {
@@ -583,7 +787,7 @@ def run_game_probe(script: str, save_root: Path, legacy: Path, arguments: list[s
 
 
 # {
-#   責務: [GdscriptGameSaveInspectorTests: 実ゲームの処理で作ったセーブを、整合性検査が問題0件と判定することを確かめるテストです]
+#   責務: [GDScriptGameSaveInspectorTests: 実ゲームの処理で作ったセーブを、整合性検査が問題0件と判定することを確かめるテストです]
 #   フィールド: []
 # }
 @unittest.skipUnless(GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real game-made save check")
@@ -591,7 +795,7 @@ class GDScriptGameSaveInspectorTests(unittest.TestCase):
     # {
     #   責務: [setUp: 一時の保存先と旧形式の保存先を用意し、終了時に削除します]
     #   処理: [1: TMP_BASE配下に専用フォルダを作り、終了時に消す登録をします]
-    #   引数: []
+    #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）]
     # }
     def setUp(self) -> None:
