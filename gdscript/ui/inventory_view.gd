@@ -11,6 +11,7 @@
 #     sort_button: 並べ替えの切替（Button）
 #     close_button: 閉じる操作（Button）
 #     heading: 見出し（Label）
+#     gold_label: 所持金の表示（Label）。読めない時は空文字にします
 #     sort_mode: 並べ方。nameは名前順、countは個数の多い順（String）
 #     _ids: 一覧の行と同じ順番の道具ID（Array）
 #   ]
@@ -36,6 +37,7 @@ var bundle_button: Button
 var sort_button: Button
 var close_button: Button
 var heading: Label
+var gold_label: Label
 var sort_mode := "name"
 var _ids: Array = []
 
@@ -54,6 +56,9 @@ func _ready() -> void:
 	heading = Label.new()
 	heading.text = "もちもの"
 	column.add_child(heading)
+	# 所持金は見出しの下に出します。読めない時は空文字にします。
+	gold_label = Label.new()
+	column.add_child(gold_label)
 	var help := Label.new()
 	help.text = "↑↓  えらぶ    Enter  ボタンを押す    Esc  閉じる"
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -140,9 +145,11 @@ func refresh() -> void:
 	var loaded: Dictionary = inventory.load_items() if inventory != null else {"ok": false, "message": "所持品を読めません。"}
 	if not loaded["ok"]:
 		heading.text = "もちもの"
+		gold_label.text = ""
 		detail.text = "所持品を読めません: " + str(loaded.get("message", ""))
 		_update_bundle({})
 		return
+	gold_label.text = "所持金: %dゴールド" % int(loaded["gold"])
 	var items: Dictionary = loaded["items"]
 	for id: String in items:
 		if int(items[id]) > 0:

@@ -6,15 +6,18 @@
 extends RefCounted
 
 const MAX_COUNT := 9007199254740991
+# 入手で増やせる所持金の上限です。既に超えている値は減らさず、そのまま保ちます。
+const MAX_GOLD := 9999999
 
 
 # {
-#   責務: [validate: 所持品文書の形式を検査し、個数を整数にそろえた写しを返します]
+#   責務: [validate: 所持品文書の形式を検査し、個数と所持金を整数にそろえた写しを返します]
 #   処理: [
 #     1: schema_versionが1（省略は1）で、itemsが辞書であることを確認します
 #     2: アイテムIDが空でない文字列、個数が0以上の整数であることを確認します
 #     3: claimed_events（一度きりのイベントの取得済み記録）が、あれば空でない文字列キーとtrueの辞書であることを確認します
-#     4: 未知キーを残した写しで、schema_versionと個数を整数に置き換えます
+#     4: goldは、キーがある時だけ0以上の整数であることを確認します
+#     5: 未知キーを残した写しで、schema_versionと個数と所持金を整数に置き換えます
 #   ]
 #   引数: [document: items.jsonの内容（Dictionary）]
 #   戻り値: [result: 成功時はokとdocument、不正時はokとerrorとmessage（Dictionary）]
@@ -46,10 +49,51 @@ static func validate(document: Dictionary) -> Dictionary:
 				or document["claimed_events"][key] != true
 			):
 				return _failure("invalid_claimed_events", "取得済みイベントの記録が不正です。")
+	# 所持金は、キーがあるセーブだけ検査します。キーが無い古いセーブは所持金0として読みます。
+	if document.has("gold") and not _count(document["gold"]):
+		return _failure("invalid_gold", "所持金の記録が不正です。")
 	var normalized := document.duplicate(true)
 	normalized["schema_version"] = 1
 	normalized["items"] = items
+	if document.has("gold"):
+		normalized["gold"] = int(document["gold"])
 	return {"ok": true, "document": normalized}
+
+
+# {
+#   責務: [gold_of: 検証済みの所持品文書から所持金を返します。読み取るだけで文書は変更しません]
+#   処理: [1: goldキーがあればその整数を、無ければ0を返します]
+#   引数: [document: 検証済みの所持品文書（Dictionary）]
+#   戻り値: [result: 所持金（int）]
+# }
+static func gold_of(document: Dictionary) -> int:
+	return int(document.get("gold", 0))
+
+
+# {
+#   責務: [add_gold: 所持金を増やした所持品文書を作ります。入力は変更しません。上限を超える分は切り捨てますが、既に上限を超えている所持金は減らしません]
+#   処理: [
+#     1: 文書を検証し、金額が1以上の整数であることを確認します
+#     2: 新しい額を、現在額から上限MAX_GOLDまでの範囲で求め、現在額を下回らないようにします
+#     3: 写しのgoldへ新しい額を入れて返します
+#   ]
+#   引数: [
+#     document: 所持品文書（Dictionary）
+#     amount: 増やす金額。1以上の整数（Variant）
+#   ]
+#   戻り値: [result: 成功時はokとdocumentとgold（新しい所持金）、失敗時はokとerrorとmessage（Dictionary）]
+# }
+static func add_gold(document: Dictionary, amount: Variant) -> Dictionary:
+	var checked := validate(document)
+	if not checked["ok"]:
+		return checked
+	if not _count(amount) or int(amount) < 1:
+		return _failure("invalid_amount", "金額は1以上の整数にしてください。")
+	var current := gold_of(checked["document"])
+	var gold := maxi(current, mini(current + int(amount), MAX_GOLD))
+	var updated: Dictionary = checked["document"]
+	updated["gold"] = gold
+	return {"ok": true, "document": updated, "gold": gold}
 
 
 # {

@@ -251,6 +251,114 @@ class GDScriptInventoryTests(unittest.TestCase):
                 self.assertEqual(self.run_actions({"kind": "gain", "item_id": "orange"})[0]["error"], error)
                 self.assertEqual(self.snapshot(), before)
 
+    # {
+    #   責務: [test_gold_contract_rules_match_the_design: 所持金の検査・正規化・上限・金額の不正を実Godotで検査します]
+    #   処理: [1: 契約の検査結果を1回の操作で受け取り、設計どおりの値と識別子になることを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_gold_contract_rules_match_the_design(self) -> None:
+        result = self.run_actions({"kind": "contract"})[0]
+        # 不正な所持金は5種類とも拒否し、識別子は invalid_gold にそろえます。
+        self.assertEqual(len(result["errors"]), 5)
+        self.assertEqual(set(result["errors"].values()), {"invalid_gold"})
+        # キーが無い文書は所持金0で、読んでも文書へ足しません。入力も変えません。
+        self.assertFalse(result["plain_has_gold"])
+        self.assertEqual(result["plain_gold"], 0)
+        self.assertTrue(result["input_unchanged"])
+        self.assertTrue(result["gold_is_int"])
+        self.assertEqual(result["added"], 30)
+        # 金額が1以上の整数でない時は invalid_amount。上限は9999999で、超えた値は減らしません。
+        self.assertEqual(result["amount_errors"], ["invalid_amount"] * 4)
+        self.assertEqual(result["capped"], 9999999)
+        self.assertEqual(result["over_kept"], 10000004)
+
+    # {
+    #   責務: [test_gain_rewards_grants_items_and_gold_in_one_save: 道具と所持金を1回の保存で入れ、他のキーと別インスタンスの読み直しを確かめます]
+    #   処理: [
+    #     1: 取得済み記録と未知キーのあるセーブへ、拒否される道具を含めて戦利品を入れます
+    #     2: 別のプロセスで読み直し、所持金と道具が保存されたことを確かめます
+    #     3: ファイルで未知キーと取得済み記録が残ることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_gain_rewards_grants_items_and_gold_in_one_save(self) -> None:
+        self.items.write_text(
+            json.dumps(
+                {"schema_version": 1, "items": {"orange": 3}, "mod": "残す", "claimed_events": {"map:ev": True}},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        once, rewards = self.run_actions(
+            {"kind": "gain_once", "item_id": "kago", "amount": 1, "claim_key": "map:other"},
+            {"kind": "gain_rewards", "gains": [{"item_id": "", "amount": 1}, {"item_id": "apple", "amount": 2}], "gold": 5},
+        )
+        self.assertTrue(once["ok"])
+        self.assertTrue(once["claimed"])
+        # 拒否された1件だけが飛ばされ、所持金は実際に増えた額で返ります。
+        self.assertEqual(rewards, {"ok": True, "gained": [{"item_id": "apple", "amount": 2}], "gold_gained": 5, "gold": 5})
+        # 別のプロセス（別のインスタンス）で読み直しても、同じ所持金と道具になります。
+        loaded = self.run_actions({"kind": "load"})[0]
+        self.assertEqual(loaded["gold"], 5)
+        self.assertEqual(loaded["items"], {"orange": 3, "kago": 1, "apple": 2})
+        saved = json.loads(self.items.read_text(encoding="utf-8"))
+        self.assertEqual(saved["gold"], 5)
+        self.assertEqual(saved["mod"], "残す")
+        self.assertEqual(saved["claimed_events"], {"map:ev": True, "map:other": True})
+
+    # {
+    #   責務: [test_gain_rewards_without_changes_does_not_write: 増えるものが無い時にファイルを書かないことを確かめます]
+    #   処理: [1: 空の戦利品で呼び、結果が成功で0になり、ファイルが変わらないことを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_gain_rewards_without_changes_does_not_write(self) -> None:
+        self.items.write_text('{"schema_version": 1, "items": {}}', encoding="utf-8")
+        before = self.snapshot()
+        result = self.run_actions({"kind": "gain_rewards", "gains": [{"item_id": "", "amount": 1}], "gold": 0})[0]
+        self.assertEqual(result, {"ok": True, "gained": [], "gold_gained": 0, "gold": 0})
+        self.assertEqual(self.snapshot(), before)
+
+    # {
+    #   責務: [test_gain_rewards_write_failure_adds_nothing: 書込みに失敗した時、道具も所持金も増えないことを確かめます]
+    #   処理: [1: 書込みが必ず失敗する所持品で戦利品を入れ、失敗とファイルの不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_gain_rewards_write_failure_adds_nothing(self) -> None:
+        self.items.write_text('{"schema_version": 1, "items": {"orange": 3}}', encoding="utf-8")
+        before = self.snapshot()
+        failed, loaded = self.run_actions(
+            {"kind": "gain_rewards_failing", "gains": [{"item_id": "apple", "amount": 2}], "gold": 5},
+            {"kind": "load"},
+        )
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["error"], "write_failed")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(loaded["items"], {"orange": 3})
+        self.assertEqual(loaded["gold"], 0)
+
+    # {
+    #   責務: [test_gain_rewards_caps_gold_and_keeps_over_limit: 所持金の上限での切り捨てと、上限超えの値を減らさないことを確かめます]
+    #   処理: [
+    #     1: 上限の手前で入手し、上限までしか増えないことを確認します
+    #     2: 既に上限を超えた所持金で入手しても減らず、ファイルも書かれないことを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_gain_rewards_caps_gold_and_keeps_over_limit(self) -> None:
+        self.items.write_text('{"schema_version": 1, "items": {}, "gold": 9999990}', encoding="utf-8")
+        capped = self.run_actions({"kind": "gain_rewards", "gains": [], "gold": 100})[0]
+        self.assertEqual(capped, {"ok": True, "gained": [], "gold_gained": 9, "gold": 9999999})
+        self.items.write_text('{"schema_version": 1, "items": {}, "gold": 10000004}', encoding="utf-8")
+        before = self.snapshot()
+        over = self.run_actions({"kind": "gain_rewards", "gains": [], "gold": 5})[0]
+        self.assertEqual(over, {"ok": True, "gained": [], "gold_gained": 0, "gold": 10000004})
+        self.assertEqual(self.snapshot(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

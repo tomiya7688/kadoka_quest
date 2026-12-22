@@ -72,6 +72,7 @@ func _check_real_file(root: String) -> void:
 		_check(rows[0]["item_id"] == "apple", "slimeの道具はapple")
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
+	_check(loaded["gold"] == {"slime": 4, "ghost": 8, "kadoka": 8, "maru": 8}, "実ファイルの所持金の表: " + str(loaded["gold"]))
 
 
 # {
@@ -96,10 +97,25 @@ func _check_malformed_rows() -> void:
 			"bad": "not-an-array",
 		},
 		"fixed": [{"item_id": "pear", "amount": 0}, {"item_id": "pear", "amount": 2}, "pear"],
+		"gold":
+		{
+			"slime": 4,
+			"ghost": 2.0,
+			"": 3,
+			"bad": 0,
+			"frac": 1.5,
+			"str": "5",
+			"neg": -2,
+			"limit": 9999999,
+			"over": 10000000,
+			"huge": 9.0e18,
+			"giant": 1e30,
+		},
 	}
 	var parsed: Dictionary = DropTable.parse(document)
 	_check(parsed["tables"] == {"slime": [{"item_id": "apple", "chance": 0.2}]}, "不正な行を除いた表になる: " + str(parsed["tables"]))
 	_check(parsed["fixed"] == [{"item_id": "pear", "amount": 2}], "不正な固定の報酬を除く: " + str(parsed["fixed"]))
+	_check(parsed["gold"] == {"slime": 4, "ghost": 2, "limit": 9999999}, "所持金は整数の1以上で上限以下だけ残る: " + str(parsed["gold"]))
 
 
 # {
@@ -113,9 +129,9 @@ func _check_malformed_rows() -> void:
 # }
 func _check_unreadable_files(fixture_dir: String) -> void:
 	var missing: Dictionary = DropTable.load_file(fixture_dir.path_join("missing_drops.json"))
-	_check(missing == {"tables": {}, "fixed": []}, "無いファイルは空の表")
+	_check(missing == {"tables": {}, "fixed": [], "gold": {}}, "無いファイルは空の表")
 	# 壊れたJSONの実在を確認してから、存在しないファイルとは別の失敗経路を検査します。
 	var broken_path := fixture_dir.path_join("broken_drops.json")
 	_check(FileAccess.file_exists(broken_path), "検査専用の壊れたJSONが存在する")
 	var broken: Dictionary = DropTable.load_file(broken_path)
-	_check(broken == {"tables": {}, "fixed": []}, "壊れたJSONは空の表")
+	_check(broken == {"tables": {}, "fixed": [], "gold": {}}, "壊れたJSONは空の表")

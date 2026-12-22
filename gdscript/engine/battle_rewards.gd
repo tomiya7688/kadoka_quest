@@ -45,3 +45,24 @@ static func plan(enemy_species: Array, tables: Dictionary, fixed: Array, roll: C
 			if float(roll.call()) < float(row["chance"]):
 				gains.append({"item_id": str(row["item_id"]), "amount": 1})
 	return gains
+
+
+# {
+#   責務: [gold_total: 倒した敵の種族ごとの金額を合計します。表に無い種族は0として数えます]
+#   処理: [
+#     1: 敵1体ごとに、金額の表から種族の金額を引きます
+#     2: 1以上の金額だけを足します。同じ種族が複数いれば、その回数だけ足します
+#   ]
+#   引数: [
+#     enemy_species: 倒した敵の種族idの並び（Array）
+#     gold_table: 種族idから金額（int）への辞書（Dictionary）
+#   ]
+#   戻り値: [result: 合計の所持金（int）]
+# }
+static func gold_total(enemy_species: Array, gold_table: Dictionary) -> int:
+	var total := 0
+	for species_id: Variant in enemy_species:
+		var amount: Variant = gold_table.get(str(species_id), 0)
+		if (amount is int or amount is float) and int(amount) > 0:
+			total += int(amount)
+	return total
