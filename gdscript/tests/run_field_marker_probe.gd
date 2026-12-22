@@ -219,6 +219,19 @@ func _run_decision() -> void:
 	no_then["id"] = "ev"
 	no_then["marker"] = "chest"
 	_check(_one(no_then, _names(), {"m/ev": true}) == "chest", "thenが無いイベントは取得済みにしない")
+	# 単独のgive_item: 自身のonceで取得済みを決める（取得前はchest、取得後はchest_used）。
+	var lone := {"id": "lone", "x": 1, "y": 1, "type": "give_item", "marker": "chest", "item_id": "orange", "once": true}
+	_check(_one(lone, _names(), {}) == "chest", "単独give_itemの取得前はchest")
+	_check(_one(lone, _names(), {"m/lone": true}) == "chest_used", "単独give_itemの取得後はchest_used")
+	var lone_repeatable := lone.duplicate(true)
+	lone_repeatable.erase("once")
+	_check(_one(lone_repeatable, _names(), {"m/lone": true}) == "chest", "単独give_itemでonceが無ければ変わらない")
+	# thenのtypeがgive_itemでない時は、入手の定義と見ないので変わらない。
+	var other_then := _event(1, 1, "message")
+	other_then["id"] = "ev"
+	other_then["marker"] = "chest"
+	other_then["then"] = {"type": "message", "once": true}
+	_check(_one(other_then, _names(), {"m/ev": true}) == "chest", "thenのtypeがgive_itemでなければ変わらない")
 
 	# 壊れたデータ: 例外にせず、目印は出さない（壊れたイベントだけ飛ばす）。
 	_check(FieldMarker.markers({}, _names(), {}).is_empty(), "マップが空なら目印は無い")

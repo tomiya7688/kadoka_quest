@@ -117,7 +117,8 @@ static func _exit_sprite(x: int, y: int, width: int, height: int) -> String:
 #   責務: [_claimed: イベントが一度きりで取得済みかを、取得済みの記録から調べます]
 #   処理: [
 #     1: マップIDかイベントIDが空なら未取得として返します
-#     2: thenがonceの取得イベントで、「マップID/イベントID」が記録にあれば取得済みと返します
+#     2: 入手の定義を選びます。typeがgive_itemの単独イベントは自身、それ以外はthenを使います（thenのtypeがgive_itemの時だけ）
+#     3: 入手の定義がgive_itemでonceがtrueで、「マップID/イベントID」が記録にあれば取得済みと返します
 #   ]
 #   引数: [
 #     world: 読込済みのマップ定義（Dictionary）
@@ -131,8 +132,9 @@ static func _claimed(world: Dictionary, event: Dictionary, claimed: Dictionary) 
 	var event_id := str(event.get("id", ""))
 	if map_id.is_empty() or event_id.is_empty():
 		return false
-	var then: Variant = event.get("then")
-	if not then is Dictionary or then.get("once") != true:
+	# 単独のgive_itemは自身が入手の定義です。それ以外はthenを入手の定義として見ます。
+	var grant: Variant = event if event.get("type") == "give_item" else event.get("then")
+	if not grant is Dictionary or grant.get("type") != "give_item" or grant.get("once") != true:
 		return false
 	return claimed.has("%s/%s" % [map_id, event_id])
 
