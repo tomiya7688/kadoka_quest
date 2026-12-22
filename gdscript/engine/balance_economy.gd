@@ -63,7 +63,7 @@ static func fruits(document: Dictionary) -> Dictionary:
 # {
 #   責務: [drop_summary: ドロップ表から、種族ごとの敵1体のお金と、落とす道具の確率×売値の合計を求めます]
 #   処理: [
-#     1: 表の各行について、確率×売値（売値が無い道具は0）を種族ごとに合計します
+#     1: 表の各行について、確率（1を超える時は1）×売値（売値が無い道具は0）を種族ごとに合計します
 #     2: お金は読込済みの値を複製して渡します。固定の報酬は確率が無いため、この合計に含めません
 #   ]
 #   引数: [
@@ -78,7 +78,8 @@ static func drop_summary(parsed: Dictionary, sell: Dictionary) -> Dictionary:
 	for species_id: String in tables:
 		var total := 0.0
 		for row: Dictionary in tables[species_id]:
-			total += float(row["chance"]) * float(sell.get(row["item_id"], 0))
+			# 戦闘の抽選は乱数が確率未満なら1個だけ渡すため、確率は1で止めて期待値を1個分までにします。
+			total += minf(float(row["chance"]), 1.0) * float(sell.get(row["item_id"], 0))
 		expected[species_id] = total
 	return {"gold": parsed.get("gold", {}).duplicate(), "expected": expected}
 

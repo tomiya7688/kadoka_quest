@@ -374,6 +374,39 @@ class GdscriptBalanceAnalysisTest(unittest.TestCase):
         self.assertAlmostEqual(rows[1]["net_gold"], -2.5)  # 10＋0−12.5
 
     # {
+    #   責務: [test_economy_caps_chance_at_one: 確率が1を超える行を1として数え、確率0.5の行は確率どおりに数えることを手計算の値で確かめます]
+    #   処理: [
+    #     1: 売値4の道具を、確率2.0のslimeと確率0.5のghostの行で持つドロップ表をprobeへ渡す
+    #     2: slimeの期待売値が4.0（4×1）、ghostの期待売値が2.0（4×0.5）になることを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_economy_caps_chance_at_one(self) -> None:
+        observed = self._economy_probe(
+            {
+                "shops": {
+                    "schema_version": 1,
+                    "shops": {"a": {"name": "A", "items": [{"item_id": "melon", "buy": 6, "sell": 4}]}},
+                },
+                "fruits": {"schema_version": 1, "items": {"apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {}}}},
+                "drops": {
+                    "tables": {
+                        "slime": [{"item_id": "melon", "chance": 2.0}],
+                        "ghost": [{"item_id": "melon", "chance": 0.5}],
+                    },
+                    "gold": {"slime": 4, "ghost": 8},
+                },
+                "levels": [1],
+                "species": ["ghost", "slime"],
+                "outcomes": [],
+            }
+        )
+        rows = {(row["species_id"], row["enemy_species_id"]): row for row in observed["rows"]}
+        self.assertAlmostEqual(rows[("ghost", "slime")]["expected_drop_value"], 4.0)  # 確率2.0は1として、売値4×1です
+        self.assertAlmostEqual(rows[("slime", "ghost")]["expected_drop_value"], 2.0)  # 確率0.5は、そのまま売値4×0.5です
+
+    # {
     #   責務: [test_economy_rejects_broken_documents: 形が不正な店・果物の文書を、分析の失敗として理由つきで返すことを確かめます]
     #   処理: [
     #     1: 店の行が壊れた文書、店の形式が未対応の文書、果物の一覧が空の文書をprobeへ渡す

@@ -18,6 +18,7 @@ const Progression = preload("res://engine/monster_progression.gd")
 const Numbers = preload("res://engine/attack_numbers.gd")
 const Economy = preload("res://engine/balance_economy.gd")
 const DropTable = preload("res://engine/drop_table.gd")
+const Documents = preload("res://data/json_documents.gd")
 const ShopData = preload("res://engine/shop_contract.gd")
 const FruitData = preload("res://engine/fruit_catalog.gd")
 const BattleApplication = preload("res://application/battle_session_application.gd")
@@ -160,21 +161,20 @@ func _load_market() -> Dictionary:
 # {
 #   責務: [_read_object: 基準ディレクトリからJSONのオブジェクトを読み、読めない時は理由を返します。空の結果で代用しません]
 #   処理: [
-#     1: ファイルが無ければ理由を返します
-#     2: JSONとして解析し、オブジェクトでなければ理由を返します
+#     1: 読込と解析はdata層のJSON読込（json_documents.gd）に任せます
+#     2: ファイルが無い時は見つからない理由、それ以外の読込・解析の失敗は壊れたJSONの理由に変えます
 #     3: 成功時は解析結果を返します
 #   ]
 #   引数: [relative: 基準ディレクトリからの相対パス（String）]
 #   戻り値: [result: ok=trueとvalue（解析したDictionary）、失敗時はok=falseとreason（Dictionary）]
 # }
 func _read_object(relative: String) -> Dictionary:
-	var path := _root.path_join(relative)
-	if not FileAccess.file_exists(path):
-		return {"ok": false, "reason": "missing_file:" + relative}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not parsed is Dictionary:
-		return {"ok": false, "reason": "invalid_json:" + relative}
-	return {"ok": true, "value": parsed}
+	var result := Documents.read_object(_root.path_join(relative))
+	if not result["ok"]:
+		# 読めない原因が「無い」かどうかで理由を分けます。読込エラーも従来どおりinvalid_jsonとして扱います。
+		var reason := "missing_file:" if str(result.get("error", "")) == "not_found" else "invalid_json:"
+		return {"ok": false, "reason": reason + relative}
+	return {"ok": true, "value": result["value"]}
 
 
 # {
