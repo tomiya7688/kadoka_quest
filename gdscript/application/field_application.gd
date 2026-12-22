@@ -609,11 +609,12 @@ func open_inventory() -> void:
 
 
 # {
-#   責務: [open_settings: 保存済みの設定を読み直して設定画面を開き、開いた時点の設定を取消用に控えます。読めなかった設定は知らせを出します]
+#   責務: [open_settings: 保存済みの設定を読み直して設定画面を開き、開く前に効いていた設定を取消用に控えます。読めなかった設定は知らせを出します]
 #   処理: [
 #     1: 暗号入力中・戦闘中・会話の選択中・設定画面の表示中は何もしません
-#     2: メニューと会話を閉じ、設定を保存先から読み直して反映します
-#     3: 開いた時点の設定を控え、表示を設定へ合わせ、知らせと結果欄を初期化してから枠を出します
+#     2: メニューと会話を閉じ、読み直す前の反映済みの設定を控えます。壊れた設定を読むと既定値になるため、先に控えておきます
+#     3: 設定を保存先から読み直して反映し、控えを取消用に入れます
+#     4: 表示を設定へ合わせ、知らせと結果欄を初期化してから枠を出します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）。画面状態を更新します。]
@@ -623,9 +624,11 @@ func open_settings() -> void:
 		return
 	chrome.close_menu()
 	chrome.dialogue.hide()
+	# 読み直すと壊れた設定は既定値（音量100）になるため、読み直す前に効いていた設定を控えます。取消しはこの値へ戻します。
+	var before: Dictionary = SettingsSession.applied.duplicate(true)
 	# 開くたびに保存済みの設定を読み直し、前回の編集の値を残さないようにします。
 	settings_session.load_and_apply(SettingsStore.configured_path())
-	settings_session.begin()
+	settings_session.begin(before)
 	settings_view.show_settings(settings_session.settings)
 	settings_view.show_notice(settings_session.notice_text())
 	settings_view.show_status("")

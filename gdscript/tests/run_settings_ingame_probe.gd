@@ -1,5 +1,5 @@
 # {
-#   責務: [run_settings_ingame_probe: ゲーム中のフィールド画面の設定画面を実シーンでキー入力により操作し、開く・変える・保存・やめる・Esc・既定値・背面の遮断・壊れた設定・保存失敗を検証します]
+#   責務: [run_settings_ingame_probe: ゲーム中のフィールド画面の設定画面を実シーンでキー入力により操作し、開く・変える・保存・やめる・Esc・既定値・背面の遮断・壊れた設定・保存失敗・遊んでいる間に壊れた・消えた設定での取消しを検証します]
 #   フィールド: [
 #     failures: 失敗した期待動作の説明の一覧（PackedStringArray）
 #     steps: 到達した手順の名前の一覧（PackedStringArray）。Python側で完走を照合します
@@ -11,6 +11,7 @@
 extends SceneTree
 
 const SettingsStore = preload("res://data/settings_store.gd")
+const SettingsSession = preload("res://application/settings_session.gd")
 const Contract = preload("res://engine/settings_contract.gd")
 const FieldScene = preload("res://scenes/field.tscn")
 const PixelTheme = preload("res://ui/pixel_theme.gd")
@@ -88,6 +89,10 @@ func _run() -> void:
 			await _save_fail()
 		"broken":
 			await _broken()
+		"zero_broken":
+			await _zero_broken()
+		"zero_deleted":
+			await _zero_deleted()
 		_:
 			failures.append("検査区分が不明: " + mode)
 	_finish()
@@ -574,5 +579,92 @@ func _broken() -> void:
 	await _start_field()
 	await _open_settings()
 	_check(not field.settings_view.notice.visible, "保存後に開くと知らせは出ない")
+	field.queue_free()
+	await _frames(2)
+
+
+# {
+#   責務: [_write_settings_text: 設定ファイルへ指定の文字列をそのまま書きます。壊れた設定や、音量0の設定を作るために使います]
+#   処理: [
+#     1: 設定の保存先を開いて書込みます。開けなければ理由を失敗として記録します
+#     2: 指定の文字列を書いて閉じます
+#   ]
+#   引数: [text: 設定ファイルへ書く文字列（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _write_settings_text(text: String) -> void:
+	var file := FileAccess.open(SettingsStore.configured_path(), FileAccess.WRITE)
+	_check(file != null, "検査用の設定ファイルを書ける")
+	if file != null:
+		file.store_string(text)
+		file.close()
+
+
+# {
+#   責務: [_zero_broken: 音量0で遊んでいる間に設定ファイルが壊れた場合、設定画面を開いて取消すと開く前の音量0へ戻り、壊れたファイルを変えないことを検証します]
+#   処理: [
+#     1: 音量0の設定を書き、タイトルと同じ経路（SettingsSession.load_and_apply）で反映してからフィールドを開きます
+#     2: 設定ファイルを壊してから設定画面を開き、知らせと既定値の100を確認します
+#     3: Escで取消し、音量0へ戻ることと、壊れたファイルのバイト列が変わらないことを確認します
+#     4: もう一度開いてEscで取消しても、音量0へ戻ることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _zero_broken() -> void:
+	_mark("音量0で遊んだ後に壊れた設定を開き、取消すと0へ戻る")
+	_write_settings_text(JSON.stringify({"volume": 0, "screen": "window"}))
+	SettingsSession.new().load_and_apply(SettingsStore.configured_path())
+	await _start_field()
+	# フィールドの設定はまだ読まれていないため、確かめるのは反映済みのマスターバスの音量だけです。
+	_check(is_equal_approx(_bus_db(), Contract.volume_db(0)), "遊んでいる間のバスは音量0（%.2fdB）" % _bus_db())
+	_write_settings_text("{ broken")
+	var broken_bytes := FileAccess.get_file_as_bytes(SettingsStore.configured_path())
+	await _open_settings()
+	_check(field.settings_view.notice.visible and field.settings_view.notice.text == NOTICE, "壊れた設定を開くと知らせを出す")
+	_check(field.settings_view.volume_value.text == "100", "壊れた設定を開くと画面の音量は既定値の100")
+	await _tap(KEY_ESCAPE)
+	await _frames(3)
+	_check(not field.settings_panel.visible, "Escで設定画面を閉じる")
+	_check_volume(0, "Escで開く前の音量0へ戻る")
+	_check(FileAccess.get_file_as_bytes(SettingsStore.configured_path()) == broken_bytes, "取消しでは壊れたファイルを書き換えない")
+	_mark("もう一度開いてEscでも音量0へ戻る")
+	await _open_settings()
+	_check(field.settings_view.notice.visible, "もう一度開いても知らせが出る")
+	await _tap(KEY_ESCAPE)
+	await _frames(3)
+	_check(not field.settings_panel.visible, "もう一度開いてEscで設定画面を閉じる")
+	_check_volume(0, "もう一度開いてEscでも音量0へ戻る")
+	_check(FileAccess.get_file_as_bytes(SettingsStore.configured_path()) == broken_bytes, "もう一度取消してもファイルを書き換えない")
+	field.queue_free()
+	await _frames(2)
+
+
+# {
+#   責務: [_zero_deleted: 音量0で遊んでいる間に設定ファイルが消えた場合、設定画面を開いて取消すと開く前の音量0へ戻り、ファイルを作らないことを検証します]
+#   処理: [
+#     1: 音量0の設定を書き、タイトルと同じ経路で反映してからフィールドを開きます
+#     2: 設定ファイルを消してから設定画面を開き、初回起動と同じく知らせが出ないことを確認します
+#     3: Escで取消し、音量0へ戻ることと、ファイルが作られないことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _zero_deleted() -> void:
+	_mark("音量0で遊んだ後に設定ファイルが消えても、取消すと0へ戻る")
+	_write_settings_text(JSON.stringify({"volume": 0, "screen": "window"}))
+	SettingsSession.new().load_and_apply(SettingsStore.configured_path())
+	await _start_field()
+	# フィールドの設定はまだ読まれていないため、確かめるのは反映済みのマスターバスの音量だけです。
+	_check(is_equal_approx(_bus_db(), Contract.volume_db(0)), "遊んでいる間のバスは音量0（%.2fdB）" % _bus_db())
+	DirAccess.remove_absolute(SettingsStore.configured_path())
+	_check(_settings_file_bytes() == null, "設定ファイルを消せた")
+	await _open_settings()
+	_check(not field.settings_view.notice.visible, "ファイルが無い時は知らせを出さない")
+	await _tap(KEY_ESCAPE)
+	await _frames(3)
+	_check(not field.settings_panel.visible, "Escで設定画面を閉じる")
+	_check_volume(0, "ファイルが消えた後もEscで音量0へ戻る")
+	_check(_settings_file_bytes() == null, "取消しではファイルを作らない")
 	field.queue_free()
 	await _frames(2)

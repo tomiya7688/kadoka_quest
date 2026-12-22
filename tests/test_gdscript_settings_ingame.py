@@ -1,7 +1,7 @@
 """ゲーム中の設定画面を実Godotのキー入力で操作し、設定ファイルとセーブを一時フォルダへ向けて検証します。"""
 
 # {
-#   責務: [test_gdscript_settings_ingame: ゲーム中の設定画面の開く・変える・保存する・やめる・Esc・既定値・背面の遮断・Bボタン・保存失敗・壊れた設定を、実Godotの別プロセスで検証します]
+#   責務: [test_gdscript_settings_ingame: ゲーム中の設定画面の開く・変える・保存する・やめる・Esc・既定値・背面の遮断・Bボタン・保存失敗・壊れた設定・遊んでいる間に壊れた・消えた設定での取消しを、実Godotの別プロセスで検証します]
 #   フィールド: []
 # }
 from __future__ import annotations
@@ -185,6 +185,44 @@ def test_broken_settings_show_notice_in_game(tmp_path):
     code, payload = run_probe("broken", tmp_path, settings_path)
     assert_completed(code, payload, ["壊れた設定で知らせを出す", "保存すると知らせが消え、正しい内容になる"])
     assert json.loads(settings_path.read_text(encoding="utf-8")) == DEFAULTS
+
+
+# {
+#   責務: [test_cancel_restores_volume_applied_before_broken_file: 音量0で遊んでいる間に設定ファイルが壊れても、設定画面を取消すと開く前の音量0へ戻り、壊れたファイルを変えないことを確認します]
+#   処理: [
+#     1: プローブが音量0を反映し、壊れた設定を開いて取消す手順を実行します
+#     2: 手順がすべて通り終了コード0であることを確認します
+#     3: 壊れたファイルのバイト列が変わらないことを確認します
+#   ]
+#   引数: [tmp_path: 一時フォルダ（Path）]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_cancel_restores_volume_applied_before_broken_file(tmp_path):
+    settings_path = tmp_path / "settings" / "settings.json"
+    settings_path.parent.mkdir(parents=True)
+    code, payload = run_probe("zero_broken", tmp_path, settings_path)
+    assert_completed(code, payload, ["音量0で遊んだ後に壊れた設定を開き、取消すと0へ戻る", "もう一度開いてEscでも音量0へ戻る"])
+    assert settings_path.read_bytes() == b"{ broken"
+
+
+# {
+#   責務: [test_cancel_restores_volume_applied_after_settings_file_deleted: 音量0で遊んでいる間に設定ファイルが消えても、設定画面を取消すと開く前の音量0へ戻り、ファイルを作らないことを確認します]
+#   処理: [
+#     1: プローブが音量0を反映し、ファイルを消して開いて取消す手順を実行します
+#     2: 手順がすべて通り終了コード0であることを確認します
+#     3: 取消しでファイルが作られていないことを確認します
+#   ]
+#   引数: [tmp_path: 一時フォルダ（Path）]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_cancel_restores_volume_applied_after_settings_file_deleted(tmp_path):
+    settings_path = tmp_path / "settings" / "settings.json"
+    settings_path.parent.mkdir(parents=True)
+    code, payload = run_probe("zero_deleted", tmp_path, settings_path)
+    assert_completed(code, payload, ["音量0で遊んだ後に設定ファイルが消えても、取消すと0へ戻る"])
+    assert not settings_path.exists()
 
 
 if __name__ == "__main__":

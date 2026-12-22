@@ -5,6 +5,7 @@
 #     snapshot: 設定画面を開いた時の設定。やめる時にこの値へ戻します（Dictionary）
 #     load_error: 設定の読込に失敗した理由。無い（初回）時は空で、壊れた時などは画面で知らせます（String）
 #     last_screen_result: 最後に画面の反映を頼んだ結果。ヘッドレスでは反映されないため、理由を検査で確かめるのに使います（Dictionary）
+#     applied: 最後に実際に反映した利用者設定。タイトルとゲーム中の画面で共有する静的な値で、設定画面を開く時に読み直す前の値として使います（Dictionary）
 #   ]
 # }
 extends RefCounted
@@ -17,6 +18,8 @@ var settings: Dictionary = SettingsContract.defaults()
 var snapshot: Dictionary = {}
 var load_error := ""
 var last_screen_result: Dictionary = {}
+# タイトルとゲーム中の画面は別々のセッションを持つため、反映済みの設定はプロセス内で共有します。
+static var applied: Dictionary = {}
 
 
 # {
@@ -42,6 +45,7 @@ func load_and_apply(path: String) -> void:
 #   処理: [
 #     1: 音量をマスターバスへ反映します
 #     2: 画面の反映を頼み、結果を覚えます（反映できない環境の理由を検査で確かめるため）
+#     3: 反映した設定を覚えます。設定画面を開く時に、読み直す前の反映済みの値を取るためです
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -49,16 +53,21 @@ func load_and_apply(path: String) -> void:
 func apply() -> void:
 	SettingsStore.apply_master_volume(settings)
 	last_screen_result = SettingsStore.apply_screen(settings)
+	applied = settings.duplicate(true)
 
 
 # {
-#   責務: [begin: 設定画面を開いた時点の設定を取消用に控えます]
-#   処理: [1: 現在の設定を複製して控えへ入れます。以後の編集で控えが変わらないようにするためです]
-#   引数: []
+#   責務: [begin: 設定画面を開いた時点の設定を取消用に控えます。読み直す前の設定が渡された時は、それを戻り先にします]
+#   処理: [
+#     1: 引数の設定が空でなければ、その複製を控えへ入れます。壊れた設定の読み直しで既定値になる前の値へ戻すためです
+#     2: 引数が空なら、現在の設定を複製して控えへ入れます。以後の編集で控えが変わらないようにするためです
+#   ]
+#   引数: [before: 開く前に反映していた設定。空なら現在の設定を使います（Dictionary）]
 #   戻り値: [result: なし（void）]
 # }
-func begin() -> void:
-	snapshot = settings.duplicate(true)
+func begin(before: Dictionary = {}) -> void:
+	var source: Dictionary = before if not before.is_empty() else settings
+	snapshot = source.duplicate(true)
 
 
 # {
