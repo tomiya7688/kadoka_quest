@@ -182,6 +182,41 @@ func load_profile(name: String) -> Dictionary:
 
 
 # {
+#   責務: [restore_profile: 破損と判定されたセーブを、利用者が選んだ直前の正常な世代で本体へ書き戻して復旧します。世代・退避済みファイルは変更しません]
+#   処理: [
+#     1: load_profileで本体を検査し、本体が正常なら何も書かずに拒否します。破損以外の失敗はそのまま返します
+#     2: 候補の世代が無い、または退避に失敗して本体が残っている場合は、上書きせずに理由を返します
+#     3: 候補の値をatomicに本体へ書き、成功した時だけ保留を解いて、書き直した本体のdigestを返します
+#   ]
+#   引数: [name: 復旧するセーブ名（String）]
+#   戻り値: [result: 成功時はok・generation・digest。失敗時はok=false・error・message（Dictionary）]
+# }
+func restore_profile(name: String) -> Dictionary:
+	var loaded := load_profile(name)
+	if loaded["ok"]:
+		return {"ok": false, "error": "not_corrupt", "message": "セーブは壊れていないため、復旧は不要です。"}
+	if loaded["error"] != "corrupt":
+		return loaded
+	var profile := resolve_profile(name)
+	if not profile["ok"]:
+		return profile
+	if not loaded.has("candidate"):
+		return {"ok": false, "error": "no_generation", "message": "戻せる記録がありません。壊れたファイルは残してあります。"}
+	var state_path: String = profile["path"].path_join("state.json")
+	# 退避に失敗して本体が残っている時は、上書きすると壊れた本体を失うため書き戻しません。
+	if str(loaded.get("broken_path", "")).is_empty() or FileAccess.file_exists(state_path):
+		return {"ok": false, "error": "quarantine_failed", "message": "壊れたセーブを退避できなかったため、復旧しません。"}
+	var candidate: Dictionary = loaded["candidate"]
+	var written := Documents.write_atomic(state_path, candidate["value"])
+	if not written["ok"]:
+		return written
+	_corrupt_pending.erase(profile["name"])
+	# 書き戻した本体のdigestを返すため、世代の値ではなく書いたファイルを読み直します。
+	var restored := Documents.read_object(state_path)
+	return {"ok": true, "generation": candidate["generation"], "digest": restored.get("digest", "")}
+
+
+# {
 #   責務: [_is_valid_state: 保存の版キー、または旧形式の地図IDとプレイヤー辞書を持つstateを判定します。未知キーは許容します]
 #   処理: [1: 値が辞書で、schema_versionまたは旧形式のmap_idとplayer辞書を持つか調べます]
 #   引数: [value: 読み込んだstate（Variant）]
@@ -289,6 +324,8 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 		var candidate := Documents.read_object(_generation_path(path, index))
 		if candidate["ok"] and _is_valid_state(candidate["value"]):
 			candidate["generation"] = index
+			# 復旧の確認画面に記録の日時を出すため、世代ファイルの更新時刻（unix秒）を添えます。
+			candidate["saved_at"] = FileAccess.get_modified_time(_generation_path(path, index))
 			result["candidate"] = candidate
 			break
 	return result

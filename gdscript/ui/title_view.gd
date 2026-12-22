@@ -13,7 +13,12 @@
 #     name_input: 新しいセーブ名を入力するLineEdit
 #     start_button: 一覧で選んだセーブで冒険を再開するボタン
 #     create_button: 入力したセーブ名で新しい冒険を始めるボタン
-#     page: 表示中の操作枠の名前。home・profiles・newのいずれかです
+#     recovery: 壊れたセーブを直前の記録から再開するかを確認する操作枠
+#     recovery_text: 壊れたセーブの名前と記録の日時、戻る範囲を表示するLabel
+#     recover_button: 直前の記録から再開を要求するボタン
+#     recovery_back: 復旧の確認を取り消して一覧へ戻るボタン。最初のフォーカス先です
+#     recovery_name: 復旧の確認中のセーブ名（String）
+#     page: 表示中の操作枠の名前。home・profiles・new・recoveryのいずれかです
 #   ]
 # }
 extends Control
@@ -21,11 +26,13 @@ extends Control
 const Style = preload("res://ui/pixel_theme.gd")
 signal continue_requested(name: String)
 signal new_requested(name: String)
+signal recover_requested(name: String)
 signal quit_requested
 var logo: Label
 var home: PanelContainer
 var profiles: PanelContainer
 var new_game: PanelContainer
+var recovery: PanelContainer
 var message: Label
 var continue_button: Button
 var new_button: Button
@@ -34,6 +41,10 @@ var profile_list: ItemList
 var name_input: LineEdit
 var start_button: Button
 var create_button: Button
+var recovery_text: Label
+var recover_button: Button
+var recovery_back: Button
+var recovery_name := ""
 var page := "home"
 
 
@@ -73,6 +84,7 @@ func _ready() -> void:
 	_build_home()
 	_build_profiles()
 	_build_new_game()
+	_build_recovery()
 	# 結果欄は操作説明と拒否理由だけを表示し、保存先のパスなど開発用情報は出しません。
 	message = Label.new()
 	message.add_theme_color_override("font_color", Style.MUTED)
@@ -174,6 +186,34 @@ func _build_new_game() -> void:
 
 
 # {
+#   責務: [_build_recovery: 壊れたセーブの説明と「この記録から再開する・もどる」を持つ復旧の操作枠を作ります]
+#   処理: [
+#     1: 説明の折返し表示と、再開・もどるの二つのボタンを縦に並べます
+#     2: 再開ボタンは確認中のセーブ名で復旧要求を通知し、もどるは一覧へ戻します。最初のフォーカスはもどるに置きます
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _build_recovery() -> void:
+	recovery = _centered_panel(520, 0)
+	var column := VBoxContainer.new()
+	recovery.add_child(column)
+	recovery_text = Label.new()
+	recovery_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(recovery_text)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	recover_button = Style.button("この記録から再開する")
+	recover_button.pressed.connect(func(): recover_requested.emit(recovery_name))
+	recovery_back = Style.button("もどる  [Esc]")
+	recovery_back.pressed.connect(func(): open_page("profiles"))
+	for button in [recovery_back, recover_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+	Style.cycle_focus([recovery_back, recover_button])
+
+
+# {
 #   責務: [_centered_panel: ゲーム名の下へ、指定した幅の黒地白枠の操作枠を中央揃えで作ります]
 #   処理: [1: PanelContainerを中央基準で配置し、高さ0の指定では内容に合わせて下へ伸ばします]
 #   引数: [
@@ -218,6 +258,24 @@ func show_profiles(names: Array) -> void:
 
 
 # {
+#   責務: [show_recovery: 壊れたセーブの名前と記録の日時を復旧の操作枠へ表示し、その枠を開きます]
+#   処理: [
+#     1: 確認中のセーブ名を保持し、戻る範囲と記録の日時を含む説明文を設定します
+#     2: 復旧の操作枠を表示し、最初のフォーカスをもどるへ置きます
+#   ]
+#   引数: [
+#     name: 壊れたセーブの名前（String）
+#     saved_text: 直前の記録の日時を表示用に整えた文字列（String）
+#   ]
+#   戻り値: [result: なし]
+# }
+func show_recovery(name: String, saved_text: String) -> void:
+	recovery_name = name
+	recovery_text.text = ("「%s」のセーブが壊れていて開けません。\n%sの記録から再開できます。\n戻るのは現在地・パーティ・進行です。所持品と仲間の記録は、今のままです。" % [name, saved_text])
+	open_page("recovery")
+
+
+# {
 #   責務: [show_message: 選択結果やセーブ名の拒否理由を結果欄へ表示します]
 #   処理: [1: 与えられた説明文を結果欄へ設定します]
 #   引数: [text: 利用者へ表示する説明文]
@@ -228,12 +286,12 @@ func show_message(text: String) -> void:
 
 
 # {
-#   責務: [open_page: home・profiles・newのうち指定した操作枠だけを表示し、その枠の最初の操作へフォーカスを移します]
+#   責務: [open_page: home・profiles・new・recoveryのうち指定した操作枠だけを表示し、その枠の最初の操作へフォーカスを移します]
 #   処理: [
 #     1: 指定外の操作枠を隠し、指定した枠を表示します
 #     2: 枠ごとの最初の操作へフォーカスし、操作説明を結果欄へ表示します
 #   ]
-#   引数: [name: 表示する操作枠の名前。home・profiles・newのいずれかです]
+#   引数: [name: 表示する操作枠の名前。home・profiles・new・recoveryのいずれかです]
 #   戻り値: [result: なし]
 # }
 func open_page(name: String) -> void:
@@ -241,7 +299,12 @@ func open_page(name: String) -> void:
 	home.visible = name == "home"
 	profiles.visible = name == "profiles"
 	new_game.visible = name == "new"
+	recovery.visible = name == "recovery"
 	match name:
+		"recovery":
+			# 壊れたセーブは既定で戻る側を選び、誤って再開を押さないようにします。
+			recovery_back.grab_focus.call_deferred()
+			show_message("矢印 / Tab で選び、Enter で決定してください。Esc でもどります。")
 		"home":
 			# セーブがなければ「はじめから」を最初の選択にし、無効なボタンへフォーカスを置きません。
 			var first: Button = new_button if continue_button.disabled else continue_button
@@ -282,13 +345,17 @@ func request_new() -> void:
 
 
 # {
-#   責務: [handle_key: タイトル画面のEscで、セーブ一覧とセーブ名入力から最初の操作枠へ戻ります]
-#   処理: [1: 押されたEscだけを処理し、最初の操作枠以外を表示中ならhomeへ切り替えます]
+#   責務: [handle_key: タイトル画面のEscで、復旧の確認からはセーブ一覧へ、その他の操作枠からは最初の操作枠へ戻ります]
+#   処理: [
+#     1: 押されたEscだけを処理し、最初の操作枠を表示中なら何もしません
+#     2: 復旧の確認を表示中ならセーブ一覧へ、それ以外の操作枠ならhomeへ切り替えます
+#   ]
 #   引数: [event: タイトル画面へ届いたキー入力（InputEventKey）]
 #   戻り値: [result: このキーをタイトル画面で処理した場合はtrue]
 # }
 func handle_key(event: InputEventKey) -> bool:
 	if not event.pressed or event.echo or event.physical_keycode != KEY_ESCAPE or page == "home":
 		return false
-	open_page("home")
+	# 壊れたセーブの確認は一覧から開いたものなので、Escも一覧へ戻します。
+	open_page("profiles" if page == "recovery" else "home")
 	return true

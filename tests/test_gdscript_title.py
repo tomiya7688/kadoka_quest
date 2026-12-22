@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 
 import pytest
 
@@ -105,6 +106,53 @@ def test_title_new_game_defers_folder_creation_until_first_save(tmp_path):
     assert not (save_root / "新しい冒険").exists()
     after = {str(path.relative_to(save_root)): path.read_bytes() for path in save_root.rglob("*") if path.is_file()}
     assert after == before
+
+
+# {
+#   責務: [prepare_recovery_saves: 壊れたセーブの復旧を確認する専用の保存先を作ります]
+#   処理: [
+#     1: 再起動相当の「復旧する」を作ります。本体は無く、退避した破損ファイルと、直前の世代の正常な記録を持ちます。世代の更新時刻は現地時刻の2026-01-02 03:04:05に固定します
+#     2: 直前の世代が無い「候補なし」を作ります。本体は破損しています
+#   ]
+#   引数: [save_root: Godotへ渡す専用の一時保存先（Path）]
+#   戻り値: [result: なし（None）]
+# }
+def prepare_recovery_saves(save_root: Path) -> None:
+    folder = save_root / "復旧する"
+    (folder / "backups").mkdir(parents=True)
+    (folder / "state.json.broken").write_text("{broken", encoding="utf-8")
+    generation = folder / "backups" / "state.1.json"
+    generation.write_text('{"schema_version": 1, "marker": 2}\n', encoding="utf-8")
+    stamp = time.mktime((2026, 1, 2, 3, 4, 5, 0, 0, -1))
+    os.utime(generation, (stamp, stamp))
+    no_generation = save_root / "候補なし"
+    no_generation.mkdir(parents=True)
+    (no_generation / "state.json").write_text("{broken", encoding="utf-8")
+
+
+# {
+#   責務: [test_title_recovery_page_restores_or_returns_without_writing: 壊れたセーブの復旧ページで、戻る操作は書かず、再開で直前の記録へ戻すことを検査します]
+#   処理: [
+#     1: 復旧の専用セーブを用意して復旧区分のプローブを実行し、失敗一覧が空であることを確認します
+#     2: 復旧後の本体が直前の世代の内容で、破損ファイルが残っていることを確認します
+#   ]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_title_recovery_page_restores_or_returns_without_writing(tmp_path):
+    save_root = tmp_path / "saves"
+    prepare_recovery_saves(save_root)
+    result = run_title_probe("recover", save_root, tmp_path)
+    assert result == {"ok": True, "failures": []}
+    restored = json.loads((save_root / "復旧する" / "state.json").read_text(encoding="utf-8"))
+    assert restored == {"schema_version": 1, "marker": 2}
+    assert (save_root / "復旧する" / "state.json.broken").read_text(encoding="utf-8") == "{broken"
+    assert (save_root / "復旧する" / "backups" / "state.1.json").read_text(
+        encoding="utf-8"
+    ) == '{"schema_version": 1, "marker": 2}\n'
+    assert not (save_root / "候補なし" / "state.json").exists()
+    assert (save_root / "候補なし" / "state.json.broken").read_text(encoding="utf-8") == "{broken"
 
 
 # {

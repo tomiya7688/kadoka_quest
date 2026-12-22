@@ -46,7 +46,7 @@ func _ready() -> void:
 #   責務: [_build_view: 共通の白黒テーマでタイトル画面を作り、再開・新規開始・終了の要求をこのアプリケーションへ接続します]
 #   処理: [
 #     1: ウィンドウの最小寸法と、ピクセルフォント・最近傍補間のテーマを設定します
-#     2: タイトル画面を追加し、三つの要求シグナルを接続します
+#     2: タイトル画面を追加し、再開・新規開始・復旧・終了の四つの要求シグナルを接続します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
@@ -61,6 +61,7 @@ func _build_view() -> void:
 	add_child(view)
 	view.continue_requested.connect(continue_game)
 	view.new_requested.connect(start_new_game)
+	view.recover_requested.connect(recover_game)
 	view.quit_requested.connect(func(): get_tree().quit())
 
 
@@ -85,10 +86,11 @@ func refresh_profiles() -> bool:
 
 
 # {
-#   責務: [continue_game: 一覧で選ばれたセーブ名を保存先で再検査し、開ける場合だけフィールドへ切り替えます]
+#   責務: [continue_game: 一覧で選ばれたセーブ名を保存先で再検査し、読めれば開き、壊れていれば復旧の確認か専用の案内を出します]
 #   処理: [
-#     1: 一覧に存在しリンク検査を通り、state.jsonが残っているセーブ名だけを受け付けます
-#     2: 拒否時は一覧を読み直してから理由を表示し、受付時はフィールドへ切り替えます
+#     1: 一覧に存在しリンク検査を通るセーブ名だけを受け付けます。拒否時は一覧を読み直してから理由を表示します
+#     2: 受付時は本体を読み、成功ならフィールドへ切り替えます
+#     3: 壊れていて直前の世代があれば復旧の確認を出し、無ければ戻せないことを案内します。その他の失敗は理由を表示します
 #   ]
 #   引数: [name: タイトル画面で選ばれたセーブ名]
 #   戻り値: [result: フィールドへ切り替えた場合はtrue]
@@ -98,13 +100,60 @@ func continue_game(name: String) -> bool:
 		return false
 	# 一覧表示後にフォルダが消えたりリンクへ置き換わったりした場合も、開く直前に確認します。
 	var profile: Dictionary = store.resolve_profile(name)
-	if name not in profile_names or not profile["ok"] or not FileAccess.file_exists(profile["path"].path_join("state.json")):
+	if name not in profile_names or not profile["ok"]:
 		# 一覧の読み直しは操作説明を表示し直すため、拒否理由はその後に表示します。
 		refresh_profiles()
 		view.show_message("この冒険は開けません: " + str(profile.get("message", "セーブが見つかりません。")))
 		return false
-	start_field(profile["name"])
-	return true
+	var loaded: Dictionary = store.load_profile(profile["name"])
+	if loaded["ok"]:
+		start_field(profile["name"])
+		return true
+	if loaded["error"] == "corrupt" and loaded.has("candidate"):
+		view.show_recovery(profile["name"], _format_saved_at(loaded["candidate"]["saved_at"]))
+		return false
+	refresh_profiles()
+	if loaded["error"] == "corrupt":
+		view.show_message("この冒険は壊れていて、戻せる記録がありません。壊れたファイルは残してあります。")
+	else:
+		view.show_message("この冒険は開けません: " + str(loaded.get("message", "")))
+	return false
+
+
+# {
+#   責務: [recover_game: 壊れたセーブを選んだ直前の記録で復旧し、成功した時だけフィールドへ切り替えます]
+#   処理: [
+#     1: フィールドを開いていなければ、保存先で復旧を実行します
+#     2: 成功したらフィールドへ切り替えます。失敗したら一覧へ戻し、理由を表示します
+#   ]
+#   引数: [name: 復旧の確認画面で選ばれたセーブ名（String）]
+#   戻り値: [result: フィールドへ切り替えた場合はtrue]
+# }
+func recover_game(name: String) -> bool:
+	if field != null:
+		return false
+	var restored: Dictionary = store.restore_profile(name)
+	if restored["ok"]:
+		start_field(name)
+		return true
+	refresh_profiles()
+	view.open_page("profiles")
+	view.show_message("この冒険は復旧できません: " + str(restored.get("message", "")))
+	return false
+
+
+# {
+#   責務: [_format_saved_at: 世代ファイルの更新時刻を、端末の現地時刻の「YYYY-MM-DD HH:MM」に整えます]
+#   処理: [
+#     1: 端末の時差（分）を加えて、現地時刻の日時文字列を作ります
+#     2: 秒を省いて、年月日と時分だけを返します
+#   ]
+#   引数: [unix_seconds: 更新時刻のunix秒（int）]
+#   戻り値: [result: 現地時刻の「YYYY-MM-DD HH:MM」（String）]
+# }
+func _format_saved_at(unix_seconds: int) -> String:
+	var local_seconds := unix_seconds + int(Time.get_time_zone_from_system()["bias"]) * 60
+	return Time.get_datetime_string_from_unix_time(local_seconds, true).left(16)
 
 
 # {

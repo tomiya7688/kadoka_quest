@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -185,7 +186,15 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         try:
             (self.profile / "backups").symlink_to(outside, target_is_directory=True)
         except OSError as error:
-            self.skipTest(f"Directory symlinks unavailable: {error}")
+            # Windowsの既定権限ではシンボリックリンクを作れないため、権限の要らないジャンクションで同じリンク先を作ります。
+            try:
+                subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(self.profile / "backups"), str(outside)],
+                    check=True,
+                    capture_output=True,
+                )
+            except (OSError, subprocess.CalledProcessError):
+                self.skipTest(f"Directory links unavailable: {error}")
         before = {file.name: file.read_bytes() for file in outside.iterdir()}
         state = (self.profile / "state.json").read_bytes()
         result = self.run_actions(*self.saves(2))[0]
@@ -206,6 +215,98 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["value"]["mod_extra"], {"x": 1})
         self.assertFalse((self.profile / "state.json.broken").exists())
+
+    # {
+    #   責務: [test_restore_writes_latest_generation_and_keeps_broken_and_generations: 壊れた本体を直前の世代で復旧し、.brokenと世代のバイト列を変えないことを検査します]
+    #   処理: [
+    #     1: 3回保存後に本体を壊し、読込と復旧を同じprobeで行います
+    #     2: 直前の世代の値が本体になり、digestが書いたファイルと一致し、.brokenと世代が変わらないことを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_writes_latest_generation_and_keeps_broken_and_generations(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        generations_before = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
+        results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+        self.assertEqual(results[0]["error"], "corrupt")
+        self.assertIsInstance(results[0]["candidate"]["saved_at"], int)
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(results[1]["generation"], 1)
+        state_bytes = (self.profile / "state.json").read_bytes()
+        self.assertEqual(json.loads(state_bytes.decode("utf-8"))["marker"], 2)
+        self.assertEqual(results[1]["digest"], hashlib.sha256(state_bytes).hexdigest())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+        self.assertEqual({path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}, generations_before)
+
+    # {
+    #   責務: [test_restored_profile_accepts_save_in_same_and_new_instance: 復旧後は同じインスタンスでも新しいインスタンスでも保存できることを検査します]
+    #   処理: [
+    #     1: 同じprobeで復旧し、続けて保存と読込を行います
+    #     2: 別のprobeで読込と保存を行い、復旧後の値の上に保存できることを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restored_profile_accepts_save_in_same_and_new_instance(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        results = self.run_actions({"kind": "load"}, {"kind": "restore"}, *self.saves(9), {"kind": "load"})
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertTrue(results[2]["ok"], results[2])
+        self.assertEqual(results[3]["value"]["marker"], 9)
+        reopened = self.run_actions({"kind": "load"}, *self.saves(10), {"kind": "load"})
+        self.assertTrue(reopened[0]["ok"], reopened[0])
+        self.assertEqual(reopened[0]["value"]["marker"], 9)
+        self.assertTrue(reopened[1]["ok"], reopened[1])
+        self.assertEqual(reopened[2]["value"]["marker"], 10)
+
+    # {
+    #   責務: [test_restore_uses_second_generation_when_newest_is_also_corrupt: 最新の世代も壊れていれば二番目の世代で復旧することを検査します]
+    #   処理: [1: 本体と最新世代を壊し、読込と復旧を行って、二番目の世代の値になることを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_uses_second_generation_when_newest_is_also_corrupt(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        (self.profile / "backups" / "state.1.json").write_text("{broken", encoding="utf-8")
+        results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+        self.assertEqual(results[0]["candidate"]["generation"], 2)
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(results[1]["generation"], 2)
+        self.assertEqual(json.loads((self.profile / "state.json").read_text(encoding="utf-8"))["marker"], 1)
+
+    # {
+    #   責務: [test_restore_refuses_healthy_profile_without_changing_files: 正常なセーブへの復旧を拒否し、ファイルを変えないことを検査します]
+    #   処理: [1: 一件保存したセーブへ復旧を要求し、not_corruptと本体のバイト列の不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_refuses_healthy_profile_without_changing_files(self) -> None:
+        self.run_actions(*self.saves(1))
+        before = (self.profile / "state.json").read_bytes()
+        result = self.run_actions({"kind": "restore"})[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "not_corrupt")
+        self.assertEqual((self.profile / "state.json").read_bytes(), before)
+        self.assertFalse((self.profile / "state.json.broken").exists())
+
+    # {
+    #   責務: [test_restore_without_generation_writes_nothing: 候補の無い破損では本体を作らず、退避ファイルを残すことを検査します]
+    #   処理: [1: 世代の無い破損本体へ復旧を要求し、no_generationとstate.jsonが作られないことを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_without_generation_writes_nothing(self) -> None:
+        self.profile.mkdir(parents=True)
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        result = self.run_actions({"kind": "restore"})[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "no_generation")
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
 
 
 if __name__ == "__main__":
