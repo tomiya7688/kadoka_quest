@@ -149,6 +149,7 @@ func _build_home() -> void:
 #   戻り値: [result: なし]
 # }
 func _cycle_home() -> void:
+	# 押せないボタン（セーブが無い時のつづきから）を循環に入れると、Tabでフォーカスが止まるため外します。
 	var controls: Array[Control] = []
 	for button: Button in [continue_button, new_button, settings_button, quit_button]:
 		if not button.disabled:
@@ -262,6 +263,7 @@ func _build_settings() -> void:
 	settings_panel = _centered_panel(520, 0)
 	settings_view = SettingsView.new()
 	settings_panel.add_child(settings_view)
+	# 設定部品の通知はタイトル画面の要求として外へ渡します。部品はファイルや音声に直接触れないためです。
 	settings_view.volume_changed.connect(settings_volume_changed.emit)
 	settings_view.screen_changed.connect(settings_screen_changed.emit)
 	settings_view.save_requested.connect(settings_save_requested.emit)

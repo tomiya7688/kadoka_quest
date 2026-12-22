@@ -51,13 +51,20 @@ func _on_timeout() -> void:
 # {
 #   責務: [_run: コマンドライン引数の検査区分に応じて設定画面の手順を実行し、結果を出力します]
 #   処理: [
-#     1: 区分を読み、対応する検査を実行します。区分が不明なら失敗にします
-#     2: 結果を出力して終了します
+#     1: 設定の保存先が絶対パスか確かめます。未設定・相対パスなら何も書かずに失敗として終わります
+#     2: 区分を読み、対応する検査を実行します。区分が不明なら失敗にします
+#     3: 結果を出力して終了します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
 func _run() -> void:
+	# 絶対パス以外（未設定・相対パス）では設定の保存先が利用者の本物のuser://settings.jsonになるため、何も書かずに止めます。
+	var configured := OS.get_environment(SettingsStore.SETTINGS_ENV)
+	if not configured.is_absolute_path():
+		failures.append("%s には絶対パスを指定してください（未設定または相対パスのため、利用者の設定を書き換えないよう中止しました）" % SettingsStore.SETTINGS_ENV)
+		_finish()
+		return
 	root.size = Vector2i(960, 540)
 	var arguments := OS.get_cmdline_user_args()
 	var mode: String = arguments[0] if arguments.size() == 1 else ""

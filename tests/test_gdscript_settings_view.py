@@ -39,19 +39,28 @@ JOURNEY_STEPS = [
 #   引数: [
 #     mode: プローブの検査区分（str）
 #     tmp_path: 一時フォルダ（Path）
-#     settings_path: 設定ファイルの絶対パス（Path）
+#     settings_path: 設定ファイルの場所（Path | str）。Noneの時は環境変数を設定せず、strの時はそのまま渡します（相対パスの検査用）
 #     save_name: 環境変数で指定するセーブ名。省略時は指定しません（str | None）
 #   ]
 #   戻り値: [result: 終了コードと、プローブが出力した結果（tuple[int, dict]）]
 # }
-def run_probe(mode: str, tmp_path: Path, settings_path: Path, save_name: str | None = None) -> tuple[int, dict]:
-    environment = {key: value for key, value in os.environ.items() if key != "KADOKA_GDSCRIPT_SAVE_NAME"}
+def run_probe(mode: str, tmp_path: Path, settings_path: Path | str | None, save_name: str | None = None) -> tuple[int, dict]:
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("KADOKA_GDSCRIPT_SAVE_NAME", "KADOKA_GDSCRIPT_SETTINGS_PATH")
+    }
+    # Windowsのuser://はAPPDATA配下のため、APPDATAも一時フォルダへ向け、利用者の実際の設定を書き換えないようにします。
+    appdata = tmp_path / "appdata"
+    appdata.mkdir(exist_ok=True)
     environment.update(
         KADOKA_CONTENT_ROOT=str(ROOT),
         KADOKA_GDSCRIPT_SAVE_ROOT=str(tmp_path / "saves"),
-        KADOKA_GDSCRIPT_SETTINGS_PATH=str(settings_path),
         KADOKA_SAVE_DIR=str(tmp_path / "python-saves"),
+        APPDATA=str(appdata),
     )
+    if settings_path is not None:
+        environment["KADOKA_GDSCRIPT_SETTINGS_PATH"] = str(settings_path)
     if save_name is not None:
         environment["KADOKA_GDSCRIPT_SAVE_NAME"] = save_name
     completed = subprocess.run(
@@ -255,6 +264,31 @@ def test_switching_save_keeps_settings_and_file(tmp_path):
         code, payload = run_probe("switch", tmp_path, settings_path, save_name=save_name)
         assert_completed(code, payload, ["セーブを切り替えても設定が変わらない"])
         assert file_state(settings_path) == before
+
+
+# {
+#   責務: [test_probe_refuses_to_run_without_absolute_settings_path: 設定の保存先が未設定または相対パスの時、検査が何も書かずに失敗終了し、理由を出すことを確認します]
+#   処理: [
+#     1: 環境変数を外した場合と相対パスの場合で検査を起動します
+#     2: 終了コードが0以外で、理由が結果に含まれ、一時フォルダ以外に設定ファイルが作られていないことを確認します
+#   ]
+#   引数: [
+#     tmp_path: 一時フォルダ（Path）
+#     settings_path: 環境変数に渡す値（Path | str | None）。Noneは未設定
+#   ]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+@pytest.mark.parametrize("settings_path", [None, "settings.json"], ids=["unset", "relative"])
+def test_probe_refuses_to_run_without_absolute_settings_path(tmp_path, settings_path):
+    code, payload = run_probe("journey", tmp_path, settings_path)
+    assert code != 0, payload
+    assert payload["ok"] is False, payload
+    assert payload["steps"] == [], payload
+    assert any("KADOKA_GDSCRIPT_SETTINGS_PATH" in failure and "絶対パス" in failure for failure in payload["failures"]), (
+        payload
+    )
+    assert not list((tmp_path / "appdata").rglob("settings.json"))
 
 
 # {
