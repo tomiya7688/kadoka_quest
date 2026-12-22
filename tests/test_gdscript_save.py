@@ -370,6 +370,13 @@ class GDScriptSaveTests(unittest.TestCase):
     def test_real_windows_lock_preserves_previous_state_and_removes_owned_temporary(self) -> None:
         path = self.seed(self.state()) / "state.json"
         before = path.read_bytes()
+        backups = path.parent / "backups"
+        backups.mkdir()
+        for generation in (1, 2):
+            (backups / f"state.{generation}.json").write_text(
+                json.dumps({"schema_version": 1, "generation": generation}), encoding="utf-8"
+            )
+        generations = {file.name: file.read_bytes() for file in backups.iterdir()}
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateFileW.argtypes = [
             ctypes.c_wchar_p,
@@ -398,6 +405,7 @@ class GDScriptSaveTests(unittest.TestCase):
             kernel.CloseHandle(handle)
         self.assertEqual(path.read_bytes(), before)
         self.assertEqual(list(path.parent.glob("*.tmp")), [])
+        self.assertEqual({file.name: file.read_bytes() for file in backups.iterdir()}, generations)
 
 
 if __name__ == "__main__":

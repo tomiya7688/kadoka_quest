@@ -101,9 +101,14 @@ func resolve_profile(name: String) -> Dictionary:
 		return {"ok": false, "error": "linked_profile", "message": "リンクされたセーブフォルダは使用できません。"}
 	var inside := DirAccess.open(path)
 	if inside != null:
-		for child in ["state.json", "items", "meta.json", "monsters", "parties"]:
+		for child in ["state.json", "items", "meta.json", "monsters", "parties", BACKUP_DIR]:
 			if inside.is_link(child):
 				return {"ok": false, "error": "linked_profile", "message": "リンクされた保存データは使用できません。"}
+	var backups := DirAccess.open(path.path_join(BACKUP_DIR))
+	if backups != null:
+		for index in range(1, MAX_GENERATIONS + 1):
+			if backups.is_link("state.%d.json" % index):
+				return {"ok": false, "error": "linked_profile", "message": "リンクされたバックアップは使用できません。"}
 	return {"ok": true, "path": path, "name": result["name"]}
 
 
@@ -111,7 +116,7 @@ func resolve_profile(name: String) -> Dictionary:
 #   責務: [list_profiles: タイトル画面の「つづきから」で選べる、保存先直下の名前付きセーブを列挙します。読み書きはしません]
 #   処理: [
 #     1: 保存先がまだない場合は、セーブなしの成功として空の一覧を返します
-#     2: 隠しフォルダを含む保存先直下のフォルダごとに、resolve_profileと同じ名前・リンク検査を行い、state.jsonがあるものだけを残します
+#     2: 隠しフォルダを含む保存先直下のフォルダごとに、resolve_profileと同じ名前・リンク検査を行い、state.jsonまたは退避済みの破損ファイルがあるセーブを残します
 #     3: 選べないフォルダの理由を警告へ残し、名前を大文字小文字を区別しない自然順で並べて返します
 #   ]
 #   引数: []
@@ -135,7 +140,10 @@ func list_profiles() -> Dictionary:
 		var profile := resolve_profile(folder)
 		if not profile["ok"] or profile["name"] != folder:
 			warnings.append("%s: %s" % [folder, profile.get("message", "セーブ名は40文字以内にしてください。")])
-		elif FileAccess.file_exists(profile["path"].path_join("state.json")):
+		elif (
+			FileAccess.file_exists(profile["path"].path_join("state.json"))
+			or not _find_quarantined_state(profile["path"]).is_empty()
+		):
 			names.append(folder)
 	names.sort_custom(func(left: String, right: String): return left.naturalnocasecmp_to(right) < 0)
 	return {"ok": true, "names": names, "warnings": warnings}
@@ -145,7 +153,7 @@ func list_profiles() -> Dictionary:
 #   責務: [load_profile: プロファイルのstate.jsonを読み込み、壊れていれば本体を退避して直前の世代を候補として返します]
 #   処理: [
 #     1: 名前を解決し、state.jsonを読んで整合性を検証します
-#     2: 読込成功なら、そのまま返します。本体が無い場合も壊れとは扱わず、そのまま返します
+#     2: 読込成功なら、そのまま返します。本体と退避ファイルの両方が無ければ新規セーブとして扱います
 #     3: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
 #   ]
 #   引数: [name: 名前（String）]
@@ -157,9 +165,14 @@ func load_profile(name: String) -> Dictionary:
 		return profile
 	var state_path: String = profile["path"].path_join("state.json")
 	var loaded := Documents.read_object(state_path)
-	# 本体が無いだけなら新規セーブとして扱うため、壊れ扱いにしません。
+	# 本体が無い場合は退避ファイルを確認して新規セーブと破損セーブを区別します。
 	if not loaded["ok"] and loaded["error"] == "not_found":
-		return loaded
+		var broken_path := _find_quarantined_state(profile["path"])
+		if broken_path.is_empty():
+			return loaded
+		# 過去の読込で退避した本体がある場合は、新規セーブとして扱いません。
+		_corrupt_pending[profile["name"]] = broken_path
+		return _recovery_result(profile["path"], "invalid_state", broken_path)
 	if loaded["ok"] and _is_valid_state(loaded["value"]):
 		return loaded
 	var recovered := _recover_from_generations(profile["path"], loaded)
@@ -169,13 +182,35 @@ func load_profile(name: String) -> Dictionary:
 
 
 # {
-#   責務: [_is_valid_state: 保存の版キーを持つ辞書かという最低限の整合性を判定します。未知のキーは破損にしません]
-#   処理: [1: 値が辞書で、schema_versionキーを持つかだけを調べます]
+#   責務: [_is_valid_state: 保存の版キー、または旧形式の地図IDとプレイヤー辞書を持つstateを判定します。未知キーは許容します]
+#   処理: [1: 値が辞書で、schema_versionまたは旧形式のmap_idとplayer辞書を持つか調べます]
 #   引数: [value: 読み込んだstate（Variant）]
 #   戻り値: [result: 最低限の整合性を満たすか（bool）]
 # }
 static func _is_valid_state(value: Variant) -> bool:
-	return value is Dictionary and value.has("schema_version")
+	return (
+		value is Dictionary
+		and (
+			value.has("schema_version")
+			or (value.has("map_id") and value.get("player") is Dictionary)
+		)
+	)
+
+
+# {
+#   責務: [_find_quarantined_state: 退避済みの破損state.jsonをプロファイル内から探します]
+#   処理: [1: プロファイル内の退避名に一致するファイルを探し、見つかったパスを返します]
+#   引数: [path: プロファイルのフォルダ（String）]
+#   戻り値: [result: 退避ファイルの絶対パス。存在しなければ空文字（String）]
+# }
+static func _find_quarantined_state(path: String) -> String:
+	var directory := DirAccess.open(path)
+	if directory == null:
+		return ""
+	for filename in directory.get_files():
+		if filename.begins_with("state.json.") and filename.ends_with(".broken"):
+			return path.path_join(filename)
+	return ""
 
 
 # {
@@ -192,26 +227,25 @@ static func _generation_path(path: String, index: int) -> String:
 
 
 # {
-#   責務: [_rotate_generations: 保存前に現在の本体を世代として退避し、古い世代を削除します]
+#   責務: [_rotate_generations: 本体の保存成功後に退避済みの直前状態を最新世代へ移します]
 #   処理: [
 #     1: 最も古い世代を削除し、残りを1つずつ古い側へ移します
-#     2: 現在のstate.jsonを最新の世代へ複製します
+#     2: 保存前に複製したstate.jsonを最新の世代へ移します
 #   ]
-#   引数: [path: プロファイルのフォルダ（String）]
-#   戻り値: [result: なし（void）。退避に失敗しても保存自体は止めません]
+#   引数: [
+#     path: プロファイルのフォルダ（String）
+#     staged: 保存前の複製ファイル（String）
+#   ]
+#   戻り値: [result: 世代の更新に成功したか（bool）。更新失敗時は退避済みファイルを残します]
 # }
-func _rotate_generations(path: String) -> void:
-	if DirAccess.make_dir_recursive_absolute(path.path_join(BACKUP_DIR)) != OK:
-		return
+func _rotate_generations(path: String, staged: String) -> bool:
 	# 古い順に並べ替え、上限を超えた世代は削除します。
 	for index in range(MAX_GENERATIONS, 1, -1):
 		var older := _generation_path(path, index)
-		if FileAccess.file_exists(older):
-			DirAccess.remove_absolute(older)
 		var newer := _generation_path(path, index - 1)
-		if FileAccess.file_exists(newer):
-			DirAccess.rename_absolute(newer, older)
-	DirAccess.copy_absolute(path.path_join("state.json"), _generation_path(path, 1))
+		if FileAccess.file_exists(newer) and DirAccess.rename_absolute(newer, older) != OK:
+			return false
+	return DirAccess.rename_absolute(staged, _generation_path(path, 1)) == OK
 
 
 # {
@@ -237,10 +271,24 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 		broken_path = "%s.%d.broken" % [state_path, counter]
 	if DirAccess.rename_absolute(state_path, broken_path) != OK:
 		broken_path = ""
+	return _recovery_result(path, str(loaded.get("error", "invalid_state")), broken_path)
+
+
+# {
+#   責務: [_recovery_result: 破損の理由と最も新しい正常なバックアップ候補を返します]
+#   処理: [1: 世代を新しい順に調べ、正常な最初の候補を破損結果へ追加します]
+#   引数: [
+#     path: プロファイルのフォルダ（String）
+#     reason: 破損理由（String）
+#     broken_path: 退避先（String）
+#   ]
+#   戻り値: [result: 破損結果と利用可能な復旧候補（Dictionary）]
+# }
+func _recovery_result(path: String, reason: String, broken_path: String) -> Dictionary:
 	var result := {
 		"ok": false,
 		"error": "corrupt",
-		"message": "セーブが壊れています: " + str(loaded.get("error", "invalid_state")),
+		"message": "セーブが壊れています: " + reason,
 		"broken_path": broken_path,
 	}
 	for index in range(1, MAX_GENERATIONS + 1):
@@ -254,7 +302,7 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 
 # {
 #   責務: [save_profile: プロファイルを保存する]
-#   処理: [1: 破損で保留中のセーブは拒否し、期待digestを照合し、既存の正常な本体があれば世代として退避してから、新しい本体を書き込む]
+#   処理: [1: 破損で保留中のセーブは拒否し、期待digestを照合し、既存の正常な本体を退避用ファイルへ複製し、新しい本体の書込成功後だけ世代を更新します]
 #   引数: [
 #     name: 名前（String）
 #     value: 値（Dictionary）
@@ -263,13 +311,25 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 #   ]
 #   戻り値: [result: プロファイルを保存するための結果（Dictionary）]
 # }
-func save_profile(name: String, value: Dictionary, expected_digest: String, inventory: Dictionary) -> Dictionary:
+func save_profile(
+	name: String, value: Dictionary, expected_digest: String, inventory: Dictionary
+) -> Dictionary:
 	var profile := resolve_profile(name)
 	if not profile["ok"]:
 		return profile
 	# 破損を退避したセーブは、復旧が決まるまで本体を書き換えません。
-	if _corrupt_pending.has(profile["name"]):
-		return {"ok": false, "error": "corrupt_load_pending", "message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"}
+	if (
+		_corrupt_pending.has(profile["name"])
+		or (
+			not FileAccess.file_exists(profile["path"].path_join("state.json"))
+			and not _find_quarantined_state(profile["path"]).is_empty()
+		)
+	):
+		return {
+			"ok": false,
+			"error": "corrupt_load_pending",
+			"message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"
+		}
 	var path: String = profile["path"]
 	var current := Documents.read_object(path.path_join("state.json"))
 	if not current["ok"] and current["error"] != "not_found":
@@ -281,10 +341,28 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 		var prepared := _prepare_profile(path, profile["name"], inventory)
 		if not prepared["ok"]:
 			return prepared
-	elif _is_valid_state(current["value"]):
-		# 既存の正常な本体だけを世代として残します。
-		_rotate_generations(path)
-	return Documents.write_atomic(path.path_join("state.json"), value)
+	var staged := ""
+	if current["ok"]:
+		if not _is_valid_state(current["value"]):
+			return {"ok": false, "error": "corrupt", "message": "セーブが壊れています。"}
+		if current["value"] != value:
+			# 本体の置換が失敗しても、既存世代を変更しないよう専用ファイルへ複製します。
+			var backup_dir := path.path_join(BACKUP_DIR)
+			if DirAccess.make_dir_recursive_absolute(backup_dir) != OK:
+				return {"ok": false, "error": "backup_failed", "message": "バックアップフォルダを作れません。"}
+			staged = backup_dir.path_join(
+				".state." + Crypto.new().generate_random_bytes(12).hex_encode() + ".tmp"
+			)
+			if DirAccess.copy_absolute(path.path_join("state.json"), staged) != OK:
+				return {"ok": false, "error": "backup_failed", "message": "現在のセーブを退避できません。"}
+	var written := Documents.write_atomic(path.path_join("state.json"), value)
+	if not staged.is_empty():
+		if written["ok"]:
+			if not _rotate_generations(path, staged):
+				written["backup_warning"] = "世代の更新に失敗しました。直前の本体は退避ファイルに保持しました。"
+		else:
+			DirAccess.remove_absolute(staged)
+	return written
 
 
 # {
@@ -304,7 +382,8 @@ func _prepare_profile(path: String, name: String, inventory: Dictionary) -> Dict
 			return {"ok": false, "error": "mkdir_failed", "message": "保存フォルダを作成できません: " + path}
 	var initial := {
 		"items/items.json": {"schema_version": 1, "items": inventory},
-		"meta.json": {"schema_version": 1, "name": name, "created_at": Time.get_datetime_string_from_system()},
+		"meta.json":
+		{"schema_version": 1, "name": name, "created_at": Time.get_datetime_string_from_system()},
 	}
 	for relative: String in initial:
 		if not FileAccess.file_exists(path.path_join(relative)):

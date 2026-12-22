@@ -15,6 +15,7 @@
 | Godot版の回復施設（宿屋） | [GDScript回復施設設計.md](GDScript回復施設設計.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版のセーブ世代バックアップ | [GDScriptセーブ世代バックアップ設計.md](GDScriptセーブ世代バックアップ設計.md) |
+| Godot版の利用者設定（音量・画面の保存） | [GDScript設定保存設計.md](GDScript設定保存設計.md) |
 | 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
 | Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |

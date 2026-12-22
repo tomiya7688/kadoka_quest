@@ -147,6 +147,12 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertEqual(results[1]["error"], "corrupt_load_pending")
         self.assertFalse((self.profile / "state.json").exists())
         self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+        restarted = self.run_actions(*self.saves(10), {"kind": "load"}, {"kind": "names"})
+        self.assertEqual(restarted[0]["error"], "corrupt_load_pending")
+        self.assertEqual(restarted[1]["error"], "corrupt")
+        self.assertEqual(restarted[1]["candidate"]["value"]["marker"], 2)
+        self.assertEqual(restarted[2]["names"], ["default"])
+        self.assertFalse((self.profile / "state.json").exists())
         generations_after = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
         self.assertEqual(generations_after, generations_before)
 
@@ -163,6 +169,29 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertNotIn("candidate", result)
         self.assertTrue((self.profile / "state.json.broken").exists())
+
+    # {
+    #   責務: [test_linked_backup_folder_cannot_change_external_generations: リンクされたバックアップ先への保存を拒否することを検証します]
+    #   処理: [1: プロファイルのbackupsを外部の専用フォルダへリンクし、保存拒否と両世代の不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_linked_backup_folder_cannot_change_external_generations(self) -> None:
+        self.run_actions(*self.saves(1))
+        outside = self.root / "outside"
+        outside.mkdir()
+        for index in (1, 2):
+            (outside / f"state.{index}.json").write_bytes(str(index).encode())
+        try:
+            (self.profile / "backups").symlink_to(outside, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"Directory symlinks unavailable: {error}")
+        before = {file.name: file.read_bytes() for file in outside.iterdir()}
+        state = (self.profile / "state.json").read_bytes()
+        result = self.run_actions(*self.saves(2))[0]
+        self.assertEqual(result["error"], "linked_profile")
+        self.assertEqual({file.name: file.read_bytes() for file in outside.iterdir()}, before)
+        self.assertEqual((self.profile / "state.json").read_bytes(), state)
 
     # {
     #   責務: [test_unknown_keys_do_not_make_state_corrupt: 未知のキーだけでは破損にしないことを検査します]

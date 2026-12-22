@@ -161,8 +161,12 @@ class GDScriptRosterTests(unittest.TestCase):
     #   戻り値: [result: profile基準の相対パスをキーとするbyte列の辞書（dict[str, bytes]）]
     # }
     def saved_files(self, exclude_state=False):
-        return {str(path.relative_to(self.profile)): path.read_bytes() for path in self.profile.rglob("*")
-                if path.is_file() and not (exclude_state and path.name == "state.json")}
+        return {
+            str(path.relative_to(self.profile)): path.read_bytes()
+            for path in self.profile.rglob("*")
+            if path.is_file()
+            and not (exclude_state and (path.name == "state.json" or path.parent == self.profile / "backups"))
+        }
 
     # {
     #   責務: [test_default_ai_matches_python_all_profiles_and_tactics: 七つのAIプロファイルと五つの作戦でGodot初期AIがPythonと一致するか確認します]

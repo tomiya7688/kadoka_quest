@@ -15,7 +15,9 @@ const SaveStore = preload("res://data/field_save_store.gd")
 # }
 func _initialize() -> void:
 	# 要求ファイルは専用の保存先とセーブ名を指定するため、実際のセーブには触れません。
-	var request: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
+	var request: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0])
+	)
 	var store := SaveStore.new(request["save_root"])
 	var results: Array = []
 	for action: Dictionary in request["actions"]:
@@ -43,6 +45,8 @@ func _initialize() -> void:
 # }
 func _state_digest(store: RefCounted, name: String) -> String:
 	var profile: Dictionary = store.resolve_profile(name)
+	if not profile["ok"]:
+		return ""
 	var path: String = profile["path"].path_join("state.json")
 	if not FileAccess.file_exists(path):
 		return ""
