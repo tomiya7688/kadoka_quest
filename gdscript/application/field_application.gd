@@ -29,6 +29,8 @@
 #     church_result: 教会・処理結果（Dictionary）
 #     battle_scene: 開いている戦闘シーン。戦闘中でなければnull（Control）
 #     _resource_save_error: 直近の戦闘後のHP・MP保存に失敗した理由。成功または対象外なら空（String）
+#     marker_textures: 目印の絵の名前と画像の辞書。読めなければ空（Dictionary）
+#     field_markers: 今のマップの目印の配列。マップを開いた時と道具を受け取った後にだけ作り直します（Array）
 #   ]
 # }
 extends Control
@@ -62,6 +64,8 @@ const Inventory = preload("res://application/inventory.gd")
 const MapItemEvent = preload("res://application/map_item_event.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const DropTable = preload("res://engine/drop_table.gd")
+const MarkerRepository = preload("res://data/marker_repository.gd")
+const FieldMarker = preload("res://engine/field_marker.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
@@ -94,6 +98,8 @@ var church_result: Dictionary = {}
 var chrome: Control
 var battle_scene: Control
 var _resource_save_error := ""
+var marker_textures: Dictionary = {}
+var field_markers: Array = []
 
 
 # {
@@ -108,6 +114,8 @@ func _ready() -> void:
 		content_root = ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 	repository = Repository.new(content_root)
 	images = Images.new(content_root)
+	# 目印の絵は起動時に1回だけ読みます。読めなければ目印なしで地図を出します。
+	marker_textures = MarkerRepository.new(content_root).load_textures()
 	_create_ui()
 	blocks = repository.load_blocks()
 	if blocks.is_empty():
@@ -254,6 +262,7 @@ func _enter_world(world: Dictionary, entry: Dictionary) -> void:
 	for mob: Dictionary in session.visible_characters:
 		var species_id := str(mob["species_id"])
 		images.species[species_id] = repository.load_species(species_id)
+	_reload_markers()
 	_refresh_view()
 
 
@@ -275,6 +284,8 @@ func _setup_persistence() -> void:
 	password_finished.connect(_on_password_finished)
 	presets = PresetService.new(persistence)
 	load_saved_position(true)
+	# 保存先ができたので、取得済みの記録を読み直して目印を作り直します。
+	_reload_markers()
 	_refresh_view()
 
 
@@ -817,6 +828,47 @@ func _handle_event(event: Dictionary) -> void:
 		start_wild_battle(minf(randf(), 0.99999999), minf(randf(), 0.99999999))
 	else:
 		status.text = "[未移植: %s] %s" % [event.get("type", "event"), event.get("text", "")]
+	# 道具を受け取った後に取得済みの記録が変わるため、目印を作り直して表示へ反映します。
+	_reload_markers()
+	_refresh_view()
+
+
+# {
+#   責務: [_reload_markers: 取得済みの記録を読み、今のマップの目印の配列を作り直します。毎フレームは呼ばれません]
+#   処理: [
+#     1: 取得済みの記録を読みます（読めなければ空）
+#     2: 目印の計算へ、今のマップ・絵の名前・取得済みの記録を渡します
+#     3: 各目印に絵の画像を添えて保持します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）。field_markersを作り直します]
+# }
+func _reload_markers() -> void:
+	var claimed := _claimed_events()
+	field_markers = []
+	for marker: Dictionary in FieldMarker.markers(session.world, marker_textures, claimed):
+		marker["texture"] = marker_textures[marker["sprite"]]
+		field_markers.append(marker)
+
+
+# {
+#   責務: [_claimed_events: 所持品から一度きりのイベントの取得済みの記録を読みます。読めなければ空を返します]
+#   処理: [
+#     1: 保存先がなければ空を返します
+#     2: 所持品を読み、成功した時だけclaimed_eventsを取り出します
+#     3: claimed_eventsが辞書でなければ空を返します
+#   ]
+#   引数: []
+#   戻り値: [result: 「マップID/イベントID」をキーに持つ取得済みの記録（Dictionary）]
+# }
+func _claimed_events() -> Dictionary:
+	if persistence == null:
+		return {}
+	var loaded: Dictionary = Inventory.new(persistence.store, persistence.profile_name).load_items()
+	if not loaded["ok"]:
+		return {}
+	var claimed: Variant = loaded["document"].get("claimed_events", {})
+	return claimed if claimed is Dictionary else {}
 
 
 # {
@@ -1242,6 +1294,7 @@ func _refresh_view() -> void:
 				"blocks": blocks,
 				"characters": session.character_snapshot(),
 				"player": {"species_id": "hero", "x": session.x, "y": session.y, "direction": session.direction},
+				"markers": field_markers,
 			},
 			images
 		)

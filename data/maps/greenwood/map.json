@@ -1648,6 +1648,7 @@
     },
     {
       "id": "orange_tree",
+      "marker": "tree",
       "x": 30,
       "y": 7,
       "type": "message",
@@ -1663,6 +1664,7 @@
     },
     {
       "id": "orange_grove",
+      "marker": "tree",
       "x": 34,
       "y": 5,
       "type": "message",
@@ -1678,6 +1680,7 @@
     },
     {
       "id": "treasure_chest_greenwood",
+      "marker": "chest",
       "x": 20,
       "y": 6,
       "type": "message",
@@ -1693,6 +1696,7 @@
     },
     {
       "id": "npc_gift_greenwood",
+      "marker": "person",
       "x": 24,
       "y": 7,
       "type": "message",

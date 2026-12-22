@@ -16,6 +16,7 @@
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の所持金 | [GDScript所持金設計.md](GDScript所持金設計.md) |
 | Godot版の店（買う・売る） | [GDScript店設計.md](GDScript店設計.md) |
+| Godot版の地図の目印（店・宝箱・出口など） | [GDScript地図の目印設計.md](GDScript地図の目印設計.md) |
 | Godot版のセーブ世代バックアップ | [GDScriptセーブ世代バックアップ設計.md](GDScriptセーブ世代バックアップ設計.md) |
 | Godot版の利用者設定（音量・画面の保存） | [GDScript設定保存設計.md](GDScript設定保存設計.md) |
 | 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |

@@ -623,6 +623,7 @@
     },
     {
       "id": "ranch_help",
+      "marker": "note",
       "x": 9,
       "y": 10,
       "type": "message",

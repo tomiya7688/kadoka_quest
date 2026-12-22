@@ -50,6 +50,9 @@ func _draw() -> void:
 		for sx in mini(columns, int(world["width"])):
 			var block_id: String = world["tiles"][sy + camera.y][sx + camera.x]
 			_draw_tile(Rect2(sx * CELL, sy * CELL, CELL, CELL), model["blocks"].get(block_id, {}))
+	# 目印は地形の上、キャラクターの下に描きます。人物が目印の手前に出ます。
+	for marker: Dictionary in model.get("markers", []):
+		_draw_marker(marker, camera)
 	for character: Dictionary in model["characters"]:
 		_draw_character(character, camera)
 	_draw_character(player, camera)
@@ -76,6 +79,28 @@ func _draw_tile(rect: Rect2, block: Dictionary) -> void:
 
 
 # {
+#   責務: [_draw_marker: 画面内にある目印の絵を1マスに描きます。画面の外の目印は描きません]
+#   処理: [
+#     1: 目印の位置をカメラ基準のマス位置へ変換し、画面と重ならなければ何もしません
+#     2: 画像を1マス（CELL）の矩形へ描きます。画像の拡大は表示の最近傍フィルタに任せます
+#   ]
+#   引数: [
+#     marker: 目印（x・y・sprite・textureを持つDictionary）
+#     camera: カメラの左上のマス（Vector2i）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _draw_marker(marker: Dictionary, camera: Vector2i) -> void:
+	var rect := Rect2(float((int(marker["x"]) - camera.x) * CELL), float((int(marker["y"]) - camera.y) * CELL), CELL, CELL)
+	if not Rect2(Vector2.ZERO, size).intersects(rect):
+		return
+	var texture: Variant = marker.get("texture")
+	if texture == null:
+		return
+	draw_texture_rect(texture, rect, false)
+
+
+# {
 #   責務: [_draw_character: キャラクターを描画する]
 #   処理: [1: キャラクターを描画する]
 #   引数: [
@@ -85,8 +110,10 @@ func _draw_tile(rect: Rect2, block: Dictionary) -> void:
 #   戻り値: [result: なし（void）。必要な状態更新は処理内で行う]
 # }
 func _draw_character(character: Dictionary, camera: Vector2i) -> void:
-	var cell := Vector2(float(character.get("display_x", character["x"])),
-		float(character.get("display_y", character["y"]))) - Vector2(camera)
+	var cell := (
+		Vector2(float(character.get("display_x", character["x"])), float(character.get("display_y", character["y"])))
+		- Vector2(camera)
+	)
 	var rect := Rect2(cell.x * CELL, cell.y * CELL, CELL, CELL)
 	if not Rect2(Vector2.ZERO, size).intersects(rect):
 		return

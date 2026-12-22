@@ -370,6 +370,18 @@ ai.json
 
 詳細は[GDScript店設計](GDScript店設計.md)です。
 
+## 地図の目印（data/markers/markers.json）
+
+Godot版が、イベントのマスに描く絵です。
+
+- `palette` は、1文字と色（`#rrggbb`）の対応です。
+- `sprites` は、目印の名前と、16文字×16行の絵です。`.` は透明です。
+- `<名前>_used` は、一度きりの道具を受け取った後の絵です。
+
+目印はイベントの `type` から決まります。マップのイベントに `"marker": "chest"` のように書くと、その絵を使います。`"none"` は目印を出しません。Python版は `marker` を扱いません。
+
+詳細は[GDScript地図の目印設計](GDScript地図の目印設計.md)です。
+
 ## Named save data
 
 ```text
