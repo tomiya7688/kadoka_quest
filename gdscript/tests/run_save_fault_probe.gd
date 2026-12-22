@@ -10,6 +10,7 @@ extends SceneTree
 const SaveStore = preload("res://data/field_save_store.gd")
 const InventoryStore = preload("res://data/inventory_store.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
+const Documents = preload("res://data/json_documents.gd")
 const TitleScene = preload("res://scenes/title.tscn")
 const RESULT_PREFIX := "KADOKA_FAULT_RESULT="
 # 歩くときに試す方向です。最初に動けた方向を使います。
@@ -58,6 +59,8 @@ func _run() -> void:
 			_refuse(request)
 		"docs":
 			_docs(request)
+		"restore":
+			_restore(request)
 		"walk":
 			await _walk(request)
 		"continue":
@@ -262,6 +265,41 @@ func _docs(request: Dictionary) -> void:
 					"settings_ok": settings["ok"],
 					"settings_error": str(settings.get("error", "")),
 					"settings": settings["settings"],
+				}
+			)
+		)
+	_finish({"results": results})
+
+
+# {
+#   責務: [_restore: restore_previousと、その後のrecover_interrupted・read_objectの結果を、ケースごとに実際のファイルで記録します]
+#   処理: [
+#     1: restoreが真のケースでは、前の内容のファイルを読んでrestore_previousを呼びます
+#     2: その後に recover_interrupted と read_object を呼び、結果をケースごとに記録します。呼び出し側がファイルの中身を確かめます
+#   ]
+#   引数: [request: casesを持つ要求（Dictionary）。各ケースはid・path・temporary・previous_file・restoreを持ちます]
+#   戻り値: [result: なし（_finishでケースごとの結果を出力します）]
+# }
+func _restore(request: Dictionary) -> void:
+	var results: Array = []
+	for case_item: Dictionary in request["cases"]:
+		var path: String = case_item["path"]
+		var restored := false
+		if bool(case_item["restore"]):
+			var previous := FileAccess.get_file_as_bytes(str(case_item["previous_file"]))
+			restored = Documents.restore_previous(path, previous, str(case_item["temporary"]))
+		var recovered := Documents.recover_interrupted(path)
+		var loaded: Dictionary = Documents.read_object(path)
+		(
+			results
+			. append(
+				{
+					"id": case_item["id"],
+					"restored": restored,
+					"recovered": recovered,
+					"read_ok": loaded["ok"],
+					"read_error": str(loaded.get("error", "")),
+					"value": loaded.get("value", {}),
 				}
 			)
 		)

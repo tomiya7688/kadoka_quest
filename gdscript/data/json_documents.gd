@@ -27,11 +27,12 @@ static func read_object(path: String) -> Dictionary:
 
 
 # {
-#   責務: [write_atomic: atomicを書き込む。Windowsの移動は宛先を先に消すため、移動の途中で失敗しても書いた内容を一時ファイルに残して次の読込で戻せるようにします]
+#   責務: [write_atomic: atomicを書き込む。Windowsの移動は宛先を先に消すため、移動の途中で失敗しても、前の内容か書いた内容のどちらかを必ず残します]
 #   処理: [
-#     1: 一時ファイルへ書き、書けたら宛先の有無を覚えてから一時ファイルを宛先へ移します
-#     2: 移動に失敗し、宛先が元はあったのに今は無い時は、もう1回だけ移します。それも失敗なら一時ファイルを残し、保存を完了できなかったことを返します
-#     3: その他の失敗は一時ファイルを消して、保存できなかったことを返します
+#     1: 一時ファイルへ書き、書けたら宛先の有無と前の内容のバイト列を覚えてから、一時ファイルを宛先へ移します。前の内容を読めない時は、移さずに失敗にします
+#     2: 移動に失敗し、宛先が元はあったのに今は無い時は、もう1回だけ移します
+#     3: それも失敗し宛先が無いままの時は、restore_previous で前の内容を残します。残せたら保存前のセーブを保持したと返し、残せなければ書いた内容の一時ファイルを残して、次の読込で戻すと返します
+#     4: その他の失敗は一時ファイルを消して、保存できなかったことを返します
 #   ]
 #   引数: [
 #     path: パス（String）
@@ -40,8 +41,7 @@ static func read_object(path: String) -> Dictionary:
 #   戻り値: [result: atomicを書き込むための結果（Dictionary）]
 # }
 static func write_atomic(path: String, value: Dictionary) -> Dictionary:
-	var token := Crypto.new().generate_random_bytes(12).hex_encode()
-	var temporary := path.get_base_dir().path_join("." + path.get_file() + "." + token + ".tmp")
+	var temporary := temporary_path(path)
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return {"ok": false, "error": "write_failed", "message": "一時ファイルを作成できません: " + path}
@@ -50,19 +50,81 @@ static func write_atomic(path: String, value: Dictionary) -> Dictionary:
 	var error := file.get_error()
 	file.close()
 	if error == OK:
-		# 移動の前に宛先の有無を覚えます。移動で宛先が消えたかどうかは、移動の後では区別できないためです。
+		# 移動の前に宛先の有無と中身を覚えます。移動で宛先が消えると、移動の後では前の内容を取れないためです。
 		var existed := FileAccess.file_exists(path)
-		error = DirAccess.rename_absolute(temporary, path)
-		if error != OK and existed and not FileAccess.file_exists(path):
-			# 宛先だけが消えた状態なので、もう1回だけ移します。
+		var previous := PackedByteArray()
+		if existed:
+			previous = FileAccess.get_file_as_bytes(path)
+			# 前の内容を読めない時は戻す手段が無いため、置き換えずに失敗させます。
+			error = FileAccess.get_open_error()
+		if error == OK:
 			error = DirAccess.rename_absolute(temporary, path)
-			if error != OK:
-				# 一時ファイルは次の読込で戻せるように消しません。
-				return {"ok": false, "error": "replace_failed", "message": "保存を完了できませんでした。次に読み込む時に、書いた内容へ戻します: " + path}
+			if error != OK and existed and not FileAccess.file_exists(path):
+				# 宛先だけが消えた状態なので、もう1回だけ移します。
+				error = DirAccess.rename_absolute(temporary, path)
+				if error != OK and not FileAccess.file_exists(path):
+					if restore_previous(path, previous, temporary):
+						return {"ok": false, "error": "replace_failed", "message": "保存できません（前のセーブは保持）: " + path}
+					# 前の内容を残せなかった時は、書いた内容の一時ファイルを消さずに残します。次の読込で戻すためです。
+					return {"ok": false, "error": "replace_failed", "message": "保存を完了できませんでした。次に読み込む時に、書いた内容へ戻します: " + path}
 	if error != OK:
 		DirAccess.remove_absolute(temporary)  # Only this invocation's owned temporary file.
 		return {"ok": false, "error": "replace_failed", "message": "保存できません（前のセーブは保持）: " + path}
 	return {"ok": true, "path": path}
+
+
+# {
+#   責務: [restore_previous: 置き換えで本体が消えた時に、前の内容を同じフォルダの一時ファイルとして残します。新しい内容の一時ファイルは消すため、次の読込では前の内容に戻ります]
+#   処理: [
+#     1: 本体がある時は何もせず偽を返します
+#     2: 前の内容を別の一時ファイルへ書き、閉じてから読み直して同じか確かめます。合わなければ書きかけを消して偽を返します
+#     3: 新しい内容の一時ファイルを消します。消せずに残る時は偽を返し、前の内容の一時ファイルも残します
+#     4: 前の内容の一時ファイルを本体へ移します。移せなくても、残るのは前の内容だけなので真を返します
+#   ]
+#   引数: [
+#     path: 本体のパス（String）
+#     previous: 前の内容のバイト列（PackedByteArray）
+#     temporary: 新しい内容の一時ファイルのパス（String）
+#   ]
+#   戻り値: [result: 前の内容が残り、新しい内容が消えたか（bool）]
+# }
+static func restore_previous(path: String, previous: PackedByteArray, temporary: String) -> bool:
+	# 本体がある時は戻す必要が無いため、どのファイルにも触れません。
+	if FileAccess.file_exists(path):
+		return false
+	var kept := temporary_path(path)
+	var file := FileAccess.open(kept, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(previous)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	# 閉じた後に読み直し、書いた内容が前の内容と同じか確かめます。合わない時は書きかけを消します。
+	var readback := FileAccess.get_file_as_bytes(kept)
+	if error != OK or FileAccess.get_open_error() != OK or readback != previous:
+		DirAccess.remove_absolute(kept)
+		return false
+	# 新しい内容の一時ファイルを先に消します。消せずに残ると、更新時刻が同じ時は名前で選ばれ、新しい内容が戻るおそれがあるため偽を返します。
+	if DirAccess.remove_absolute(temporary) != OK and FileAccess.file_exists(temporary):
+		return false
+	# 前の内容の一時ファイルを本体へ移します。移せなければ前の内容は一時ファイルのまま残り、次の読込で戻ります。
+	DirAccess.rename_absolute(kept, path)
+	return true
+
+
+# {
+#   責務: [temporary_path: 本体と同じフォルダに、本体名を含む一時ファイルのパスを作ります。名前は乱数で毎回変えます]
+#   処理: [
+#     1: 12バイトの乱数を16進数にして、「.本体名.乱数.tmp」の形の名前を作ります
+#     2: 本体のフォルダへ結合して返します
+#   ]
+#   引数: [path: 本体のパス（String）]
+#   戻り値: [result: 一時ファイルのパス（String）]
+# }
+static func temporary_path(path: String) -> String:
+	var token := Crypto.new().generate_random_bytes(12).hex_encode()
+	return path.get_base_dir().path_join("." + path.get_file() + "." + token + ".tmp")
 
 
 # {

@@ -480,3 +480,132 @@ def test_recovery_walk_and_continue_keeps_position(tmp_path: Path) -> None:
             report = json.loads(line[len("KADOKA_SAVE_CHECK_RESULT=") :])
     assert inspected.returncode == 0, inspected.stderr
     assert report is not None and report["counts"]["error"] == 0, report
+
+
+# {
+#   責務: [restore_case: probeの restore 区分に渡す1件のケースを作ります]
+#   処理: [1: 名前・本体・一時ファイル・前の内容のファイル・restoreの有無を、probeが読む形の辞書にまとめます]
+#   引数: [
+#     case_id: ケースの名前（str）
+#     path: 本体のパス（Path）
+#     temporary: 新しい内容の一時ファイルのパス（Path）
+#     previous_file: 前の内容を入れたファイルのパス（Path）
+#     restore: restore_previousを呼ぶか（bool）
+#   ]
+#   戻り値: [result: probeへ渡すケース（dict）]
+# }
+def restore_case(case_id: str, path: Path, temporary: Path, previous_file: Path, restore: bool = True) -> dict:
+    return {
+        "id": case_id,
+        "path": str(path),
+        "temporary": str(temporary),
+        "previous_file": str(previous_file),
+        "restore": restore,
+    }
+
+
+# {
+#   責務: [test_restore_previous_puts_old_bytes_back_and_removes_new_temp: 本体が無く新しい内容の一時ファイルがある時、前の内容が本体に戻り、新しい内容の一時ファイルが消えることを確かめます]
+#   処理: [
+#     1: 前の内容のファイルと新しい内容の一時ファイルを作ります。本体は作りません
+#     2: restore_previousと、その後のrecover_interrupted・read_objectを実行します。戻り値は真で、本体は前の内容と同じバイト列であることを確かめます
+#     3: 一時ファイルが0件で、読込も前の内容のままであることを確かめます
+#   ]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし]
+# }
+@pytest.mark.skipif(not GODOT, reason=SKIP_REASON)
+def test_restore_previous_puts_old_bytes_back_and_removes_new_temp(tmp_path: Path) -> None:
+    save_root = tmp_path / "saves"
+    folder = save_root / "restore"
+    folder.mkdir(parents=True)
+    previous = json.dumps({"schema_version": 1, "seq": 2}).encode("utf-8")
+    pending = json.dumps({"schema_version": 1, "seq": 3}).encode("utf-8")
+    previous_file = tmp_path / "previous.json"
+    previous_file.write_bytes(previous)
+    temporary = folder / f".state.json.{TOKEN}.tmp"
+    temporary.write_bytes(pending)
+    path = folder / "state.json"
+    result = run_probe("restore", {"cases": [restore_case("missing", path, temporary, previous_file)]}, save_root, tmp_path)
+    assert result["ok"], result
+    case = result["results"][0]
+    assert case["restored"] is True and case["recovered"] is False and case["read_ok"] is True, case
+    assert case["value"]["seq"] == 2, case
+    assert path.read_bytes() == previous
+    assert sorted(item.name for item in folder.iterdir()) == ["state.json"]
+
+
+# {
+#   責務: [test_restore_previous_keeps_old_bytes_when_body_cannot_be_moved_back: 本体の名前のフォルダがあって移せない時は前の内容を一時ファイルに残し、フォルダを消した後の読込で前の内容に戻ることを確かめます]
+#   処理: [
+#     1: 本体の名前のフォルダを作り、新しい内容の一時ファイルと前の内容のファイルを用意します
+#     2: restore_previousを実行し、戻り値は真で、前の内容の一時ファイルだけが残り新しい内容は残らないことを確かめます
+#     3: フォルダを消してから読込だけを実行し、前の内容に戻ることを確かめます
+#   ]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし]
+# }
+@pytest.mark.skipif(not GODOT, reason=SKIP_REASON)
+def test_restore_previous_keeps_old_bytes_when_body_cannot_be_moved_back(tmp_path: Path) -> None:
+    save_root = tmp_path / "saves"
+    folder = save_root / "blocked"
+    folder.mkdir(parents=True)
+    previous = json.dumps({"schema_version": 1, "seq": 2}).encode("utf-8")
+    pending = json.dumps({"schema_version": 1, "seq": 3}).encode("utf-8")
+    previous_file = tmp_path / "previous.json"
+    previous_file.write_bytes(previous)
+    temporary = folder / f".state.json.{TOKEN}.tmp"
+    temporary.write_bytes(pending)
+    path = folder / "state.json"
+    path.mkdir()
+    first = run_probe("restore", {"cases": [restore_case("blocked", path, temporary, previous_file)]}, save_root, tmp_path)
+    assert first["ok"], first
+    case = first["results"][0]
+    assert case["restored"] is True and case["recovered"] is False and case["read_ok"] is False, case
+    assert path.is_dir()
+    assert not temporary.exists()
+    kept = sorted(folder.glob(".state.json.*.tmp"))
+    assert len(kept) == 1 and kept[0].read_bytes() == previous
+    path.rmdir()
+    second = run_probe(
+        "restore",
+        {"cases": [restore_case("blocked", path, temporary, previous_file, restore=False)]},
+        save_root,
+        tmp_path,
+    )
+    assert second["ok"], second
+    recovered = second["results"][0]
+    assert recovered["recovered"] is True and recovered["read_ok"] is True, recovered
+    assert recovered["value"]["seq"] == 2, recovered
+    assert path.read_bytes() == previous
+    assert sorted(item.name for item in folder.iterdir()) == ["state.json"]
+
+
+# {
+#   責務: [test_restore_previous_refuses_without_touching_when_old_bytes_cannot_be_written: 前の内容を書けない時は偽を返し、新しい内容の一時ファイルを消さずに残すことを確かめます]
+#   処理: [
+#     1: 本体のフォルダが無い場所を指定し、新しい内容の一時ファイルは別のフォルダに置きます
+#     2: restore_previousを実行し、戻り値が偽で、本体が作られず、一時ファイルが残ることを確かめます
+#   ]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし]
+# }
+@pytest.mark.skipif(not GODOT, reason=SKIP_REASON)
+def test_restore_previous_refuses_without_touching_when_old_bytes_cannot_be_written(tmp_path: Path) -> None:
+    save_root = tmp_path / "saves"
+    save_root.mkdir()
+    pending_folder = tmp_path / "pending"
+    pending_folder.mkdir()
+    pending = json.dumps({"schema_version": 1, "seq": 3}).encode("utf-8")
+    temporary = pending_folder / f".state.json.{TOKEN}.tmp"
+    temporary.write_bytes(pending)
+    previous_file = tmp_path / "previous.json"
+    previous_file.write_bytes(json.dumps({"schema_version": 1, "seq": 2}).encode("utf-8"))
+    path = save_root / "missing_folder" / "state.json"
+    result = run_probe("restore", {"cases": [restore_case("unwritable", path, temporary, previous_file)]}, save_root, tmp_path)
+    assert result["ok"], result
+    case = result["results"][0]
+    assert case["restored"] is False and case["recovered"] is False and case["read_ok"] is False, case
+    assert temporary.read_bytes() == pending
+    assert sorted(item.name for item in pending_folder.iterdir()) == [temporary.name]
+    assert not (save_root / "missing_folder").exists()
