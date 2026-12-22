@@ -5,6 +5,7 @@
 #     _skills: スキル定義のID別索引（Dictionary）
 #     _unsupported: 種族ID別の、解決契約がなく候補から外したLv100習得スキル（Dictionary）
 #     _rejections: 種族ID/スキルID/理由別の、行動拒否で候補から外した回数（Dictionary）
+#     _root: 店・果物・ドロップ表を読む基準ディレクトリ（String）
 #   ]
 # }
 extends RefCounted
@@ -15,23 +16,30 @@ const Choice = preload("res://engine/skill_choice_contract.gd")
 const Records = preload("res://engine/monster_record_contract.gd")
 const Progression = preload("res://engine/monster_progression.gd")
 const Numbers = preload("res://engine/attack_numbers.gd")
+const Economy = preload("res://engine/balance_economy.gd")
+const DropTable = preload("res://engine/drop_table.gd")
+const Documents = preload("res://data/json_documents.gd")
+const ShopData = preload("res://engine/shop_contract.gd")
+const FruitData = preload("res://engine/fruit_catalog.gd")
 const BattleApplication = preload("res://application/battle_session_application.gd")
 const MemoRepository = preload("res://application/balance_memo_repository.gd")
 const PICKS_PER_SKILL := 3
 const EXTRA_PICKS := 2
 var _repository: RefCounted
+var _root: String = ""
 var _skills: Dictionary = {}
 var _unsupported: Dictionary = {}
 var _rejections: Dictionary = {}
 
 
 # {
-#   責務: [_init: 正規dataの読込先を、分析中だけ読込結果を共用する取得先で包みます]
-#   処理: [1: data/を含む基準ディレクトリから取得先を生成します]
+#   責務: [_init: 正規dataの読込先を、分析中だけ読込結果を共用する取得先で包み、店・果物・ドロップ表の読込にも同じ基準を使います]
+#   処理: [1: data/を含む基準ディレクトリから取得先を生成し、同じ基準を保持します]
 #   引数: [content_root: data/を含むプロジェクトの基準ディレクトリ（String）]
 #   戻り値: [result: なし（void）]
 # }
 func _init(content_root: String) -> void:
+	_root = content_root.simplify_path()
 	_repository = MemoRepository.new(content_root)
 
 
@@ -48,9 +56,9 @@ func species_ids() -> Array:
 # {
 #   責務: [analyze: 設定を検証し、全組合せの戦闘を実行して分析結果の辞書を返します]
 #   処理: [
-#     1: 設定と種族を検証し、定義とLv100能力値・スキル定義を読み込みます
-#     2: レベル帯と種族対ごとに、親乱数から戦闘ごとのseedを引いて戦闘を実行し集計します
-#     3: 順位と提案を求め、Python版と同じキーの結果を返します
+#     1: 設定と種族を検証し、定義とLv100能力値・スキル定義を読み込みます。店・果物・ドロップ表が読めなければ戦闘の前に失敗にします
+#     2: レベル帯と種族対ごとに、親乱数から戦闘ごとのseedを引いて戦闘を実行し集計します。勝った側の減ったHP割合も集計します
+#     3: 順位と提案、お金の収支（economy）を求め、Python版と同じキーの結果に収支を足して返します
 #   ]
 #   引数: [
 #     species: 対象の種族ID配列。空なら全種族（Array）
@@ -73,7 +81,12 @@ func analyze(species: Array, levels: Array, battles_per_pair: int, seed: int, ma
 	var loaded := _load_all(known)
 	if not loaded["ok"]:
 		return loaded
+	# 収支の入力は戦闘の前に読みます。壊れた店などで無駄な戦闘を回さず、誤った収支を出さないためです。
+	var market := _load_market()
+	if not market["ok"]:
+		return market
 	var scores := Contract.new_scores(selected)
+	var outcomes := {}
 	var matchups: Array = []
 	var master := RandomNumberGenerator.new()
 	master.seed = seed
@@ -82,7 +95,7 @@ func analyze(species: Array, levels: Array, battles_per_pair: int, seed: int, ma
 		for left_index in selected.size():
 			for right_index in range(left_index + 1, selected.size()):
 				var matchup := _run_matchup(
-					selected[left_index], selected[right_index], level, battles_per_pair, max_rounds, master, scores
+					selected[left_index], selected[right_index], level, battles_per_pair, max_rounds, master, scores, outcomes
 				)
 				if not matchup["ok"]:
 					return matchup
@@ -105,8 +118,63 @@ func analyze(species: Array, levels: Array, battles_per_pair: int, seed: int, ma
 			"recommendations": Contract.recommendations(ranking_rows, loaded["definitions"], loaded["anchor_stats"]),
 			"unsupported_skills": _unsupported.duplicate(true),
 			"resolver_rejections": _rejections.duplicate(true),
+			"economy": Economy.economy_rows(levels, selected, outcomes, market["prices"], market["drops"], market["fruits"]),
 		}
 	}
+
+
+# {
+#   責務: [_load_market: お金の収支に使う店・果物・ドロップ表を、読めない・壊れている時は失敗として読みます]
+#   処理: [
+#     1: 店・果物・ドロップ表のJSONを基準ディレクトリから読み、ファイルが無い・JSONが不正なら理由を返します
+#     2: 店と果物はEconomyで形を検査し、失敗なら理由を返します
+#     3: ドロップ表は読めた文書をDropTable.parseへ渡し、売値から種族別の収支の材料を求めます
+#   ]
+#   引数: []
+#   戻り値: [result: ok=trueとprices・fruits・drops、失敗時はok=falseとreason（Dictionary）]
+# }
+func _load_market() -> Dictionary:
+	var shops := _read_object(ShopData.SHOPS_PATH)
+	if not shops["ok"]:
+		return shops
+	var prices := Economy.prices(shops["value"])
+	if not prices["ok"]:
+		return prices
+	var fruits := _read_object(FruitData.FRUITS_PATH)
+	if not fruits["ok"]:
+		return fruits
+	var fruit_table := Economy.fruits(fruits["value"])
+	if not fruit_table["ok"]:
+		return fruit_table
+	var drops := _read_object(DropTable.DROPS_PATH)
+	if not drops["ok"]:
+		return drops
+	var parsed := DropTable.parse(drops["value"])
+	return {
+		"ok": true,
+		"prices": prices,
+		"fruits": fruit_table["items"],
+		"drops": Economy.drop_summary(parsed, prices["sell"]),
+	}
+
+
+# {
+#   責務: [_read_object: 基準ディレクトリからJSONのオブジェクトを読み、読めない時は理由を返します。空の結果で代用しません]
+#   処理: [
+#     1: 読込と解析はdata層のJSON読込（json_documents.gd）に任せます
+#     2: ファイルが無い時は見つからない理由、それ以外の読込・解析の失敗は壊れたJSONの理由に変えます
+#     3: 成功時は解析結果を返します
+#   ]
+#   引数: [relative: 基準ディレクトリからの相対パス（String）]
+#   戻り値: [result: ok=trueとvalue（解析したDictionary）、失敗時はok=falseとreason（Dictionary）]
+# }
+func _read_object(relative: String) -> Dictionary:
+	var result := Documents.read_object(_root.path_join(relative))
+	if not result["ok"]:
+		# 読めない原因が「無い」かどうかで理由を分けます。読込エラーも従来どおりinvalid_jsonとして扱います。
+		var reason := "missing_file:" if str(result.get("error", "")) == "not_found" else "invalid_json:"
+		return {"ok": false, "reason": reason + relative}
+	return {"ok": true, "value": result["value"]}
 
 
 # {
@@ -159,6 +227,7 @@ func _load_all(known: Array) -> Dictionary:
 #     max_rounds: 最大ラウンド数（int）
 #     master: 戦闘ごとのseedを引く親乱数（RandomNumberGenerator）
 #     scores: 種族ID別の集計。更新されます（Dictionary）
+#     outcomes: レベル・勝者・敗者別の勝数と減ったHP割合の合計。収支の集計に使い、更新されます（Dictionary）
 #   ]
 #   戻り値: [result: ok=trueとmatchup、または戦闘不能の理由（Dictionary）]
 # }
@@ -169,7 +238,8 @@ func _run_matchup(
 	battles: int,
 	max_rounds: int,
 	master: RandomNumberGenerator,
-	scores: Dictionary
+	scores: Dictionary,
+	outcomes: Dictionary
 ) -> Dictionary:
 	var left_wins := 0
 	var right_wins := 0
@@ -189,6 +259,12 @@ func _run_matchup(
 			right_wins += 1
 		else:
 			draws += 1
+		# 収支は勝った側の減ったHP割合（1 - 残りHP割合）だけを集計します。履歴には出しません。
+		if not winner.is_empty():
+			var winner_is_left := winner == left_id
+			var winner_ratio := float(fought["left_hp_ratio"] if winner_is_left else fought["right_hp_ratio"])
+			var loser_id := right_id if winner_is_left else left_id
+			Economy.add_outcome(outcomes, level, winner, loser_id, 1.0 - winner_ratio)
 		total_rounds += int(fought["rounds"])
 		history.append(
 			{
@@ -462,13 +538,16 @@ func _end_turn(session: RefCounted) -> Dictionary:
 
 # {
 #   責務: [_conclude: 停止した戦闘の勝者を、画面版と同じ判定順で決めます]
-#   処理: [1: 両陣営が生存していれば引分、敵側に生存者がいなければ左側の勝ち（同時全滅も左側）、それ以外は右側の勝ちにします]
+#   処理: [
+#     1: 両陣営が生存していれば引分、敵側に生存者がいなければ左側の勝ち（同時全滅も左側）、それ以外は右側の勝ちにします
+#     2: 決着時の左右それぞれの残りHP割合を、内部用の値として添えます。勝敗の判定には使いません
+#   ]
 #   引数: [
 #     state: 戦闘Sessionのsnapshot（Dictionary）
 #     left_id: 左側の種族ID（String）
 #     right_id: 右側の種族ID（String）
 #   ]
-#   戻り値: [result: ok・winner（引分は空文字）・rounds（Dictionary）]
+#   戻り値: [result: ok・winner（引分は空文字）・rounds・left_hp_ratio・right_hp_ratio（Dictionary）]
 # }
 func _conclude(state: Dictionary, left_id: String, right_id: String) -> Dictionary:
 	var allies_stand: bool = state["teams"]["allies"].any(_standing)
@@ -476,7 +555,34 @@ func _conclude(state: Dictionary, left_id: String, right_id: String) -> Dictiona
 	var winner := ""
 	if not (allies_stand and enemies_stand):
 		winner = left_id if not enemies_stand else right_id
-	return {"ok": true, "winner": winner, "rounds": int(state["round"])}
+	return {
+		"ok": true,
+		"winner": winner,
+		"rounds": int(state["round"]),
+		"left_hp_ratio": _hp_ratio(state, "allies"),
+		"right_hp_ratio": _hp_ratio(state, "enemies"),
+	}
+
+
+# {
+#   責務: [_hp_ratio: 指定陣営の残りHPの割合（現在HP÷最大HP）を、陣営の合計で求めます]
+#   処理: [
+#     1: 陣営の全個体について、現在HPと最大HP（stats.hp）を合計します
+#     2: 最大HPの合計が0以下なら0を返し、それ以外は現在HPの合計を最大HPの合計で割ります
+#   ]
+#   引数: [
+#     state: 戦闘Sessionのsnapshot（Dictionary）
+#     side: allies または enemies（String）
+#   ]
+#   戻り値: [result: 残りHPの割合（0〜1のfloat）]
+# }
+func _hp_ratio(state: Dictionary, side: String) -> float:
+	var current := 0.0
+	var maximum := 0.0
+	for member: Dictionary in state["teams"][side]:
+		current += float(member["hp"])
+		maximum += float(member["stats"]["hp"])
+	return current / maximum if maximum > 0.0 else 0.0
 
 
 # {
