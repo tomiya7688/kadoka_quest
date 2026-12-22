@@ -10,7 +10,7 @@ extends RefCounted
 #   責務: [markers: マップのイベントを順に調べ、目印を描く位置と絵の名前の一覧を作ります]
 #   処理: [
 #     1: eventsが配列でなければ空の一覧を返します
-#     2: 各イベントについて、Dictionaryでx・yが数のものだけを使います。それ以外は飛ばします
+#     2: 各イベントについて、Dictionaryでx・yが整数値（1.0のような小数部の無い数を含む）のものだけを使います。1.5のような小数や文字列などは飛ばします
 #     3: 取得済みか調べ、絵の名前を決めます。決まらないイベントは飛ばします
 #     4: 位置と絵の名前を一覧に加えます
 #   ]
@@ -29,7 +29,7 @@ static func markers(world: Dictionary, sprite_names: Dictionary, claimed: Dictio
 	var width := _size_of(world.get("width"))
 	var height := _size_of(world.get("height"))
 	for event: Variant in events:
-		if not event is Dictionary or not _is_number(event.get("x")) or not _is_number(event.get("y")):
+		if not event is Dictionary or not _is_whole(event.get("x")) or not _is_whole(event.get("y")):
 			continue
 		var x := int(event["x"])
 		var y := int(event["y"])
@@ -137,6 +137,18 @@ static func _claimed(world: Dictionary, event: Dictionary, claimed: Dictionary) 
 	if not grant is Dictionary or grant.get("type") != "give_item" or grant.get("once") != true:
 		return false
 	return claimed.has("%s/%s" % [map_id, event_id])
+
+
+# {
+#   責務: [_is_whole: 値が整数値（intか、有限で小数部の無いfloat）かを調べます。JSONの1.0は整数として扱います]
+#   処理: [1: intならtrue、有限のfloatで小数部が0ならtrueを返します。1.5などの小数はfalseです]
+#   引数: [value: 調べる値（Variant）]
+#   戻り値: [result: 整数値ならtrue（bool）]
+# }
+static func _is_whole(value: Variant) -> bool:
+	if value is int:
+		return true
+	return value is float and is_finite(value) and value == floorf(value)
 
 
 # {

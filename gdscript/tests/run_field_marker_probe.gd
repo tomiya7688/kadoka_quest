@@ -30,21 +30,38 @@ func _initialize() -> void:
 # {
 #   責務: [_run: 決め方、絵のデータ、既存マップ、実画面の順に検査し、結果を出力して終了コードを決めます]
 #   処理: [
-#     1: 決め方と絵のデータを、ファイルを読まずに検査します
-#     2: 実際のマップ全部のイベントに目印が1つずつ決まり、unknownにならないことを確認します
-#     3: 実画面で宝箱を調べ、取得済みの絵に変わることと、マップを移すと入れ替わることを確認します
-#     4: 結果を1行のbase64 JSONで出力し、失敗があれば終了コード1で終了します
+#     1: 最初に、保存先（KADOKA_GDSCRIPT_SAVE_ROOT）が絶対パスか確かめ、違えば何も書かずに失敗で終えます
+#     2: 決め方と絵のデータを、ファイルを読まずに検査します
+#     3: 実際のマップ全部のイベントに目印が1つずつ決まり、unknownにならないことを確認します
+#     4: 実画面で宝箱を調べ、取得済みの絵に変わることと、マップを移すと入れ替わることを確認します
+#     5: 結果を1行のbase64 JSONで出力し、失敗があれば終了コード1で終了します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
 func _run() -> void:
+	var save_root := OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT")
+	# 保存先が空や相対パスだと、どこへ書くか分からないため、何も書かずに終えます。
+	if not save_root.is_absolute_path():
+		failures.append("KADOKA_GDSCRIPT_SAVE_ROOT が絶対パスではありません: '%s'" % save_root)
+		_finish()
+		return
 	var content := _content_root()
 	var textures: Dictionary = MarkerRepository.new(content).load_textures()
 	_run_decision()
 	_run_marker_data(content, textures)
 	_run_existing_maps(content, textures)
 	await _run_screen()
+	_finish()
+
+
+# {
+#   責務: [_finish: 検査結果を1行のbase64 JSONで出力し、失敗があれば終了コード1で終了します]
+#   処理: [1: 失敗の有無と検査数をまとめて出力し、失敗があれば終了コード1で終了します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _finish() -> void:
 	var result := {"ok": failures.is_empty(), "failures": Array(failures), "checks": checks}
 	print("KADOKA_FIELD_MARKER_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -313,11 +330,30 @@ func _run_marker_data(content: String, textures: Dictionary) -> void:
 
 	_check(MarkerRepository.new(content.path_join("no-such-content")).load_textures().is_empty(), "無いファイルは空")
 	var broken_root := OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT").path_join("broken_markers")
-	DirAccess.make_dir_recursive_absolute(broken_root.path_join("data/markers"))
+	var folder_error := DirAccess.make_dir_recursive_absolute(broken_root.path_join("data/markers"))
+	_check(folder_error == OK, "壊れた絵の確認用フォルダを作れる: %d" % folder_error)
 	var broken_file := FileAccess.open(broken_root.path_join("data/markers/markers.json"), FileAccess.WRITE)
-	broken_file.store_string("{")
-	broken_file.close()
-	_check(MarkerRepository.new(broken_root).load_textures().is_empty(), "壊れたJSONは空")
+	_check(broken_file != null, "壊れた絵の確認用ファイルを開ける")
+	if broken_file != null:
+		broken_file.store_string("{")
+		broken_file.close()
+	# 同じインスタンスで失敗の後に読込先を直して成功すると、理由が空へ戻ることを確認します。
+	var repository := MarkerRepository.new(broken_root)
+	_check(repository.load_textures().is_empty() and repository.last_error != "", "壊れたJSONは空で理由を残す")
+	repository.root = content
+	_check(not repository.load_textures().is_empty(), "同じインスタンスで直した読込先から読める")
+	_check(repository.last_error == "", "成功した読込の後は理由が空になる: " + repository.last_error)
+	# 1.5のような小数の座標は飛ばし、1.0のような小数部の無い数は整数として扱います。
+	var fractional_x := _event(1, 1, "message")
+	fractional_x["x"] = 1.5
+	_check(_one(fractional_x) == "", "x が1.5なら目印を出さない")
+	var fractional_y := _event(1, 1, "message")
+	fractional_y["y"] = 2.5
+	_check(_one(fractional_y) == "", "y が2.5なら目印を出さない")
+	var whole_float := _event(1, 1, "message")
+	whole_float["x"] = 1.0
+	whole_float["y"] = 1.0
+	_check(_one(whole_float) == "sign", "x・yが1.0なら整数として目印を出す")
 
 
 # {
@@ -426,14 +462,25 @@ func _sprite_at(markers: Array, x: int, y: int) -> String:
 
 # {
 #   責務: [_write_items: 検査用に所持品ファイルを指定の内容で書きます]
-#   処理: [1: 専用の保存先の所持品ファイルを開き、JSONとして書きます]
+#   処理: [
+#     1: 所持品ファイルのフォルダを作ります。失敗したら検査の失敗として残します
+#     2: 所持品ファイルを開き、JSONとして書きます。開けなければ検査の失敗として残します
+#   ]
 #   引数: [document: 書く所持品文書（Dictionary）]
-#   戻り値: [result: なし（void）]
+#   戻り値: [result: 書けたらtrue（bool）]
 # }
-func _write_items(document: Dictionary) -> void:
+func _write_items(document: Dictionary) -> bool:
+	var folder_error := DirAccess.make_dir_recursive_absolute(_items_path().get_base_dir())
+	if folder_error != OK:
+		_check(false, "所持品のフォルダを作れる: %d" % folder_error)
+		return false
 	var file := FileAccess.open(_items_path(), FileAccess.WRITE)
+	if file == null:
+		_check(false, "所持品ファイルを開ける")
+		return false
 	file.store_string(JSON.stringify(document))
 	file.close()
+	return true
 
 
 # {

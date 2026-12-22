@@ -115,6 +115,7 @@ class MarkerProbeTests(unittest.TestCase):
     # }
     @pytest.fixture(autouse=True)
     def _workspace(self, tmp_path):
+        self.tmp_path = tmp_path
         self.content = tmp_path / "content"
         shutil.copytree(ROOT / "data", self.content / "data")
         shutil.copytree(ROOT / "assets", self.content / "assets")
@@ -149,17 +150,23 @@ class MarkerProbeTests(unittest.TestCase):
     #     2: 標準出力からKADOKA_FIELD_MARKER_RESULT=で始まる結果行を探し、無ければ失敗させます
     #     3: 結果行のBase64をUTF-8のJSONとして復号して返します
     #   ]
-    #   引数: [self: テストケース]
+    #   引数: [
+    #     self: テストケース
+    #     save_root: 保存先として渡す値。Noneなら専用の保存先（str | None）
+    #     expect_code: 期待する終了コード（int）
+    #   ]
     #   戻り値: [result: probeが出力した結果（dict）]
     # }
-    def run_probe(self):
+    def run_probe(self, save_root=None, expect_code=0):
         godot = str(GODOT)
         gdscript = str(ROOT / "gdscript")
         environment = dict(
             os.environ,
             KADOKA_CONTENT_ROOT=str(self.content),
-            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.saves),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.saves) if save_root is None else save_root,
             KADOKA_GDSCRIPT_SAVE_NAME="default",
+            # Godotの利用者フォルダをテスト用の一時フォルダへ向け、実利用者のフォルダを汚さないようにします。
+            APPDATA=str(self.tmp_path / "appdata"),
         )
         imported = subprocess.run(
             [godot, "--headless", "--path", gdscript, "--editor", "--import", "--quit"],
@@ -184,7 +191,7 @@ class MarkerProbeTests(unittest.TestCase):
             check=False,
         )
         self.assertNotIn("SCRIPT ERROR", result.stderr, result.stderr[-2000:])
-        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
+        self.assertEqual(result.returncode, expect_code, result.stdout[-2000:] + result.stderr[-2000:])
         lines = [line for line in result.stdout.splitlines() if line.startswith("KADOKA_FIELD_MARKER_RESULT=")]
         self.assertTrue(lines, "結果行がありません（途中で止まった可能性）: " + result.stdout[-1200:] + result.stderr[-1200:])
         return json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
@@ -203,6 +210,21 @@ class MarkerProbeTests(unittest.TestCase):
         self.assertEqual(payload["failures"], [])
         self.assertTrue(payload["ok"])
         self.assertGreater(payload["checks"], 60)
+
+    # {
+    #   責務: [test_probe_stops_without_absolute_save_root: 保存先が空のとき、何も書かずに失敗（終了コード1）で終えることを確認します]
+    #   処理: [
+    #     1: 保存先を空にしてprobeを実行します
+    #     2: 終了コードが1で、保存先が絶対パスでないという失敗が1件残ることを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_probe_stops_without_absolute_save_root(self):
+        payload = self.run_probe(save_root="", expect_code=1)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(len(payload["failures"]), 1, payload["failures"])
+        self.assertIn("絶対パス", payload["failures"][0])
 
 
 if __name__ == "__main__":

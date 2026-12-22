@@ -30,13 +30,16 @@ func _init(content_root: String) -> void:
 # {
 #   責務: [load_textures: markers.jsonを読み、検査して、絵の名前をキーにしたImageTextureの辞書を返します]
 #   処理: [
-#     1: JsonDocuments.read_objectでmarkers.jsonを読みます。失敗したら理由を残して空を返します
-#     2: buildで文書を検査し、画像を作ります
+#     1: 前回の失敗理由を空へ戻します
+#     2: JsonDocuments.read_objectでmarkers.jsonを読みます。失敗したら理由を残して空を返します
+#     3: buildで文書を検査し、画像を作ります。成功した時は理由を空のまま返します
 #   ]
 #   引数: []
 #   戻り値: [result: 絵の名前をキーに持つImageTextureの辞書。読めない・不正なら空（Dictionary）]
 # }
 func load_textures() -> Dictionary:
+	# 前回の失敗理由を残さないよう、読込の最初に空へ戻します。
+	last_error = ""
 	var read: Dictionary = JsonDocuments.read_object(root.path_join(MARKERS_PATH))
 	if not read["ok"]:
 		last_error = str(read.get("message", "目印の絵を読めませんでした。"))
