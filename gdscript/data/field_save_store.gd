@@ -116,7 +116,7 @@ func resolve_profile(name: String) -> Dictionary:
 #   責務: [list_profiles: タイトル画面の「つづきから」で選べる、保存先直下の名前付きセーブを列挙します。読み書きはしません]
 #   処理: [
 #     1: 保存先がまだない場合は、セーブなしの成功として空の一覧を返します
-#     2: 隠しフォルダを含む保存先直下のフォルダごとに、resolve_profileと同じ名前・リンク検査を行い、state.jsonまたは退避済みの破損ファイルがあるセーブを残します
+#     2: 隠しフォルダを含む保存先直下のフォルダごとに、resolve_profileと同じ名前・リンク検査を行い、state.json・退避済みの破損ファイル・戻せる書き終えた一時ファイルのどれかがあるセーブを残します。ファイルは動かしません
 #     3: 選べないフォルダの理由を警告へ残し、名前を大文字小文字を区別しない自然順で並べて返します
 #   ]
 #   引数: []
@@ -143,6 +143,7 @@ func list_profiles() -> Dictionary:
 		elif (
 			FileAccess.file_exists(profile["path"].path_join("state.json"))
 			or not _find_quarantined_state(profile["path"]).is_empty()
+			or not Documents.find_interrupted(profile["path"].path_join("state.json")).is_empty()
 		):
 			names.append(folder)
 	names.sort_custom(func(left: String, right: String): return left.naturalnocasecmp_to(right) < 0)
@@ -153,7 +154,7 @@ func list_profiles() -> Dictionary:
 #   責務: [load_profile: プロファイルのstate.jsonを読み込み、壊れていれば本体を退避して直前の世代を候補として返します]
 #   処理: [
 #     1: 名前を解決し、state.jsonを読んで整合性を検証します
-#     2: 読込成功なら、そのまま返します。本体と退避ファイルの両方が無ければ新規セーブとして扱います
+#     2: 読込成功なら、そのまま返します。本体と退避ファイルの両方が無ければ、書き終えた一時ファイルを本体へ戻してから読み直します。戻せなければ新規セーブとして扱います
 #     3: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
 #   ]
 #   引数: [name: 名前（String）]
@@ -169,10 +170,14 @@ func load_profile(name: String) -> Dictionary:
 	if not loaded["ok"] and loaded["error"] == "not_found":
 		var broken_path := _find_quarantined_state(profile["path"])
 		if broken_path.is_empty():
-			return loaded
-		# 過去の読込で退避した本体がある場合は、新規セーブとして扱いません。
-		_corrupt_pending[profile["name"]] = broken_path
-		return _recovery_result(profile["path"], "invalid_state", broken_path)
+			# 保存の途中で本体だけが消えた時は、書き終えた一時ファイルを戻して続きから読みます。
+			if not Documents.recover_interrupted(state_path):
+				return loaded
+			loaded = Documents.read_object(state_path)
+		else:
+			# 過去の読込で退避した本体がある場合は、新規セーブとして扱いません。
+			_corrupt_pending[profile["name"]] = broken_path
+			return _recovery_result(profile["path"], "invalid_state", broken_path)
 	if loaded["ok"] and _is_valid_state(loaded["value"]):
 		return loaded
 	var recovered := _recover_from_generations(profile["path"], loaded)
@@ -364,6 +369,9 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 	):
 		return {"ok": false, "error": "corrupt_load_pending", "message": "セーブが壊れているため保存できません。復旧が決まるまで本体は上書きしません。"}
 	var path: String = profile["path"]
+	# 本体を読む前に、保存の途中で消えた本体を書き終えた一時ファイルから戻します。退避済みのセーブは戻さず、保留の判定に任せます。
+	if _find_quarantined_state(path).is_empty():
+		Documents.recover_interrupted(path.path_join("state.json"))
 	var current := Documents.read_object(path.path_join("state.json"))
 	if not current["ok"] and current["error"] != "not_found":
 		return current
@@ -391,7 +399,8 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 		if written["ok"]:
 			if not _rotate_generations(path, staged):
 				written["backup_warning"] = "世代の更新に失敗しました。直前の本体は退避ファイルに保持しました。"
-		else:
+		elif FileAccess.file_exists(path.path_join("state.json")):
+			# 本体が残っている時だけ退避を消します。本体が無い時は、退避が戻し元として役立つ場合があるため残します。
 			DirAccess.remove_absolute(staged)
 	return written
 
