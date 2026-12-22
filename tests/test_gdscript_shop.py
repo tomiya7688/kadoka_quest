@@ -130,13 +130,17 @@ class ShopProbeTests(unittest.TestCase):
         )
 
     # {
-    #   責務: [run_shop_probe: 店probeを実行し、結果の辞書を返します]
-    #   処理: [1: 終了コードと結果行を検査して復号します]
+    #   責務: [run_probe: 店の検査probeを実Godotで実行し、結果行を復号して辞書として返します]
+    #   処理: [
+    #     1: 検査スクリプトを実行し、SCRIPT ERRORが無いことと終了コードが0であることを確認します
+    #     2: 標準出力からKADOKA_SHOP_RESULT=で始まる結果行を探し、無いときは途中停止として失敗させます
+    #     3: 結果行のBase64をUTF-8のJSONとして復号し、辞書にして返します
+    #   ]
     #   引数: [
     #     self: テストケース
-    #     mode: 検査モード（str）
+    #     mode: 検査モード（str、既定値は空文字）
     #   ]
-    #   戻り値: [result: probeの結果（dict）]
+    #   戻り値: [result: probeが出力した結果（dict）]
     # }
     def run_probe(self, mode=""):
         result = self.run_gd("res://tests/run_shop_probe.gd", mode)
