@@ -17,6 +17,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -231,7 +232,7 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         generations_before = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
         results = self.run_actions({"kind": "load"}, {"kind": "restore"})
         self.assertEqual(results[0]["error"], "corrupt")
-        self.assertIsInstance(results[0]["candidate"]["saved_at"], int)
+        self.assertIsInstance(results[0]["candidate"]["replaced_at"], int)
         self.assertTrue(results[1]["ok"], results[1])
         self.assertEqual(results[1]["generation"], 1)
         state_bytes = (self.profile / "state.json").read_bytes()
@@ -307,6 +308,64 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertEqual(result["error"], "no_generation")
         self.assertFalse((self.profile / "state.json").exists())
         self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+
+    # {
+    #   責務: [test_replaced_at_is_the_overwriting_save_time: 世代の置換時刻が、中身を保存した時刻ではなく上書きした保存の時刻であることを検査します]
+    #   処理: [
+    #     1: 1回目の保存後に本体の更新時刻を過去へ変え、2回目の保存の直前の時刻を控えます
+    #     2: 2回目の保存後に本体を壊して読込み、候補の置換時刻が控えた時刻の2秒前以降で、候補の中身が1回目の値であることを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_replaced_at_is_the_overwriting_save_time(self) -> None:
+        self.run_actions(*self.saves(1))
+        old = time.mktime((2026, 1, 2, 3, 4, 5, 0, 0, -1))
+        os.utime(self.profile / "state.json", (old, old))
+        before_second_save = time.time()
+        self.run_actions(*self.saves(2))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        result = self.run_actions({"kind": "load"})[0]
+        candidate = result["candidate"]
+        self.assertEqual(candidate["value"]["marker"], 1)
+        self.assertGreaterEqual(candidate["replaced_at"], int(before_second_save) - 2)
+        self.assertGreater(candidate["replaced_at"], int(old))
+
+    # Windowsの共有違反だけで起きる退避失敗のため、Windows以外では検査そのものを定義しません。
+    if os.name == "nt":
+        # {
+        #   責務: [test_quarantine_failure_keeps_files_and_restore_retries_after_close: Windowsで本体を退避できない時に上書きせず、閉じた後の復旧が成功することを検査します]
+        #   処理: [
+        #     1: 本体を開いたままの状態で読込と復旧を行い、退避先が空、quarantine_failed、保存先の全ファイルの不変を確認します
+        #     2: 本体を閉じてから復旧を行い、成功することを確認します
+        #   ]
+        #   引数: [self: テストケース]
+        #   戻り値: [result: なし（None）]
+        # }
+        def test_quarantine_failure_keeps_files_and_restore_retries_after_close(self) -> None:
+            self.run_actions(*self.saves(1, 2, 3))
+            state = self.profile / "state.json"
+            state.write_text("{broken", encoding="utf-8")
+            before = self.profile_bytes()
+            with state.open("rb"):
+                results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+            self.assertEqual(results[0]["error"], "corrupt")
+            self.assertEqual(results[0]["broken_path"], "")
+            self.assertEqual(results[1]["error"], "quarantine_failed")
+            self.assertEqual(self.profile_bytes(), before)
+            restored = self.run_actions({"kind": "restore"})[0]
+            self.assertTrue(restored["ok"], restored)
+
+    # {
+    #   責務: [profile_bytes: 保存先のセーブ配下の全ファイルを、相対パスとバイト列の対応として返します]
+    #   処理: [1: セーブのフォルダ以下の通常ファイルを列挙し、相対パスをキーにして内容を読みます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: 相対パスとバイト列の対応（dict[str, bytes]）]
+    # }
+    def profile_bytes(self) -> dict[str, bytes]:
+        return {
+            path.relative_to(self.profile).as_posix(): path.read_bytes() for path in self.profile.rglob("*") if path.is_file()
+        }
 
 
 if __name__ == "__main__":

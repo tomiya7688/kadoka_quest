@@ -14,7 +14,7 @@
 #     start_button: 一覧で選んだセーブで冒険を再開するボタン
 #     create_button: 入力したセーブ名で新しい冒険を始めるボタン
 #     recovery: 壊れたセーブを直前の記録から再開するかを確認する操作枠
-#     recovery_text: 壊れたセーブの名前と記録の日時、戻る範囲を表示するLabel
+#     recovery_text: 壊れたセーブの名前、置き換わった日時の前に保存した記録であること、戻る範囲を表示するLabel
 #     recover_button: 直前の記録から再開を要求するボタン
 #     recovery_back: 復旧の確認を取り消して一覧へ戻るボタン。最初のフォーカス先です
 #     recovery_name: 復旧の確認中のセーブ名（String）
@@ -258,20 +258,22 @@ func show_profiles(names: Array) -> void:
 
 
 # {
-#   責務: [show_recovery: 壊れたセーブの名前と記録の日時を復旧の操作枠へ表示し、その枠を開きます]
+#   責務: [show_recovery: 壊れたセーブの名前と、次の保存で置き換わった日時より前に保存した記録があることを復旧の操作枠へ表示し、その枠を開きます]
 #   処理: [
-#     1: 確認中のセーブ名を保持し、戻る範囲と記録の日時を含む説明文を設定します
+#     1: 確認中のセーブ名を保持し、戻る範囲と置き換わった日時を含む説明文を設定します
 #     2: 復旧の操作枠を表示し、最初のフォーカスをもどるへ置きます
 #   ]
 #   引数: [
 #     name: 壊れたセーブの名前（String）
-#     saved_text: 直前の記録の日時を表示用に整えた文字列（String）
+#     replaced_text: 世代が次の保存で置き換わった時刻を表示用に整えた文字列（String）
 #   ]
 #   戻り値: [result: なし]
 # }
-func show_recovery(name: String, saved_text: String) -> void:
+func show_recovery(name: String, replaced_text: String) -> void:
 	recovery_name = name
-	recovery_text.text = ("「%s」のセーブが壊れていて開けません。\n%sの記録から再開できます。\n戻るのは現在地・パーティ・進行です。所持品と仲間の記録は、今のままです。" % [name, saved_text])
+	recovery_text.text = (
+		"「%s」のセーブが壊れていて開けません。\n%sより前に保存した記録から再開できます。\n戻るのは現在地・パーティ・進行です。所持品と仲間の記録は、今のままです。" % [name, replaced_text]
+	)
 	open_page("recovery")
 
 

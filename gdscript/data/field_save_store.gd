@@ -324,8 +324,9 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 		var candidate := Documents.read_object(_generation_path(path, index))
 		if candidate["ok"] and _is_valid_state(candidate["value"]):
 			candidate["generation"] = index
-			# 復旧の確認画面に記録の日時を出すため、世代ファイルの更新時刻（unix秒）を添えます。
-			candidate["saved_at"] = FileAccess.get_modified_time(_generation_path(path, index))
+			# 世代ファイルは保存時に直前の本体をコピーして作るため、更新時刻は中身を保存した時刻ではなく、次の保存で置き換わった時刻です。
+			# 中身はその時刻より前に保存されたものなので、確認画面にはこの時刻を「より前に保存した記録」として出します。
+			candidate["replaced_at"] = FileAccess.get_modified_time(_generation_path(path, index))
 			result["candidate"] = candidate
 			break
 	return result

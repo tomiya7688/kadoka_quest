@@ -110,7 +110,7 @@ func continue_game(name: String) -> bool:
 		start_field(profile["name"])
 		return true
 	if loaded["error"] == "corrupt" and loaded.has("candidate"):
-		view.show_recovery(profile["name"], _format_saved_at(loaded["candidate"]["saved_at"]))
+		view.show_recovery(profile["name"], _format_replaced_at(loaded["candidate"]["replaced_at"]))
 		return false
 	refresh_profiles()
 	if loaded["error"] == "corrupt":
@@ -143,15 +143,15 @@ func recover_game(name: String) -> bool:
 
 
 # {
-#   責務: [_format_saved_at: 世代ファイルの更新時刻を、端末の現地時刻の「YYYY-MM-DD HH:MM」に整えます]
+#   責務: [_format_replaced_at: 世代ファイルが次の保存で置き換わった時刻を、端末の現地時刻の「YYYY-MM-DD HH:MM」に整えます。中身はこの時刻より前に保存されたものです]
 #   処理: [
 #     1: 端末の時差（分）を加えて、現地時刻の日時文字列を作ります
 #     2: 秒を省いて、年月日と時分だけを返します
 #   ]
-#   引数: [unix_seconds: 更新時刻のunix秒（int）]
+#   引数: [unix_seconds: 置き換わった時刻のunix秒（int）]
 #   戻り値: [result: 現地時刻の「YYYY-MM-DD HH:MM」（String）]
 # }
-func _format_saved_at(unix_seconds: int) -> String:
+func _format_replaced_at(unix_seconds: int) -> String:
 	var local_seconds := unix_seconds + int(Time.get_time_zone_from_system()["bias"]) * 60
 	return Time.get_datetime_string_from_unix_time(local_seconds, true).left(16)
 

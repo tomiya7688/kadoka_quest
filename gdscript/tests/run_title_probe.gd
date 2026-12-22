@@ -200,7 +200,8 @@ func _run_recovery(save_root: String) -> void:
 	var state_path := save_root.path_join("復旧する").path_join("state.json")
 	_check(not title.continue_game("復旧する") and view.page == "recovery", "直前の記録がある破損は復旧の確認ページを出す")
 	_check(view.recovery.visible and not view.profiles.visible, "確認ページだけを表示")
-	_check(view.recovery_text.text.contains("2026-01-02 03:04"), "記録の日時を端末の現地時刻で表示")
+	_check(view.recovery_text.text.contains("2026-01-02 03:04"), "置き換わった日時を端末の現地時刻で表示")
+	_check(view.recovery_text.text.contains("より前に保存した記録から再開できます"), "確認ページは日時より前の記録だと説明")
 	_check(view.recovery_text.text.contains("所持品と仲間の記録は、今のままです"), "戻る範囲を確認ページに表示")
 	await process_frame
 	_check(view.recovery_back.has_focus(), "確認ページの最初のフォーカスはもどる")
