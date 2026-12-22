@@ -22,6 +22,7 @@ from kadoka_quest.devtools.balance_analyzer import BalanceAnalyzer
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("KADOKA_GODOT_EXECUTABLE") or shutil.which("godot") or shutil.which("godot4")
 CONTRACT_PREFIX = "KADOKA_BALANCE_CONTRACT_RESULT="
+ECONOMY_PREFIX = "KADOKA_BALANCE_ECONOMY_RESULT="
 STAT_KEYS = ("attack", "defense", "speed", "magic", "hp", "mp")
 REPORT_KEYS = {
     "schema_version",
@@ -40,14 +41,17 @@ REPORT_KEYS = {
 
 # {
 #   責務: [_godot: 指定のGodotスクリプトを--path gdscriptでheadless実行し、結果を返します]
-#   処理: [1: スクリプトと-- の後ろの引数でGodotを起動し、標準出力・標準エラー・終了コードを返します]
+#   処理: [1: スクリプトと-- の後ろの引数でGodotを起動し、標準出力・標準エラー・終了コードを返します。content_rootがあれば環境変数で基準を変えます]
 #   引数: [
 #     script: res://から始まるスクリプトのパス（str）
 #     arguments: -- の後ろへ渡す引数（list[str]）
+#     content_root: data/を含む基準ディレクトリ。Noneなら正規の基準（Path | None）
 #   ]
 #   戻り値: [result: 終了した子プロセスの結果（subprocess.CompletedProcess）]
 # }
-def _godot(script: str, arguments: list[str]) -> subprocess.CompletedProcess:
+def _godot(script: str, arguments: list[str], content_root: Path | None = None) -> subprocess.CompletedProcess:
+    # content_rootを渡すと、正規dataではなくその下のdataを読む入口として実行します（壊れたdataの検査用）。
+    environment = None if content_root is None else {**os.environ, "KADOKA_CONTENT_ROOT": str(content_root)}
     return subprocess.run(
         [GODOT, "--headless", "--path", str(ROOT / "gdscript"), "--script", script, "--", *arguments],
         capture_output=True,
@@ -55,6 +59,7 @@ def _godot(script: str, arguments: list[str]) -> subprocess.CompletedProcess:
         encoding="utf-8",
         errors="replace",
         timeout=600,
+        env=environment,
     )
 
 
@@ -253,6 +258,220 @@ class GdscriptBalanceAnalysisTest(unittest.TestCase):
             clean_report = json.loads(clean.read_text(encoding="utf-8"))
         self.assertEqual(messy_report["levels"], [1, 25])
         self.assertEqual(len(messy_report["matchups"]), len(clean_report["matchups"]))
+
+    # {
+    #   責務: [_economy_probe: 収支の要求JSONをbalance_economy.gdのprobeへ渡し、結果のJSONを返します]
+    #   処理: [1: 要求を一時ファイルへ書き、probeを実行して、Base64の結果を復号します]
+    #   引数: [
+    #     self: テストケース（TestCase）
+    #     request: probeへ渡す要求（dict）
+    #   ]
+    #   戻り値: [result: probeの結果のJSON（dict）。probeが失敗すればアサーションで止まります]
+    # }
+    def _economy_probe(self, request: dict) -> dict:
+        with tempfile.TemporaryDirectory(prefix="kadoka-balance-economy-") as directory:
+            path = Path(directory) / "request.json"
+            path.write_text(json.dumps(request), encoding="utf-8")
+            process = _godot("res://tests/run_balance_economy_probe.gd", [str(path)])
+        self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+        self.assertNotIn("SCRIPT ERROR", process.stderr)
+        line = next(item for item in process.stdout.splitlines() if item.startswith(ECONOMY_PREFIX))
+        return json.loads(base64.b64decode(line[len(ECONOMY_PREFIX) :]))
+
+    # {
+    #   責務: [test_economy_hand_calculation: 買値の最安・売値の最高、回復の最安の果物と費用、好物の率、同額の道具ID昇順、勝ちなしのnull、減り0の費用0を手計算の値で確かめます]
+    #   処理: [
+    #     1: 手計算できる小さな店・果物・ドロップ表と勝敗の集計をprobeへ渡す
+    #     2: 買値・売値・回復の最安・収支の行が手計算の値と一致することを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_economy_hand_calculation(self) -> None:
+        shops = {
+            "schema_version": 1,
+            "shops": {
+                "a": {
+                    "name": "A",
+                    "items": [
+                        {"item_id": "apple", "buy": 8, "sell": 4},
+                        {"item_id": "pear", "buy": 6, "sell": 5},
+                        {"item_id": "kago", "buy": 30, "sell": 15},
+                    ],
+                },
+                "b": {
+                    "name": "B",
+                    "items": [
+                        {"item_id": "apple", "buy": 7, "sell": 6},
+                        {"item_id": "orange", "buy": 5, "sell": 3},
+                        {"item_id": "orange_bundle", "sell": 12},
+                    ],
+                },
+            },
+        }
+        fruits = {
+            "schema_version": 1,
+            "items": {
+                "apple": {"name": "りんご", "heal_rate": 0.2, "favorites": {"slime": 0.25}},
+                "pear": {"name": "なし", "heal_rate": 0.2, "favorites": {}},
+                "orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {"hero": 0.5}},
+                "orange_bundle": {"name": "まとめ", "heal_rate": 0.2, "favorites": {}},
+            },
+        }
+        drops = {
+            "tables": {"slime": [{"item_id": "apple", "chance": 0.5}, {"item_id": "pear", "chance": 0.2}], "hero": []},
+            "gold": {"slime": 4, "hero": 10},
+        }
+        observed = self._economy_probe(
+            {
+                "shops": shops,
+                "fruits": fruits,
+                "drops": drops,
+                "levels": [1],
+                "species": ["slime", "hero"],
+                "outcomes": [[1, "slime", "hero", 0.4], [1, "slime", "hero", 0.6]],
+                "cheapest": [
+                    ["hero", 0.5, {"apple": 6, "pear": 6}],
+                    ["slime", 0.0, {"pear": 6, "apple": 6}],
+                    ["hero", 0.5, {"orange": 5, "apple": 5}],
+                    ["hero", 0.0, {}],
+                ],
+            }
+        )
+        self.assertEqual(observed["prices"]["ok"], True)
+        self.assertEqual(observed["prices"]["buy"], {"apple": 7, "pear": 6, "orange": 5, "kago": 30})  # 買値は店の最安です
+        self.assertEqual(
+            observed["prices"]["sell"], {"apple": 6, "pear": 5, "orange": 3, "kago": 15, "orange_bundle": 12}
+        )  # 売値は店の最高です
+        self.assertEqual(observed["fruits"]["ok"], True)
+        cheapest = observed["cheapest"]
+        self.assertEqual(cheapest[0]["item_id"], "apple")  # 同額15なので道具ID昇順のappleです
+        self.assertAlmostEqual(cheapest[0]["cost"], 15.0)
+        self.assertEqual(cheapest[1]["item_id"], "apple")  # 減り0は費用0で、同額なので先頭のappleです
+        self.assertEqual(cheapest[1]["cost"], 0.0)
+        self.assertEqual(cheapest[2]["item_id"], "orange")  # 好物の率0.5で費用5.0、apple（費用12.5）より安いです
+        self.assertAlmostEqual(cheapest[2]["cost"], 5.0)
+        self.assertEqual(cheapest[3], {"item_id": "", "cost": 0.0})  # 買える果物がなければ候補なしです
+        rows = observed["rows"]
+        self.assertEqual(
+            [(row["species_id"], row["enemy_species_id"]) for row in rows], [("hero", "slime"), ("slime", "hero")]
+        )
+        # 勝ちがない行は、割合・回復・収支をnullにし、敵のお金と期待売値は残します。
+        self.assertEqual(rows[0]["wins"], 0)
+        self.assertIsNone(rows[0]["average_hp_loss_rate"])
+        self.assertIsNone(rows[0]["recovery_item_id"])
+        self.assertIsNone(rows[0]["recovery_cost"])
+        self.assertIsNone(rows[0]["net_gold"])
+        self.assertEqual(rows[0]["gold"], 4)
+        self.assertAlmostEqual(rows[0]["expected_drop_value"], 4.0)  # 0.5×売値6＋0.2×売値5
+        # 勝ちがある行は、平均0.5の減りを戻す費用の比較で選びます。
+        # apple（好物0.25・買値7）は14.0、orange（率0.2・買値5）は12.5、pear（率0.2・買値6）は15.0なので、orangeが最安です。
+        self.assertEqual(rows[1]["wins"], 2)
+        self.assertAlmostEqual(rows[1]["average_hp_loss_rate"], 0.5)
+        self.assertEqual(rows[1]["recovery_item_id"], "orange")
+        self.assertAlmostEqual(rows[1]["recovery_cost"], 12.5)
+        self.assertEqual(rows[1]["gold"], 10)
+        self.assertAlmostEqual(rows[1]["net_gold"], -2.5)  # 10＋0−12.5
+
+    # {
+    #   責務: [test_economy_rejects_broken_documents: 形が不正な店・果物の文書を、分析の失敗として理由つきで返すことを確かめます]
+    #   処理: [
+    #     1: 店の行が壊れた文書、店の形式が未対応の文書、果物の一覧が空の文書をprobeへ渡す
+    #     2: 買値・果物の検査が失敗し、理由が返ることを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_economy_rejects_broken_documents(self) -> None:
+        broken_shop = {"schema_version": 1, "shops": {"greenwood": "bad"}}
+        unsupported = {"schema_version": 2, "shops": {}}
+        observed = self._economy_probe({"shops": broken_shop, "fruits": {"schema_version": 1, "items": {}}})
+        self.assertEqual(observed["prices"], {"ok": False, "reason": "shop_invalid:greenwood"})
+        self.assertEqual(observed["fruits"], {"ok": False, "reason": "fruits_invalid:invalid_items"})
+        observed = self._economy_probe({"shops": unsupported})
+        self.assertEqual(observed["prices"]["ok"], False)
+        self.assertTrue(observed["prices"]["reason"].startswith("shops_invalid:"))
+
+    # {
+    #   責務: [test_entry_rejects_broken_market_files: 店・果物・ドロップ表が壊れている時、分析が戦闘の前に終了コード2で拒否され、0円扱いの結果を出さないことを確かめます]
+    #   処理: [
+    #     1: data/を一時ディレクトリへ複製し、1ファイルずつ壊して入口を実行する
+    #     2: 終了コード2と理由（読めない・形が不正）が出ることを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_entry_rejects_broken_market_files(self) -> None:
+        common = ["--levels=1", "--battles=1", "--max-rounds=5", "--species=slime,hero"]
+        cases = [
+            ("data/items/shops.json", "{ broken", "invalid_json:data/items/shops.json"),
+            ("data/items/shops.json", '{"schema_version": 1, "shops": {"greenwood": "bad"}}', "shop_invalid:greenwood"),
+            ("data/items/fruits.json", '{"schema_version": 1, "items": {}}', "fruits_invalid:invalid_items"),
+            ("data/items/drops.json", "{ broken", "invalid_json:data/items/drops.json"),
+        ]
+        for relative, content, reason in cases:
+            with tempfile.TemporaryDirectory(prefix="kadoka-balance-market-") as directory:
+                root = Path(directory)
+                shutil.copytree(ROOT / "data", root / "data")
+                (root / relative).write_text(content, encoding="utf-8")
+                process = _godot(
+                    "res://tests/run_balance_analysis.gd", [*common, f"--output={root / 'report.json'}"], content_root=root
+                )
+                self.assertEqual(process.returncode, 2, relative + process.stderr + process.stdout)
+                self.assertIn("balance analysis rejected: " + reason, process.stderr)
+                self.assertFalse((root / "report.json").exists())
+
+    # {
+    #   責務: [test_entry_economy_rows_match_matchups: 収支の行の順序・件数・勝数が対戦結果と一致し、敵のお金が正規のドロップ表と一致することを確かめます]
+    #   処理: [
+    #     1: 2レベル・3種族で分析を実行し、出力を読む
+    #     2: 行の順序（レベル、自分、敵）と件数、既存キーと収支キーの集合を確かめる
+    #     3: 各行の勝数を対戦の勝数と照合し、勝ちがない行のnull、勝ちがある行の範囲と収支の式を確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_entry_economy_rows_match_matchups(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="kadoka-balance-economy-rows-") as directory:
+            output = Path(directory) / "economy.json"
+            process = _godot(
+                "res://tests/run_balance_analysis.gd",
+                [
+                    "--levels=1,100",
+                    "--battles=3",
+                    "--max-rounds=60",
+                    "--species=slime,hero,maru",
+                    "--seed=7",
+                    f"--output={output}",
+                ],
+            )
+            self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+            report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(set(report), REPORT_KEYS | {"seed", "unsupported_skills", "resolver_rejections", "economy"})
+        species = ["hero", "maru", "slime"]
+        expected_order = [(level, left, right) for level in (1, 100) for left in species for right in species if left != right]
+        rows = report["economy"]
+        self.assertEqual([(row["level"], row["species_id"], row["enemy_species_id"]) for row in rows], expected_order)
+        wins = {
+            (m["level"], m["left_species_id"], m["right_species_id"]): (m["left_wins"], m["right_wins"])
+            for m in report["matchups"]
+        }
+        drops = json.loads((ROOT / "data" / "items" / "drops.json").read_text(encoding="utf-8"))
+        for row in rows:
+            low, high = sorted((row["species_id"], row["enemy_species_id"]))
+            left_wins, right_wins = wins[(row["level"], low, high)]
+            self.assertEqual(row["wins"], left_wins if row["species_id"] == low else right_wins)
+            self.assertEqual(row["gold"], drops["gold"].get(row["enemy_species_id"], 0))
+            if row["wins"] == 0:
+                self.assertIsNone(row["average_hp_loss_rate"])
+                self.assertIsNone(row["recovery_item_id"])
+                self.assertIsNone(row["recovery_cost"])
+                self.assertIsNone(row["net_gold"])
+                continue
+            self.assertGreaterEqual(row["average_hp_loss_rate"], 0.0)
+            self.assertLessEqual(row["average_hp_loss_rate"], 1.0)
+            self.assertIsNotNone(row["recovery_item_id"])
+            self.assertAlmostEqual(row["net_gold"], row["gold"] + row["expected_drop_value"] - row["recovery_cost"], places=2)
 
 
 if __name__ == "__main__":

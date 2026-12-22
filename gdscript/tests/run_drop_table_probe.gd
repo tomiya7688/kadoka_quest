@@ -72,7 +72,7 @@ func _check_real_file(root: String) -> void:
 		_check(rows[0]["item_id"] == "apple", "slimeの道具はapple")
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
-	_check(loaded["gold"] == {"slime": 4, "ghost": 8, "kadoka": 8, "maru": 8}, "実ファイルの所持金の表: " + str(loaded["gold"]))
+	_check(loaded["gold"] == {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8}, "実ファイルの所持金の表: " + str(loaded["gold"]))
 
 
 # {
