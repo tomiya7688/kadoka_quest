@@ -125,6 +125,7 @@ def prepare_recovery_saves(save_root: Path) -> None:
     generation.write_text('{"schema_version": 1, "marker": 2}\n', encoding="utf-8")
     stamp = time.mktime((2026, 1, 2, 3, 4, 5, 0, 0, -1))
     os.utime(generation, (stamp, stamp))
+    (folder / "backups" / "state.2.json").write_text('{"schema_version": 1, "marker": 1}\n', encoding="utf-8")
     no_generation = save_root / "候補なし"
     no_generation.mkdir(parents=True)
     (no_generation / "state.json").write_text("{broken", encoding="utf-8")
@@ -153,6 +154,30 @@ def test_title_recovery_page_restores_or_returns_without_writing(tmp_path):
     ) == '{"schema_version": 1, "marker": 2}\n'
     assert not (save_root / "候補なし" / "state.json").exists()
     assert (save_root / "候補なし" / "state.json.broken").read_text(encoding="utf-8") == "{broken"
+
+
+# {
+#   責務: [test_title_stale_candidate_is_refused_then_reselect: 確認後に直前の記録が消えた時の拒否と、選び直しによる復旧を実Godotで検査します]
+#   処理: [
+#     1: 復旧の専用セーブで確認ページを出し、直前の世代が消えた状態で復旧を押すプローブを実行し、失敗一覧が空であることを確認します
+#     2: 残っていた世代2の内容が本体になり、破損ファイルと世代2が残っていることを確認します
+#   ]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_title_stale_candidate_is_refused_then_reselect(tmp_path):
+    save_root = tmp_path / "saves"
+    prepare_recovery_saves(save_root)
+    result = run_title_probe("stale", save_root, tmp_path)
+    assert result == {"ok": True, "failures": []}
+    assert json.loads((save_root / "復旧する" / "state.json").read_text(encoding="utf-8")) == {
+        "schema_version": 1,
+        "marker": 1,
+    }
+    assert (save_root / "復旧する" / "state.json.broken").read_text(encoding="utf-8") == "{broken"
+    assert (save_root / "復旧する" / "backups" / "state.2.json").exists()
+    assert not (save_root / "復旧する" / "backups" / "state.1.json").exists()
 
 
 # {

@@ -5,6 +5,7 @@
 #     view: タイトル画面の表示部品（Control）
 #     profile_names: 最後に列挙した保存済みセーブ名の一覧（Array）
 #     field: 切替後のフィールド画面。切替前はnullで、二回目の切替要求を拒否する目印にもなります（Control）
+#     recovery_candidate: 復旧の確認画面に出した候補のセーブ名とdigest。復旧の時に同じ記録か照合し、使い終わったら空にします（Dictionary）
 #   ]
 # }
 extends Control
@@ -17,6 +18,7 @@ var store: RefCounted
 var view: Control
 var profile_names: Array = []
 var field: Control
+var recovery_candidate: Dictionary = {}
 
 
 # {
@@ -90,7 +92,7 @@ func refresh_profiles() -> bool:
 #   処理: [
 #     1: 一覧に存在しリンク検査を通るセーブ名だけを受け付けます。拒否時は一覧を読み直してから理由を表示します
 #     2: 受付時は本体を読み、成功ならフィールドへ切り替えます
-#     3: 壊れていて直前の世代があれば復旧の確認を出し、無ければ戻せないことを案内します。その他の失敗は理由を表示します
+#     3: 壊れていて直前の世代があれば、その名前とdigestを保持して復旧の確認を出し、無ければ戻せないことを案内します。その他の失敗は理由を表示します
 #   ]
 #   引数: [name: タイトル画面で選ばれたセーブ名]
 #   戻り値: [result: フィールドへ切り替えた場合はtrue]
@@ -110,6 +112,8 @@ func continue_game(name: String) -> bool:
 		start_field(profile["name"])
 		return true
 	if loaded["error"] == "corrupt" and loaded.has("candidate"):
+		# 確認画面に出した候補のdigestを持ち、復旧の時に同じ記録かを照合します。
+		recovery_candidate = {"name": profile["name"], "digest": loaded["candidate"]["digest"]}
 		view.show_recovery(profile["name"], _format_replaced_at(loaded["candidate"]["replaced_at"]))
 		return false
 	refresh_profiles()
@@ -121,10 +125,10 @@ func continue_game(name: String) -> bool:
 
 
 # {
-#   責務: [recover_game: 壊れたセーブを選んだ直前の記録で復旧し、成功した時だけフィールドへ切り替えます]
+#   責務: [recover_game: 確認画面で見た記録と同じ記録を選んで復旧し、成功した時だけフィールドへ切り替えます]
 #   処理: [
-#     1: フィールドを開いていなければ、保存先で復旧を実行します
-#     2: 成功したらフィールドへ切り替えます。失敗したら一覧へ戻し、理由を表示します
+#     1: フィールドを開いていなければ、確認画面で保持したセーブ名とdigestを取り出して消します。名前が違えば空のdigestを使います
+#     2: 保存先で復旧を実行します。成功したらフィールドへ切り替えます。失敗したら一覧へ戻し、理由を表示します
 #   ]
 #   引数: [name: 復旧の確認画面で選ばれたセーブ名（String）]
 #   戻り値: [result: フィールドへ切り替えた場合はtrue]
@@ -132,7 +136,10 @@ func continue_game(name: String) -> bool:
 func recover_game(name: String) -> bool:
 	if field != null:
 		return false
-	var restored: Dictionary = store.restore_profile(name)
+	# 名前が一致しない時は空のdigestにして、どの記録とも一致させず拒否させます。
+	var expected := str(recovery_candidate.get("digest", "")) if recovery_candidate.get("name", "") == name else ""
+	recovery_candidate = {}
+	var restored: Dictionary = store.restore_profile(name, expected)
 	if restored["ok"]:
 		start_field(name)
 		return true
@@ -143,17 +150,33 @@ func recover_game(name: String) -> bool:
 
 
 # {
-#   責務: [_format_replaced_at: 世代ファイルが次の保存で置き換わった時刻を、端末の現地時刻の「YYYY-MM-DD HH:MM」に整えます。中身はこの時刻より前に保存されたものです]
-#   処理: [
-#     1: 端末の時差（分）を加えて、現地時刻の日時文字列を作ります
-#     2: 秒を省いて、年月日と時分だけを返します
-#   ]
+#   責務: [_format_replaced_at: 世代ファイルが次の保存で置き換わった時刻を、端末の現在の時差で「YYYY-MM-DD HH:MM（UTC+09:00）」の形に整えます。中身はこの時刻より前に保存されたものです]
+#   処理: [1: 端末の時差（分）を取得し、_format_timeへ渡します]
 #   引数: [unix_seconds: 置き換わった時刻のunix秒（int）]
-#   戻り値: [result: 現地時刻の「YYYY-MM-DD HH:MM」（String）]
+#   戻り値: [result: 現地時刻と使った時差を並べた文字列（String）]
 # }
 func _format_replaced_at(unix_seconds: int) -> String:
-	var local_seconds := unix_seconds + int(Time.get_time_zone_from_system()["bias"]) * 60
-	return Time.get_datetime_string_from_unix_time(local_seconds, true).left(16)
+	return _format_time(unix_seconds, int(Time.get_time_zone_from_system()["bias"]))
+
+
+# {
+#   責務: [_format_time: unix秒と時差（分）から、現地時刻「YYYY-MM-DD HH:MM」と時差「（UTC+09:00）」の文字列を作ります。端末の時差に依存しないため検査できます]
+#   処理: [
+#     1: 時差（分）を現地時刻の秒に加え、秒を省いて年月日と時分を作ります
+#     2: 時差の符号と時・分を、UTC+HH:MM（負は-）の形にします。0は+00:00です
+#   ]
+#   引数: [
+#     unix_seconds: 対象時刻のunix秒（int）
+#     bias_minutes: UTCからの時差（分）。東が正です（int）
+#   ]
+#   戻り値: [result: 「YYYY-MM-DD HH:MM（UTC+09:00）」の形の文字列（String）]
+# }
+static func _format_time(unix_seconds: int, bias_minutes: int) -> String:
+	var local_seconds := unix_seconds + bias_minutes * 60
+	var local_text := Time.get_datetime_string_from_unix_time(local_seconds, true).left(16)
+	var sign := "+" if bias_minutes >= 0 else "-"
+	var absolute := absi(bias_minutes)
+	return "%s（UTC%s%02d:%02d）" % [local_text, sign, absolute / 60, absolute % 60]
 
 
 # {

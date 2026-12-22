@@ -230,7 +230,7 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.run_actions(*self.saves(1, 2, 3))
         (self.profile / "state.json").write_text("{broken", encoding="utf-8")
         generations_before = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
-        results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+        results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)})
         self.assertEqual(results[0]["error"], "corrupt")
         self.assertIsInstance(results[0]["candidate"]["replaced_at"], int)
         self.assertTrue(results[1]["ok"], results[1])
@@ -253,7 +253,9 @@ class GDScriptSaveBackupTests(unittest.TestCase):
     def test_restored_profile_accepts_save_in_same_and_new_instance(self) -> None:
         self.run_actions(*self.saves(1, 2, 3))
         (self.profile / "state.json").write_text("{broken", encoding="utf-8")
-        results = self.run_actions({"kind": "load"}, {"kind": "restore"}, *self.saves(9), {"kind": "load"})
+        results = self.run_actions(
+            {"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)}, *self.saves(9), {"kind": "load"}
+        )
         self.assertTrue(results[1]["ok"], results[1])
         self.assertTrue(results[2]["ok"], results[2])
         self.assertEqual(results[3]["value"]["marker"], 9)
@@ -273,7 +275,7 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.run_actions(*self.saves(1, 2, 3))
         (self.profile / "state.json").write_text("{broken", encoding="utf-8")
         (self.profile / "backups" / "state.1.json").write_text("{broken", encoding="utf-8")
-        results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+        results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(2)})
         self.assertEqual(results[0]["candidate"]["generation"], 2)
         self.assertTrue(results[1]["ok"], results[1])
         self.assertEqual(results[1]["generation"], 2)
@@ -348,13 +350,77 @@ class GDScriptSaveBackupTests(unittest.TestCase):
             state.write_text("{broken", encoding="utf-8")
             before = self.profile_bytes()
             with state.open("rb"):
-                results = self.run_actions({"kind": "load"}, {"kind": "restore"})
+                results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)})
             self.assertEqual(results[0]["error"], "corrupt")
             self.assertEqual(results[0]["broken_path"], "")
             self.assertEqual(results[1]["error"], "quarantine_failed")
             self.assertEqual(self.profile_bytes(), before)
-            restored = self.run_actions({"kind": "restore"})[0]
+            restored = self.run_actions({"kind": "restore", "expected": self.generation_digest(1)})[0]
             self.assertTrue(restored["ok"], restored)
+
+    # {
+    #   責務: [generation_digest: 指定した番号の世代ファイルの、確認画面と同じdigestを返します]
+    #   処理: [1: 世代ファイルのバイト列のsha256を16進文字列で返します。GodotのDocuments.read_objectのdigestと同じ値です]
+    #   引数: [
+    #     self: テストケース
+    #     index: 世代番号。1が最新（int）
+    #   ]
+    #   戻り値: [result: 世代ファイルのsha256（str）]
+    # }
+    def generation_digest(self, index: int) -> str:
+        return hashlib.sha256((self.profile / "backups" / f"state.{index}.json").read_bytes()).hexdigest()
+
+    # {
+    #   責務: [check_candidate_changed_then_reselect: 確認後に直前の世代が変わった時は書き戻さず、選び直すと残った世代で復旧できることを検査します]
+    #   処理: [
+    #     1: 3回保存後に本体を壊して確認用の候補を読み、直前の世代を壊すか消します
+    #     2: 確認した候補のdigestで復旧すると、candidate_changedになり保存先の全ファイルが変わらないことを確認します
+    #     3: 残っている世代のdigestで選び直すと、世代2で復旧できることを確認します
+    #   ]
+    #   引数: [
+    #     self: テストケース
+    #     delete: Trueなら直前の世代を消し、Falseなら壊します（bool）
+    #   ]
+    #   戻り値: [result: なし（None）]
+    # }
+    def check_candidate_changed_then_reselect(self, delete: bool) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        confirmed = self.generation_digest(1)
+        self.run_actions({"kind": "load"})
+        generation_one = self.profile / "backups" / "state.1.json"
+        if delete:
+            generation_one.unlink()
+        else:
+            generation_one.write_text("{broken", encoding="utf-8")
+        before = self.profile_bytes()
+        changed = self.run_actions({"kind": "restore", "expected": confirmed})[0]
+        self.assertFalse(changed["ok"])
+        self.assertEqual(changed["error"], "candidate_changed")
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual(self.profile_bytes(), before)
+        reselected = self.run_actions({"kind": "restore", "expected": self.generation_digest(2)})[0]
+        self.assertTrue(reselected["ok"], reselected)
+        self.assertEqual(reselected["generation"], 2)
+        self.assertEqual(json.loads((self.profile / "state.json").read_text(encoding="utf-8"))["marker"], 1)
+
+    # {
+    #   責務: [test_candidate_changed_when_generation_is_corrupted_then_reselect: 確認後に直前の世代が壊れていた時の拒否と選び直しを検査します]
+    #   処理: [1: 直前の世代を壊してから復旧し、candidate_changedと、選び直しの成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_candidate_changed_when_generation_is_corrupted_then_reselect(self) -> None:
+        self.check_candidate_changed_then_reselect(delete=False)
+
+    # {
+    #   責務: [test_candidate_changed_when_generation_is_deleted_then_reselect: 確認後に直前の世代が消えていた時の拒否と選び直しを検査します]
+    #   処理: [1: 直前の世代を消してから復旧し、candidate_changedと、選び直しの成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_candidate_changed_when_generation_is_deleted_then_reselect(self) -> None:
+        self.check_candidate_changed_then_reselect(delete=True)
 
     # {
     #   責務: [profile_bytes: 保存先のセーブ配下の全ファイルを、相対パスとバイト列の対応として返します]

@@ -182,16 +182,20 @@ func load_profile(name: String) -> Dictionary:
 
 
 # {
-#   責務: [restore_profile: 破損と判定されたセーブを、利用者が選んだ直前の正常な世代で本体へ書き戻して復旧します。世代・退避済みファイルは変更しません]
+#   責務: [restore_profile: 破損と判定されたセーブを、利用者が確認した世代と同じ記録で本体へ書き戻して復旧します。世代・退避済みファイルは変更しません]
 #   処理: [
 #     1: load_profileで本体を検査し、本体が正常なら何も書かずに拒否します。破損以外の失敗はそのまま返します
 #     2: 候補の世代が無い、または退避に失敗して本体が残っている場合は、上書きせずに理由を返します
-#     3: 候補の値をatomicに本体へ書き、成功した時だけ保留を解いて、書き直した本体のdigestを返します
+#     3: 候補のdigestが確認時の値と違う（空文字を含む）場合は、別の記録を書き戻さないよう上書きせずに拒否します
+#     4: 候補の値をatomicに本体へ書き、成功した時だけ保留を解いて、書き直した本体のdigestを返します
 #   ]
-#   引数: [name: 復旧するセーブ名（String）]
+#   引数: [
+#     name: 復旧するセーブ名（String）
+#     expected_digest: 利用者が確認画面で見た候補のdigest。空文字なら一致しません（String）
+#   ]
 #   戻り値: [result: 成功時はok・generation・digest。失敗時はok=false・error・message（Dictionary）]
 # }
-func restore_profile(name: String) -> Dictionary:
+func restore_profile(name: String, expected_digest: String) -> Dictionary:
 	var loaded := load_profile(name)
 	if loaded["ok"]:
 		return {"ok": false, "error": "not_corrupt", "message": "セーブは壊れていないため、復旧は不要です。"}
@@ -207,6 +211,9 @@ func restore_profile(name: String) -> Dictionary:
 	if str(loaded.get("broken_path", "")).is_empty() or FileAccess.file_exists(state_path):
 		return {"ok": false, "error": "quarantine_failed", "message": "壊れたセーブを退避できなかったため、復旧しません。"}
 	var candidate: Dictionary = loaded["candidate"]
+	# 確認画面の後に世代が消えたり置き換わったりした時は、見ていない記録を書き戻さないよう止めます。
+	if str(candidate.get("digest", "")) != expected_digest:
+		return {"ok": false, "error": "candidate_changed", "message": "確認した記録が変わりました。もう一度選んでください。"}
 	var written := Documents.write_atomic(state_path, candidate["value"])
 	if not written["ok"]:
 		return written

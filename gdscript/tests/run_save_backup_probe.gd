@@ -29,7 +29,7 @@ func _initialize() -> void:
 			"names":
 				results.append(store.list_profiles())
 			"restore":
-				results.append(store.restore_profile(request["name"]))
+				results.append(store.restore_profile(request["name"], action.get("expected", "")))
 	print("KADOKA_SAVE_BACKUP_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(results)))
 	quit(0)
 
