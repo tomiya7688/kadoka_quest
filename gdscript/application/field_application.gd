@@ -45,6 +45,7 @@ const RosterView = preload("res://ui/roster_view.gd")
 const InventoryView = preload("res://ui/inventory_view.gd")
 const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
+const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -591,7 +592,11 @@ func open_shop(shop_id: String) -> bool:
 		return false
 	chrome.close_menu()
 	chrome.dialogue.hide()
-	shop_view.configure(Inventory.new(persistence.store, persistence.profile_name), repository.root, found["shop"])
+	shop_view.configure(
+		Inventory.new(persistence.store, persistence.profile_name),
+		ItemNameRepository.load_names(repository.root),
+		found["shop"]
+	)
 	shop_view.refresh()
 	shop_view.show()
 	shop_view.item_list.grab_focus.call_deferred()

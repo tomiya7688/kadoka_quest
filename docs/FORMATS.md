@@ -382,6 +382,20 @@ Godot版が、イベントのマスに描く絵です。
 
 詳細は[GDScript地図の目印設計](GDScript地図の目印設計.md)です。
 
+## GDScript版の利用者設定
+
+`user://settings.json` は、セーブとは別に保存する利用者の設定です。検査では、環境変数 `KADOKA_GDSCRIPT_SETTINGS_PATH` の絶対パスに変えられます。
+
+```json
+{"volume": 100, "screen": "window"}
+```
+
+- `volume` は全体の音量で、0以上100以下の整数です。
+- `screen` は `window`（ウィンドウ）か `fullscreen`（全画面）です。
+- 欠けた値、型の違う値、範囲外の値は、その項目だけ既定値に戻します。ファイルが無い時や壊れている時は、全項目を既定値にします。
+
+詳細は[GDScript設定保存設計](GDScript設定保存設計.md)と[GDScript設定画面設計](GDScript設定画面設計.md)です。
+
 ## Named save data
 
 ```text
