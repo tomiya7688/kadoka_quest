@@ -31,14 +31,17 @@ static func configured_path() -> String:
 # {
 #   責務: [load_settings: 設定ファイルを読み、範囲外や壊れた値を既定値へ戻して返します]
 #   処理: [
-#     1: 設定ファイルを読みます
-#     2: 無い・読めない・壊れたJSONの場合は既定値を返します
-#     3: 読めた値は正規化して返します
+#     1: 保存の途中で本体だけが消えた時は、書き終えた一時ファイルを戻します
+#     2: 設定ファイルを読みます
+#     3: 無い・読めない・壊れたJSONの場合は既定値を返します
+#     4: 読めた値は正規化して返します
 #   ]
 #   引数: [path: 設定ファイルのパス（String）]
 #   戻り値: [result: okと検証済みのsettings、失敗時はerror（Dictionary）]
 # }
 static func load_settings(path: String = SETTINGS_PATH) -> Dictionary:
+	# 読む前に戻すことで、置き換えの途中で止まった設定も次の起動で読めるようにします。
+	Documents.recover_interrupted(path)
 	var result := Documents.read_object(path)
 	if not result["ok"]:
 		return {"ok": false, "error": result["error"], "settings": Contract.defaults()}

@@ -45,8 +45,9 @@ func read_state(profile_path: String) -> Dictionary:
 #   責務: [read_items: items/items.jsonを読みます。リンクと欠落は理由を返し、ファイルは作成しません]
 #   処理: [
 #     1: items/items.jsonがリンクなら拒否します
-#     2: items/items.jsonを読みます
-#     3: ファイルがなければmissing_itemsで理由を返します
+#     2: 保存の途中で本体だけが消えた時は、書き終えた一時ファイルを戻します
+#     3: items/items.jsonを読みます
+#     4: ファイルがなければmissing_itemsで理由を返します
 #   ]
 #   引数: [profile_path: セーブフォルダのパス（String）]
 #   戻り値: [result: 成功時はokとvalueとdigest、失敗時はokとerrorとmessage（Dictionary）]
@@ -56,7 +57,10 @@ func read_items(profile_path: String) -> Dictionary:
 	var folder := DirAccess.open(profile_path.path_join("items"))
 	if folder != null and folder.is_link("items.json"):
 		return {"ok": false, "error": "linked_profile", "message": "リンクされた保存データは使用できません。"}
-	var read := Documents.read_object(profile_path.path_join("items/items.json"))
+	var items_path := profile_path.path_join("items/items.json")
+	# 読む前に戻すことで、Windowsの置き換えの途中で止まった所持品も続きから読めるようにします。
+	Documents.recover_interrupted(items_path)
+	var read := Documents.read_object(items_path)
 	# 欠落を初期値で補うと所持品が消えたように見えるため、独立した理由として返します。
 	if not read["ok"] and read["error"] == "not_found":
 		return {"ok": false, "error": "missing_items", "message": "所持品ファイルがありません: items/items.json"}
