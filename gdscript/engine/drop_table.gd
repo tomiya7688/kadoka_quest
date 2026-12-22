@@ -6,6 +6,8 @@
 extends RefCounted
 
 const DROPS_PATH := "data/items/drops.json"
+# 所持金の上限は所持品の契約と同じ値を使い、二重に書きません。
+const Contract = preload("res://engine/inventory_contract.gd")
 
 
 # {
@@ -14,7 +16,7 @@ const DROPS_PATH := "data/items/drops.json"
 #     1: tablesの種族ごとに、配列の表だけを残します
 #     2: 表の各行は、辞書でitem_idが空でなくchanceが0より大きいものだけを残します
 #     3: fixedは、辞書でitem_idが空でなくamountが1以上のものだけを残します
-#     4: goldは、種族idが空でなく有限で小数部のない1以上の数だけを残します
+#     4: goldは、種族idが空でなく有限で小数部のない1以上の数で、所持金の上限（inventory_contractのMAX_GOLD）以下のものだけを残します。上限を超える行は除きます
 #   ]
 #   引数: [document: drops.jsonの内容（Dictionary）]
 #   戻り値: [result: tables（種族idから行の配列への辞書）、fixed（item_idとamountの配列）、gold（種族idから所持金（int）への辞書）を持つDictionary]
@@ -48,7 +50,7 @@ static func parse(document: Dictionary) -> Dictionary:
 			var amount: Variant = reward.get("amount")
 			if item_id is String and not item_id.is_empty() and (amount is int or amount is float) and int(amount) > 0:
 				fixed.append({"item_id": item_id, "amount": int(amount)})
-	# 金額は、種族idが空でなく有限で小数部のない1以上の数だけ残します。
+	# 金額は、種族idが空でなく有限で小数部のない1以上の数で、上限以下のものだけ残します。上限の比較は整数へ変換する前にfloatで行います。
 	var gold := {}
 	var raw_gold: Variant = document.get("gold", {})
 	if raw_gold is Dictionary:
@@ -61,6 +63,7 @@ static func parse(document: Dictionary) -> Dictionary:
 				and is_finite(float(amount))
 				and float(amount) == floorf(float(amount))
 				and float(amount) >= 1.0
+				and float(amount) <= float(Contract.MAX_GOLD)
 			):
 				gold[species_id] = int(amount)
 	return {"tables": tables, "fixed": fixed, "gold": gold}

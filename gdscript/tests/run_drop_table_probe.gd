@@ -97,12 +97,25 @@ func _check_malformed_rows() -> void:
 			"bad": "not-an-array",
 		},
 		"fixed": [{"item_id": "pear", "amount": 0}, {"item_id": "pear", "amount": 2}, "pear"],
-		"gold": {"slime": 4, "ghost": 2.0, "": 3, "bad": 0, "frac": 1.5, "str": "5", "neg": -2},
+		"gold":
+		{
+			"slime": 4,
+			"ghost": 2.0,
+			"": 3,
+			"bad": 0,
+			"frac": 1.5,
+			"str": "5",
+			"neg": -2,
+			"limit": 9999999,
+			"over": 10000000,
+			"huge": 9.0e18,
+			"giant": 1e30,
+		},
 	}
 	var parsed: Dictionary = DropTable.parse(document)
 	_check(parsed["tables"] == {"slime": [{"item_id": "apple", "chance": 0.2}]}, "不正な行を除いた表になる: " + str(parsed["tables"]))
 	_check(parsed["fixed"] == [{"item_id": "pear", "amount": 2}], "不正な固定の報酬を除く: " + str(parsed["fixed"]))
-	_check(parsed["gold"] == {"slime": 4, "ghost": 2}, "所持金は整数の1以上だけ残る: " + str(parsed["gold"]))
+	_check(parsed["gold"] == {"slime": 4, "ghost": 2, "limit": 9999999}, "所持金は整数の1以上で上限以下だけ残る: " + str(parsed["gold"]))
 
 
 # {
