@@ -1,13 +1,16 @@
 # {
-#   責務: [title_view: タイトル画面の「つづきから・はじめから・おわる」とセーブ選択・セーブ名入力を白黒の枠で表示し、利用者の選択をシグナルで返します。保存やセーブ名の検査は行いません]
+#   責務: [title_view: タイトル画面の「つづきから・はじめから・せってい・おわる」とセーブ選択・セーブ名入力・設定を白黒の枠で表示し、利用者の選択をシグナルで返します。保存やセーブ名の検査は行いません]
 #   フィールド: [
 #     logo: ゲーム名を48pxで表示するLabel
-#     home: つづきから・はじめから・おわるを並べる最初の操作枠
+#     home: つづきから・はじめから・せってい・おわるを並べる最初の操作枠
 #     profiles: 保存済みセーブの一覧と決定ボタンを持つ操作枠
 #     new_game: 新しいセーブ名を入力する操作枠
+#     settings_panel: 音量・画面などの設定を表示する操作枠
+#     settings_view: 設定画面の部品（SettingsView）
 #     message: 選択結果や拒否理由を補助色で表示するLabel
 #     continue_button: セーブ一覧を開くボタン。セーブがない場合は無効です
 #     new_button: セーブ名入力を開くボタン
+#     settings_button: 設定画面を開くボタン
 #     quit_button: ゲームの終了を要求するボタン
 #     profile_list: 保存済みセーブ名を選ぶItemList
 #     name_input: 新しいセーブ名を入力するLineEdit
@@ -18,24 +21,34 @@
 #     recover_button: 直前の記録から再開を要求するボタン
 #     recovery_back: 復旧の確認を取り消して一覧へ戻るボタン。最初のフォーカス先です
 #     recovery_name: 復旧の確認中のセーブ名（String）
-#     page: 表示中の操作枠の名前。home・profiles・new・recoveryのいずれかです
+#     page: 表示中の操作枠の名前。home・profiles・new・recovery・settingsのいずれかです
 #   ]
 # }
 extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
+const SettingsView = preload("res://ui/settings_view.gd")
 signal continue_requested(name: String)
 signal new_requested(name: String)
 signal recover_requested(name: String)
 signal quit_requested
+signal settings_requested
+signal settings_volume_changed(volume: int)
+signal settings_screen_changed(screen: String)
+signal settings_save_requested
+signal settings_cancel_requested
+signal settings_reset_requested
 var logo: Label
 var home: PanelContainer
 var profiles: PanelContainer
 var new_game: PanelContainer
+var settings_panel: PanelContainer
+var settings_view: SettingsView
 var recovery: PanelContainer
 var message: Label
 var continue_button: Button
 var new_button: Button
+var settings_button: Button
 var quit_button: Button
 var profile_list: ItemList
 var name_input: LineEdit
@@ -49,10 +62,10 @@ var page := "home"
 
 
 # {
-#   責務: [_ready: ゲーム名・三つの操作枠・結果欄を960×540の基準画面へ配置し、最初の操作枠を表示します]
+#   責務: [_ready: ゲーム名・五つの操作枠（ホーム・セーブ一覧・セーブ名入力・復旧・設定）・結果欄を960×540の基準画面へ配置し、最初の操作枠を表示します]
 #   処理: [
 #     1: 画面全体へ広げ、ゲーム名と補助の見出しを上部中央へ置きます
-#     2: 最初の操作枠・セーブ一覧・セーブ名入力の三枠を同じ位置へ作ります
+#     2: 最初の操作枠・セーブ一覧・セーブ名入力・復旧・設定の枠を同じ位置へ作ります
 #     3: 結果欄を下部へ置き、最初の操作枠を表示します
 #   ]
 #   引数: []
@@ -85,6 +98,7 @@ func _ready() -> void:
 	_build_profiles()
 	_build_new_game()
 	_build_recovery()
+	_build_settings()
 	# 結果欄は操作説明と拒否理由だけを表示し、保存先のパスなど開発用情報は出しません。
 	message = Label.new()
 	message.add_theme_color_override("font_color", Style.MUTED)
@@ -100,8 +114,11 @@ func _ready() -> void:
 
 
 # {
-#   責務: [_build_home: つづきから・はじめから・おわるの三つのボタンを持つ最初の操作枠を作ります]
-#   処理: [1: 中央の枠へ三つのボタンを縦に並べ、押下時の画面切替と終了要求を接続します]
+#   責務: [_build_home: つづきから・はじめから・せってい・おわるの四つのボタンを持つ最初の操作枠を作ります]
+#   処理: [
+#     1: 中央の枠へ四つのボタンを縦に並べ、押下時の画面切替と終了要求を接続します
+#     2: フォーカスの循環は、押せるボタンだけで作ります
+#   ]
 #   引数: []
 #   戻り値: [result: なし]
 # }
@@ -113,11 +130,31 @@ func _build_home() -> void:
 	continue_button.pressed.connect(func(): open_page("profiles"))
 	new_button = Style.button("はじめから")
 	new_button.pressed.connect(func(): open_page("new"))
+	settings_button = Style.button("せってい")
+	settings_button.pressed.connect(func(): settings_requested.emit())
 	quit_button = Style.button("おわる")
 	quit_button.pressed.connect(func(): quit_requested.emit())
-	for button in [continue_button, new_button, quit_button]:
+	for button in [continue_button, new_button, settings_button, quit_button]:
 		column.add_child(button)
-	Style.cycle_focus([continue_button, new_button, quit_button])
+	_cycle_home()
+
+
+# {
+#   責務: [_cycle_home: 最初の操作枠のうち押せるボタンだけで、Tabと矢印のフォーカス循環を作り直します]
+#   処理: [
+#     1: 無効なボタン（セーブが無い時のつづきから）を循環から外します
+#     2: 残ったボタンを順番どおりに循環させます
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _cycle_home() -> void:
+	# 押せないボタン（セーブが無い時のつづきから）を循環に入れると、Tabでフォーカスが止まるため外します。
+	var controls: Array[Control] = []
+	for button: Button in [continue_button, new_button, settings_button, quit_button]:
+		if not button.disabled:
+			controls.append(button)
+	Style.cycle_focus(controls)
 
 
 # {
@@ -214,6 +251,27 @@ func _build_recovery() -> void:
 
 
 # {
+#   責務: [_build_settings: 設定画面を中央の枠に作り、設定部品の通知を設定画面の要求シグナルへ中継します]
+#   処理: [
+#     1: 幅520の枠を作り、設定部品を入れます
+#     2: 音量・画面の変更、保存・既定値・やめるの通知を、同じ名前の要求シグナルへ接続します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _build_settings() -> void:
+	settings_panel = _centered_panel(520, 0)
+	settings_view = SettingsView.new()
+	settings_panel.add_child(settings_view)
+	# 設定部品の通知はタイトル画面の要求として外へ渡します。部品はファイルや音声に直接触れないためです。
+	settings_view.volume_changed.connect(settings_volume_changed.emit)
+	settings_view.screen_changed.connect(settings_screen_changed.emit)
+	settings_view.save_requested.connect(settings_save_requested.emit)
+	settings_view.cancel_requested.connect(settings_cancel_requested.emit)
+	settings_view.reset_requested.connect(settings_reset_requested.emit)
+
+
+# {
 #   責務: [_centered_panel: ゲーム名の下へ、指定した幅の黒地白枠の操作枠を中央揃えで作ります]
 #   処理: [1: PanelContainerを中央基準で配置し、高さ0の指定では内容に合わせて下へ伸ばします]
 #   引数: [
@@ -240,7 +298,7 @@ func _centered_panel(width: int, height: int) -> PanelContainer:
 #   責務: [show_profiles: 呼出元が読んだセーブ名を一覧へ表示し、セーブがない場合は「つづきから」を無効にします]
 #   処理: [
 #     1: セーブ名を一覧へ入れ直し、先頭を選択します
-#     2: セーブの有無で「つづきから」の有効状態を切り替え、表示中の枠のフォーカスを選び直します
+#     2: セーブの有無で「つづきから」の有効状態を切り替え、フォーカスの循環と表示中の枠のフォーカスを選び直します
 #   ]
 #   引数: [names: 保存先から読んだセーブ名の一覧（Array）]
 #   戻り値: [result: なし]
@@ -254,6 +312,7 @@ func show_profiles(names: Array) -> void:
 	# 開けるセーブがないときは、押しても空の一覧になる操作を選ばせません。
 	continue_button.disabled = profile_list.item_count == 0
 	continue_button.focus_mode = Control.FOCUS_NONE if continue_button.disabled else Control.FOCUS_ALL
+	_cycle_home()
 	open_page(page)
 
 
@@ -288,12 +347,12 @@ func show_message(text: String) -> void:
 
 
 # {
-#   責務: [open_page: home・profiles・new・recoveryのうち指定した操作枠だけを表示し、その枠の最初の操作へフォーカスを移します]
+#   責務: [open_page: home・profiles・new・recovery・settingsのうち指定した操作枠だけを表示し、その枠の最初の操作へフォーカスを移します]
 #   処理: [
 #     1: 指定外の操作枠を隠し、指定した枠を表示します
 #     2: 枠ごとの最初の操作へフォーカスし、操作説明を結果欄へ表示します
 #   ]
-#   引数: [name: 表示する操作枠の名前。home・profiles・new・recoveryのいずれかです]
+#   引数: [name: 表示する操作枠の名前。home・profiles・new・recovery・settingsのいずれかです]
 #   戻り値: [result: なし]
 # }
 func open_page(name: String) -> void:
@@ -302,6 +361,7 @@ func open_page(name: String) -> void:
 	profiles.visible = name == "profiles"
 	new_game.visible = name == "new"
 	recovery.visible = name == "recovery"
+	settings_panel.visible = name == "settings"
 	match name:
 		"recovery":
 			# 壊れたセーブは既定で戻る側を選び、誤って再開を押さないようにします。
@@ -319,6 +379,9 @@ func open_page(name: String) -> void:
 			name_input.clear()
 			name_input.grab_focus.call_deferred()
 			show_message("セーブ名を入力して Enter を押してください。Esc でもどります。")
+		"settings":
+			settings_view.focus_first()
+			show_message("矢印で音量を変え、Tab で選び、Enter で決定してください。Esc でやめます。")
 
 
 # {
@@ -347,15 +410,22 @@ func request_new() -> void:
 
 
 # {
-#   責務: [handle_key: タイトル画面のEscで、復旧の確認からはセーブ一覧へ、その他の操作枠からは最初の操作枠へ戻ります]
+#   責務: [handle_key: タイトル画面のキー入力を処理します。Escは復旧の確認からセーブ一覧へ、設定画面からは「やめる」と同じ要求へ、その他の操作枠からは最初の操作枠へ戻します]
 #   処理: [
-#     1: 押されたEscだけを処理し、最初の操作枠を表示中なら何もしません
-#     2: 復旧の確認を表示中ならセーブ一覧へ、それ以外の操作枠ならhomeへ切り替えます
+#     1: 設定画面では、Escを「やめる」の要求にし、左右キーは音量の変更へ渡します
+#     2: 最初の操作枠を表示中なら何もしません
+#     3: 復旧の確認を表示中ならセーブ一覧へ、それ以外の操作枠ならhomeへ切り替えます
 #   ]
 #   引数: [event: タイトル画面へ届いたキー入力（InputEventKey）]
 #   戻り値: [result: このキーをタイトル画面で処理した場合はtrue]
 # }
 func handle_key(event: InputEventKey) -> bool:
+	if page == "settings":
+		# 設定を元に戻すのは申込み先（アプリケーション）の仕事なので、ここではやめるの要求だけを出します。
+		if event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			settings_cancel_requested.emit()
+			return true
+		return settings_view.handle_key(event)
 	if not event.pressed or event.echo or event.physical_keycode != KEY_ESCAPE or page == "home":
 		return false
 	# 壊れたセーブの確認は一覧から開いたものなので、Escも一覧へ戻します。
