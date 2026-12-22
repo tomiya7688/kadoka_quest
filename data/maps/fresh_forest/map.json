@@ -1636,6 +1636,7 @@
     },
     {
       "id": "ghost_home_note",
+      "marker": "note",
       "x": 20,
       "y": 26,
       "type": "message",
@@ -1644,6 +1645,7 @@
     },
     {
       "id": "ghost_home_rock",
+      "marker": "rock",
       "x": 22,
       "y": 27,
       "type": "transition",

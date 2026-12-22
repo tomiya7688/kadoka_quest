@@ -14,6 +14,7 @@
       "x": 30,
       "y": 10,
       "type": "open_simulation_manager",
+      "marker": "terminal",
       "blocking": true,
       "text": "模擬戦受付を開きます。専用個体の作成・取込・編成ができます。"
     }
