@@ -4,5 +4,6 @@
       {"item_id": "apple", "chance": 0.3}
     ]
   },
-  "fixed": []
+  "fixed": [],
+  "gold": {"slime": 4, "ghost": 8, "kadoka": 8, "maru": 8}
 }

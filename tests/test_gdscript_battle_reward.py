@@ -50,9 +50,11 @@ class BattleRewardGodotTests(unittest.TestCase):
     # }
     def test_reward_only_on_victory_once(self):
         manager = SaveDataManager(self.saves)
-        for name in ("hit", "miss", "missing", "defeat", "fixed"):
+        for name in ("hit", "miss", "missing", "defeat", "fixed", "gold", "gold_defeat", "write_fail"):
             manager.create(name)
             self.items(name).write_text('{"schema_version": 1, "items": {}}', encoding="utf-8")
+        # write_fail: 書込みが失敗する勝利の前後で、items.jsonのバイト列が変わらないことを確かめるため、先に記録します。
+        write_fail_before = self.items("write_fail").read_bytes()
         imported = subprocess.run(
             [str(fixture.GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--editor", "--import", "--quit"],
             cwd=self.content,
@@ -100,6 +102,11 @@ class BattleRewardGodotTests(unittest.TestCase):
         self.assertEqual(json.loads(self.items("defeat").read_text(encoding="utf-8"))["items"].get("apple", 0), 0)
         # fixed: 勝利時の固定の報酬として梨が2個保存されている
         self.assertEqual(json.loads(self.items("fixed").read_text(encoding="utf-8"))["items"]["pear"], 2)
+        # write_fail: 書込みが失敗した勝利では、items.jsonのバイト列が変わりません（道具と所持金の不増加はprobeで検査）
+        self.assertEqual(self.items("write_fail").read_bytes(), write_fail_before)
+        # gold: 勝利で敵の種族の所持金が1回だけ入り、敗北（gold_defeat）では増えない
+        self.assertEqual(json.loads(self.items("gold").read_text(encoding="utf-8"))["gold"], 4)
+        self.assertEqual(json.loads(self.items("gold_defeat").read_text(encoding="utf-8")).get("gold", 0), 0)
 
 
 if __name__ == "__main__":
