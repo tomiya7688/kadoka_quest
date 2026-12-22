@@ -5,6 +5,7 @@
 extends SceneTree
 
 const SaveStore = preload("res://data/field_save_store.gd")
+const TitleApplication = preload("res://application/title_application.gd")
 const TitleScene = preload("res://scenes/title.tscn")
 var failures: PackedStringArray = []
 
@@ -35,6 +36,13 @@ func _run() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	var mode: String = arguments[0] if arguments.size() == 1 else ""
 	var save_root := OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT")
+	# 復旧の検査は専用のセーブ群を使うため、一覧の固定件数を前提にする検査は行いません。
+	if mode == "recover":
+		await _run_recovery(save_root)
+		return
+	if mode == "stale":
+		await _run_stale(save_root)
+		return
 	_check_store(save_root)
 	var title = TitleScene.instantiate()
 	root.add_child(title)
@@ -162,6 +170,125 @@ func _check_rejections(title: Control) -> void:
 	_check(not title.continue_game("missing"), "一覧にないセーブでの再開を拒否")
 	_check(title.view.message.text.begins_with("この冒険は開けません"), "再開の拒否理由を一覧の読み直し後も表示")
 	_check(title.field == null, "拒否した要求ではフィールドを作らない")
+
+
+# {
+#   責務: [_run_recovery: 壊れたセーブの復旧を、候補のない破損・確認ページのEsc/もどる・再開の順に実Godotで検証します]
+#   処理: [
+#     1: タイトル画面を起動し、一覧を開いて候補のない破損セーブを選び、専用の文とタイトルへの残留を確認します
+#     2: 直前の記録がある破損セーブの確認ページを確認し、Escともどるではstate.jsonを作らず一覧へ戻ることを確認します
+#     3: 確認ページの再開ボタンで復旧し、フィールドへ切り替わり本体が直前の記録になることを確認します
+#     4: 失敗一覧を出力して終了します
+#   ]
+#   引数: [save_root: Pythonテストが作った専用の一時保存先の絶対パス（String）]
+#   戻り値: [result: なし]
+# }
+func _run_recovery(save_root: String) -> void:
+	_check_time_format()
+	var title = TitleScene.instantiate()
+	root.add_child(title)
+	current_scene = title
+	await process_frame
+	await process_frame
+	var view: Control = title.view
+	_check(view != null, "復旧の検査でタイトル画面を表示")
+	if view == null:
+		_finish()
+		return
+	_check_layout(view)
+	var broken_path := save_root.path_join("候補なし").path_join("state.json")
+	view.open_page("profiles")
+	_check(not title.continue_game("候補なし"), "候補のない破損セーブは開かない")
+	_check(view.message.text.begins_with("この冒険は壊れていて、戻せる記録がありません"), "候補のない破損は専用の文を表示")
+	_check(not FileAccess.file_exists(broken_path) and FileAccess.file_exists(broken_path + ".broken"), "候補のない破損は本体を退避のみ")
+	view.open_page("profiles")
+	var state_path := save_root.path_join("復旧する").path_join("state.json")
+	_check(not title.continue_game("復旧する") and view.page == "recovery", "直前の記録がある破損は復旧の確認ページを出す")
+	_check(view.recovery.visible and not view.profiles.visible, "確認ページだけを表示")
+	_check(view.recovery_text.text.contains("2026-01-02 03:04"), "置き換わった日時を端末の現地時刻で表示")
+	_check(view.recovery_text.text.contains("より前に保存した記録から再開できます"), "確認ページは日時より前の記録だと説明")
+	_check(view.recovery_text.text.contains("所持品と仲間の記録は、今のままです"), "戻る範囲を確認ページに表示")
+	await process_frame
+	_check(view.recovery_back.has_focus(), "確認ページの最初のフォーカスはもどる")
+	var escape := InputEventKey.new()
+	escape.pressed = true
+	escape.physical_keycode = KEY_ESCAPE
+	_check(view.handle_key(escape) and view.profiles.visible and not view.recovery.visible, "確認ページのEscで一覧へ戻る")
+	_check(not FileAccess.file_exists(state_path), "Escでは本体を書き戻さない")
+	_check(not title.continue_game("復旧する") and view.recovery.visible, "一覧から再び確認ページを出す")
+	view.recovery_back.pressed.emit()
+	await process_frame
+	_check(view.profiles.visible and not view.recovery.visible, "もどるで一覧へ戻る")
+	_check(not FileAccess.file_exists(state_path), "もどるでは本体を書き戻さない")
+	_check(not title.continue_game("復旧する") and view.recovery.visible, "もどる後にもう一度確認ページを出す")
+	view.recover_button.pressed.emit()
+	await process_frame
+	await process_frame
+	var field: Node = current_scene
+	_check(field != null and field.name == "FieldApplication", "復旧後は現在の画面がフィールド")
+	_check(field != null and field.get("profile_name") == "復旧する", "復旧したセーブ名でフィールドを開く")
+	var restored: Variant = JSON.parse_string(FileAccess.get_file_as_string(state_path))
+	_check(restored is Dictionary and restored.get("marker") == 2, "本体が直前の世代の内容になる")
+	_finish()
+
+
+# {
+#   責務: [_check_time_format: 確認画面の日時を、端末の時差に依存せず「現地時刻（UTC±HH:MM）」の形で整えることを検査します]
+#   処理: [
+#     1: 2026-01-01 00:00 UTCを、時差540・-210・0・-300分で整えた結果が期待どおりかを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _check_time_format() -> void:
+	var base := 1767225600
+	_check(TitleApplication._format_time(base, 540) == "2026-01-01 09:00（UTC+09:00）", "時差+9時間を+09:00で表示")
+	_check(TitleApplication._format_time(base, -210) == "2025-12-31 20:30（UTC-03:30）", "負の時差を-03:30で表示")
+	_check(TitleApplication._format_time(base, 0) == "2026-01-01 00:00（UTC+00:00）", "時差0を+00:00で表示")
+	_check(TitleApplication._format_time(base, -300) == "2025-12-31 19:00（UTC-05:00）", "時差-5時間を-05:00で表示")
+
+
+# {
+#   責務: [_run_stale: 確認後に直前の記録が変わった時は復旧を拒否し、選び直すと残っている記録で復旧できることを実Godotで検証します]
+#   処理: [
+#     1: 直前の記録がある破損セーブの確認ページを出し、その後に直前の世代を消します
+#     2: 復旧を押すと本体を作らず一覧へ戻り、変わったことを表示することを確認します
+#     3: 選び直すと残っている世代で復旧し、フィールドへ切り替わることを確認します
+#   ]
+#   引数: [save_root: Pythonテストが作った専用の一時保存先の絶対パス（String）]
+#   戻り値: [result: なし]
+# }
+func _run_stale(save_root: String) -> void:
+	var title = TitleScene.instantiate()
+	root.add_child(title)
+	current_scene = title
+	await process_frame
+	await process_frame
+	var view: Control = title.view
+	_check(view != null, "確認の変化の検査でタイトル画面を表示")
+	if view == null:
+		_finish()
+		return
+	var profile_path := save_root.path_join("復旧する")
+	var state_path := profile_path.path_join("state.json")
+	view.open_page("profiles")
+	_check(not title.continue_game("復旧する") and view.page == "recovery", "直前の記録がある破損は確認ページを出す")
+	# 確認の後に直前の世代が消えた状況を再現します。
+	DirAccess.remove_absolute(profile_path.path_join("backups").path_join("state.1.json"))
+	view.recover_button.pressed.emit()
+	await process_frame
+	await process_frame
+	_check(not FileAccess.file_exists(state_path), "確認した記録が変わった時は本体を作らない")
+	_check(view.profiles.visible and view.message.text.contains("確認した記録が変わりました"), "一覧へ戻り、記録が変わったことを表示")
+	_check(not title.continue_game("復旧する") and view.page == "recovery", "選び直すと残っている世代を確認ページに出す")
+	view.recover_button.pressed.emit()
+	await process_frame
+	await process_frame
+	var field: Node = current_scene
+	_check(field != null and field.name == "FieldApplication", "選び直した記録で復旧しフィールドを開く")
+	var restored: Variant = JSON.parse_string(FileAccess.get_file_as_string(state_path))
+	_check(restored is Dictionary and restored.get("marker") == 1, "本体が残っていた世代の内容になる")
+	_finish()
 
 
 # {

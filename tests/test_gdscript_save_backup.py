@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,7 +187,15 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         try:
             (self.profile / "backups").symlink_to(outside, target_is_directory=True)
         except OSError as error:
-            self.skipTest(f"Directory symlinks unavailable: {error}")
+            # Windowsの既定権限ではシンボリックリンクを作れないため、権限の要らないジャンクションで同じリンク先を作ります。
+            try:
+                subprocess.run(
+                    ["cmd", "/c", "mklink", "/J", str(self.profile / "backups"), str(outside)],
+                    check=True,
+                    capture_output=True,
+                )
+            except (OSError, subprocess.CalledProcessError):
+                self.skipTest(f"Directory links unavailable: {error}")
         before = {file.name: file.read_bytes() for file in outside.iterdir()}
         state = (self.profile / "state.json").read_bytes()
         result = self.run_actions(*self.saves(2))[0]
@@ -206,6 +216,222 @@ class GDScriptSaveBackupTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["value"]["mod_extra"], {"x": 1})
         self.assertFalse((self.profile / "state.json.broken").exists())
+
+    # {
+    #   責務: [test_restore_writes_latest_generation_and_keeps_broken_and_generations: 壊れた本体を直前の世代で復旧し、.brokenと世代のバイト列を変えないことを検査します]
+    #   処理: [
+    #     1: 3回保存後に本体を壊し、読込と復旧を同じprobeで行います
+    #     2: 直前の世代の値が本体になり、digestが書いたファイルと一致し、.brokenと世代が変わらないことを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_writes_latest_generation_and_keeps_broken_and_generations(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        generations_before = {path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}
+        results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)})
+        self.assertEqual(results[0]["error"], "corrupt")
+        self.assertIsInstance(results[0]["candidate"]["replaced_at"], int)
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(results[1]["generation"], 1)
+        state_bytes = (self.profile / "state.json").read_bytes()
+        self.assertEqual(json.loads(state_bytes.decode("utf-8"))["marker"], 2)
+        self.assertEqual(results[1]["digest"], hashlib.sha256(state_bytes).hexdigest())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+        self.assertEqual({path.name: path.read_bytes() for path in (self.profile / "backups").iterdir()}, generations_before)
+
+    # {
+    #   責務: [test_restored_profile_accepts_save_in_same_and_new_instance: 復旧後は同じインスタンスでも新しいインスタンスでも保存できることを検査します]
+    #   処理: [
+    #     1: 同じprobeで復旧し、続けて保存と読込を行います
+    #     2: 別のprobeで読込と保存を行い、復旧後の値の上に保存できることを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restored_profile_accepts_save_in_same_and_new_instance(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        results = self.run_actions(
+            {"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)}, *self.saves(9), {"kind": "load"}
+        )
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertTrue(results[2]["ok"], results[2])
+        self.assertEqual(results[3]["value"]["marker"], 9)
+        reopened = self.run_actions({"kind": "load"}, *self.saves(10), {"kind": "load"})
+        self.assertTrue(reopened[0]["ok"], reopened[0])
+        self.assertEqual(reopened[0]["value"]["marker"], 9)
+        self.assertTrue(reopened[1]["ok"], reopened[1])
+        self.assertEqual(reopened[2]["value"]["marker"], 10)
+
+    # {
+    #   責務: [test_restore_uses_second_generation_when_newest_is_also_corrupt: 最新の世代も壊れていれば二番目の世代で復旧することを検査します]
+    #   処理: [1: 本体と最新世代を壊し、読込と復旧を行って、二番目の世代の値になることを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_uses_second_generation_when_newest_is_also_corrupt(self) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        (self.profile / "backups" / "state.1.json").write_text("{broken", encoding="utf-8")
+        results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(2)})
+        self.assertEqual(results[0]["candidate"]["generation"], 2)
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(results[1]["generation"], 2)
+        self.assertEqual(json.loads((self.profile / "state.json").read_text(encoding="utf-8"))["marker"], 1)
+
+    # {
+    #   責務: [test_restore_refuses_healthy_profile_without_changing_files: 正常なセーブへの復旧を拒否し、ファイルを変えないことを検査します]
+    #   処理: [1: 一件保存したセーブへ復旧を要求し、not_corruptと本体のバイト列の不変を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_refuses_healthy_profile_without_changing_files(self) -> None:
+        self.run_actions(*self.saves(1))
+        before = (self.profile / "state.json").read_bytes()
+        result = self.run_actions({"kind": "restore"})[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "not_corrupt")
+        self.assertEqual((self.profile / "state.json").read_bytes(), before)
+        self.assertFalse((self.profile / "state.json.broken").exists())
+
+    # {
+    #   責務: [test_restore_without_generation_writes_nothing: 候補の無い破損では本体を作らず、退避ファイルを残すことを検査します]
+    #   処理: [1: 世代の無い破損本体へ復旧を要求し、no_generationとstate.jsonが作られないことを確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_restore_without_generation_writes_nothing(self) -> None:
+        self.profile.mkdir(parents=True)
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        result = self.run_actions({"kind": "restore"})[0]
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "no_generation")
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+
+    # {
+    #   責務: [test_replaced_at_is_the_overwriting_save_time: 世代の置換時刻が、中身を保存した時刻ではなく上書きした保存の時刻であることを検査します]
+    #   処理: [
+    #     1: 1回目の保存後に本体の更新時刻を過去へ変え、2回目の保存の直前の時刻を控えます
+    #     2: 2回目の保存後に本体を壊して読込み、候補の置換時刻が控えた時刻の2秒前以降で、候補の中身が1回目の値であることを確認します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_replaced_at_is_the_overwriting_save_time(self) -> None:
+        self.run_actions(*self.saves(1))
+        old = time.mktime((2026, 1, 2, 3, 4, 5, 0, 0, -1))
+        os.utime(self.profile / "state.json", (old, old))
+        before_second_save = time.time()
+        self.run_actions(*self.saves(2))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        result = self.run_actions({"kind": "load"})[0]
+        candidate = result["candidate"]
+        self.assertEqual(candidate["value"]["marker"], 1)
+        self.assertGreaterEqual(candidate["replaced_at"], int(before_second_save) - 2)
+        self.assertGreater(candidate["replaced_at"], int(old))
+
+    # Windowsの共有違反だけで起きる退避失敗のため、Windows以外では検査そのものを定義しません。
+    if os.name == "nt":
+        # {
+        #   責務: [test_quarantine_failure_keeps_files_and_restore_retries_after_close: Windowsで本体を退避できない時に上書きせず、閉じた後の復旧が成功することを検査します]
+        #   処理: [
+        #     1: 本体を開いたままの状態で読込と復旧を行い、退避先が空、quarantine_failed、保存先の全ファイルの不変を確認します
+        #     2: 本体を閉じてから復旧を行い、成功することを確認します
+        #   ]
+        #   引数: [self: テストケース]
+        #   戻り値: [result: なし（None）]
+        # }
+        def test_quarantine_failure_keeps_files_and_restore_retries_after_close(self) -> None:
+            self.run_actions(*self.saves(1, 2, 3))
+            state = self.profile / "state.json"
+            state.write_text("{broken", encoding="utf-8")
+            before = self.profile_bytes()
+            with state.open("rb"):
+                results = self.run_actions({"kind": "load"}, {"kind": "restore", "expected": self.generation_digest(1)})
+            self.assertEqual(results[0]["error"], "corrupt")
+            self.assertEqual(results[0]["broken_path"], "")
+            self.assertEqual(results[1]["error"], "quarantine_failed")
+            self.assertEqual(self.profile_bytes(), before)
+            restored = self.run_actions({"kind": "restore", "expected": self.generation_digest(1)})[0]
+            self.assertTrue(restored["ok"], restored)
+
+    # {
+    #   責務: [generation_digest: 指定した番号の世代ファイルの、確認画面と同じdigestを返します]
+    #   処理: [1: 世代ファイルのバイト列のsha256を16進文字列で返します。GodotのDocuments.read_objectのdigestと同じ値です]
+    #   引数: [
+    #     self: テストケース
+    #     index: 世代番号。1が最新（int）
+    #   ]
+    #   戻り値: [result: 世代ファイルのsha256（str）]
+    # }
+    def generation_digest(self, index: int) -> str:
+        return hashlib.sha256((self.profile / "backups" / f"state.{index}.json").read_bytes()).hexdigest()
+
+    # {
+    #   責務: [check_candidate_changed_then_reselect: 確認後に直前の世代が変わった時は書き戻さず、選び直すと残った世代で復旧できることを検査します]
+    #   処理: [
+    #     1: 3回保存後に本体を壊して確認用の候補を読み、直前の世代を壊すか消します
+    #     2: 確認した候補のdigestで復旧すると、candidate_changedになり保存先の全ファイルが変わらないことを確認します
+    #     3: 残っている世代のdigestで選び直すと、世代2で復旧できることを確認します
+    #   ]
+    #   引数: [
+    #     self: テストケース
+    #     delete: Trueなら直前の世代を消し、Falseなら壊します（bool）
+    #   ]
+    #   戻り値: [result: なし（None）]
+    # }
+    def check_candidate_changed_then_reselect(self, delete: bool) -> None:
+        self.run_actions(*self.saves(1, 2, 3))
+        (self.profile / "state.json").write_text("{broken", encoding="utf-8")
+        confirmed = self.generation_digest(1)
+        self.run_actions({"kind": "load"})
+        generation_one = self.profile / "backups" / "state.1.json"
+        if delete:
+            generation_one.unlink()
+        else:
+            generation_one.write_text("{broken", encoding="utf-8")
+        before = self.profile_bytes()
+        changed = self.run_actions({"kind": "restore", "expected": confirmed})[0]
+        self.assertFalse(changed["ok"])
+        self.assertEqual(changed["error"], "candidate_changed")
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual(self.profile_bytes(), before)
+        reselected = self.run_actions({"kind": "restore", "expected": self.generation_digest(2)})[0]
+        self.assertTrue(reselected["ok"], reselected)
+        self.assertEqual(reselected["generation"], 2)
+        self.assertEqual(json.loads((self.profile / "state.json").read_text(encoding="utf-8"))["marker"], 1)
+
+    # {
+    #   責務: [test_candidate_changed_when_generation_is_corrupted_then_reselect: 確認後に直前の世代が壊れていた時の拒否と選び直しを検査します]
+    #   処理: [1: 直前の世代を壊してから復旧し、candidate_changedと、選び直しの成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_candidate_changed_when_generation_is_corrupted_then_reselect(self) -> None:
+        self.check_candidate_changed_then_reselect(delete=False)
+
+    # {
+    #   責務: [test_candidate_changed_when_generation_is_deleted_then_reselect: 確認後に直前の世代が消えていた時の拒否と選び直しを検査します]
+    #   処理: [1: 直前の世代を消してから復旧し、candidate_changedと、選び直しの成功を確認します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_candidate_changed_when_generation_is_deleted_then_reselect(self) -> None:
+        self.check_candidate_changed_then_reselect(delete=True)
+
+    # {
+    #   責務: [profile_bytes: 保存先のセーブ配下の全ファイルを、相対パスとバイト列の対応として返します]
+    #   処理: [1: セーブのフォルダ以下の通常ファイルを列挙し、相対パスをキーにして内容を読みます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: 相対パスとバイト列の対応（dict[str, bytes]）]
+    # }
+    def profile_bytes(self) -> dict[str, bytes]:
+        return {
+            path.relative_to(self.profile).as_posix(): path.read_bytes() for path in self.profile.rglob("*") if path.is_file()
+        }
 
 
 if __name__ == "__main__":
