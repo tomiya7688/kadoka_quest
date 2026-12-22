@@ -163,8 +163,13 @@ class GDScriptChurchTests(unittest.TestCase):
         after = self.files()
         state_name = str((self.profile / "state.json").relative_to(self.content))
         if state_change:
-            before = {name: value for name, value in before.items() if name != state_name}
-            after = {name: value for name, value in after.items() if name != state_name}
+            # The state backup is an intentional state-document change; every other file must match.
+            backup_names = {
+                str((self.profile / "backups" / f"state.{generation}.json").relative_to(self.content)) for generation in (1, 2)
+            }
+            state_names = backup_names | {state_name}
+            before = {name: value for name, value in before.items() if name not in state_names}
+            after = {name: value for name, value in after.items() if name not in state_names}
         self.assertEqual(before, after)
         self.assertFalse((self.content / "python-never").exists())
 
@@ -326,14 +331,27 @@ class GDScriptChurchTests(unittest.TestCase):
     def test_corrupt_or_unsupported_state_is_not_repaired(self) -> None:
         baseline = self.seed()
         path = self.profile / "state.json"
-        values = [b'{"bad":', b'[]', json.dumps(dict(baseline, schema_version=99)).encode(),
-                  json.dumps(dict(baseline, player={"x": 0, "y": 0})).encode()]
+        values = [
+            b'{"bad":',
+            b"[]",
+            json.dumps(dict(baseline, schema_version=99)).encode(),
+            json.dumps(dict(baseline, player={"x": 0, "y": 0})).encode(),
+        ]
         for value in values:
             with self.subTest(value=value[:20]):
                 path.write_bytes(value)
                 before = self.files()
                 result = self.probe([OPEN, KEY])[-1]["result"]
                 self.assertFalse(result["ok"], result)
+                if value in (b'{"bad":', b"[]"):
+                    # The malformed main file must survive quarantine byte-for-byte.
+                    self.assertFalse(path.exists())
+                    new_files = set(self.files()) - set(before)
+                    self.assertEqual(len(new_files), 1)
+                    quarantine = new_files.pop()
+                    self.assertTrue(Path(quarantine).name.startswith("state.json."))
+                    self.assertTrue(quarantine.endswith(".broken"))
+                    before[quarantine] = before.pop(str(path.relative_to(self.content)))
                 self.assert_files_kept(before)
 
     # {

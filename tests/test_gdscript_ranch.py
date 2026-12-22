@@ -282,8 +282,10 @@ class GDScriptRanchTests(unittest.TestCase):
         self.assertEqual(actual["owned_ids"], [])
         self.assertIn("壊れています", actual["roster_text"])
         self.assertIn("編成を開けません", actual["status"])
-        self.assertEqual((self.profile / "state.json").read_text(encoding="utf-8"), "{broken")
-        self.assertEqual(self.files(omit_state=True), before)
+        self.assertFalse((self.profile / "state.json").exists())
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
+        after = self.files(omit_state=True)
+        self.assertEqual({name: data for name, data in after.items() if name != "state.json.broken"}, before)
 
     # {
     #   責務: [test_reopening_table_rescans_individuals_without_deleting_bad_folder: 検証: reopening table rescans individuals without deleting bad folder]

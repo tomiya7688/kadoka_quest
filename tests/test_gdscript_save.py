@@ -234,7 +234,10 @@ class GDScriptSaveTests(unittest.TestCase):
         for observation in observations:
             self.assertEqual(self.pose(observation), ("starting_town", 18, 14, "front"))
             self.assertIn("失敗", observation["status"])
-        self.assertEqual(path.read_bytes(), broken)
+        # 起動時の読込で壊れた本体は.brokenへ退避される（世代バックアップ #339）。
+        # 保留中のため保存は拒否され、state.jsonは新しく作られず、退避したバイト列が残る。
+        self.assertFalse(path.exists())
+        self.assertEqual((path.parent / "state.json.broken").read_bytes(), broken)
         self.assertEqual(list(path.parent.glob("*.tmp")), [])
 
     # {
@@ -367,6 +370,13 @@ class GDScriptSaveTests(unittest.TestCase):
     def test_real_windows_lock_preserves_previous_state_and_removes_owned_temporary(self) -> None:
         path = self.seed(self.state()) / "state.json"
         before = path.read_bytes()
+        backups = path.parent / "backups"
+        backups.mkdir()
+        for generation in (1, 2):
+            (backups / f"state.{generation}.json").write_text(
+                json.dumps({"schema_version": 1, "generation": generation}), encoding="utf-8"
+            )
+        generations = {file.name: file.read_bytes() for file in backups.iterdir()}
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateFileW.argtypes = [
             ctypes.c_wchar_p,
@@ -395,6 +405,7 @@ class GDScriptSaveTests(unittest.TestCase):
             kernel.CloseHandle(handle)
         self.assertEqual(path.read_bytes(), before)
         self.assertEqual(list(path.parent.glob("*.tmp")), [])
+        self.assertEqual({file.name: file.read_bytes() for file in backups.iterdir()}, generations)
 
 
 if __name__ == "__main__":

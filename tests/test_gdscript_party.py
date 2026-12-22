@@ -179,8 +179,11 @@ class GDScriptPartyTests(unittest.TestCase):
     #   戻り値: [result: gdscript・パーティ・testsのfilesを求めるための結果（型注釈なし）]
     # }
     def files(self, omit_state=False):
-        return {str(path.relative_to(self.profile)): path.read_bytes() for path in self.profile.rglob("*")
-                if path.is_file() and not (omit_state and path.name == "state.json")}
+        return {
+            str(path.relative_to(self.profile)): path.read_bytes()
+            for path in self.profile.rglob("*")
+            if path.is_file() and not (omit_state and (path.name == "state.json" or path.parent == self.profile / "backups"))
+        }
 
     # {
     #   責務: [add_c_keyboard: c・keyboardを追加する]
@@ -421,7 +424,7 @@ class GDScriptPartyTests(unittest.TestCase):
         ])["observations"][-1]
         self.assertTrue(actual["editing"])
         self.assertIn("保存失敗", actual["message"])
-        self.assertEqual((self.profile / "state.json").read_text(encoding="utf-8"), "{broken")
+        self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
 
     # {
     #   責務: [test_member_revalidated_if_ai_removed_after_opening: 検証: member revalidated if ai removed after opening]

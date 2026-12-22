@@ -479,6 +479,13 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
                 result = self.probe(OPEN + MATCH)[-1]["acquisition"]
                 self.assertFalse(result["ok"])
                 self.assertEqual(result["created"], [])
+                if value == "{broken":
+                    # The corrupt state is quarantined without changing its bytes or other files.
+                    state = self.profile / "state.json"
+                    quarantine = self.profile / "state.json.broken"
+                    self.assertFalse(state.exists())
+                    self.assertEqual(quarantine.read_bytes(), value.encode("utf-8"))
+                    before[str(quarantine.relative_to(self.content))] = before.pop(str(state.relative_to(self.content)))
                 self.assertEqual(self.files(), before)
         self.name = "所有フォルダ破損"
         self.write("state.json", {"schema_version": 1, "map_id": "ghost_home", "player": {"x": 17, "y": 8}})
