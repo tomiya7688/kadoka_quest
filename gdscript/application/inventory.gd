@@ -11,6 +11,7 @@ extends RefCounted
 const Contract = preload("res://engine/inventory_contract.gd")
 const SaveContract = preload("res://engine/field_save_contract.gd")
 const InventoryStore = preload("res://data/inventory_store.gd")
+const ShopContract = preload("res://engine/shop_contract.gd")
 var store: RefCounted
 var profile_name: String
 
@@ -118,6 +119,74 @@ func gain_once(item_id: String, amount: Variant, claim_key: String) -> Dictionar
 	if committed["ok"]:
 		committed["claimed"] = true
 	return committed
+
+
+# {
+#   責務: [buy: 店の道具を1個買い、所持金の減少と道具の増加を1回の保存で反映します。拒否された時は何も書きません]
+#   処理: [
+#     1: 所持品を読み込みます
+#     2: ShopContract.buyで所持金と道具を同時に計算し、拒否なら理由を返します
+#     3: 計算できたら、読込時のdigestを条件に1回だけ保存します
+#   ]
+#   引数: [
+#     shop: 店（shop_contract.shop_ofの{name, items}）（Dictionary）
+#     item_id: 買う道具ID（String）
+#   ]
+#   戻り値: [result: 成功時はokとcountとgoldとitemsとprice、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func buy(shop: Dictionary, item_id: String) -> Dictionary:
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	return _trade(ShopContract.buy(loaded["document"], shop, item_id), loaded["digest"])
+
+
+# {
+#   責務: [sell: 店で道具を1個売り、道具の減少と所持金の増加を1回の保存で反映します。拒否された時は何も書きません]
+#   処理: [
+#     1: 所持品を読み込みます
+#     2: ShopContract.sellで道具と所持金を同時に計算し、拒否なら理由を返します
+#     3: 計算できたら、読込時のdigestを条件に1回だけ保存します
+#   ]
+#   引数: [
+#     shop: 店（shop_contract.shop_ofの{name, items}）（Dictionary）
+#     item_id: 売る道具ID（String）
+#   ]
+#   戻り値: [result: 成功時はokとcountとgoldとitemsとprice、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func sell(shop: Dictionary, item_id: String) -> Dictionary:
+	var loaded := load_items()
+	if not loaded["ok"]:
+		return loaded
+	return _trade(ShopContract.sell(loaded["document"], shop, item_id), loaded["digest"])
+
+
+# {
+#   責務: [_trade: 店の取引の計算結果を保存し、呼出し側向けの結果にまとめます]
+#   処理: [
+#     1: 計算が失敗ならそのまま返します
+#     2: 成功していれば、読込時のdigestを条件に保存します。保存に失敗すれば何も変えていません
+#     3: 保存後の個数・所持金・所持品を返します
+#   ]
+#   引数: [
+#     planned: ShopContractの結果（Dictionary）
+#     digest: 読込時のdigest（String）
+#   ]
+#   戻り値: [result: 成功時はokとcountとgoldとitemsとprice、失敗時はokとerrorとmessage（Dictionary）]
+# }
+func _trade(planned: Dictionary, digest: String) -> Dictionary:
+	if not planned["ok"]:
+		return planned
+	var written := save_document(planned["document"], digest)
+	if not written["ok"]:
+		return written
+	return {
+		"ok": true,
+		"count": planned["count"],
+		"gold": planned["gold"],
+		"items": planned["document"]["items"],
+		"price": planned["price"]
+	}
 
 
 # {

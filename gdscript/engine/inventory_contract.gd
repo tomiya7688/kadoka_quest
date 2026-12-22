@@ -97,6 +97,34 @@ static func add_gold(document: Dictionary, amount: Variant) -> Dictionary:
 
 
 # {
+#   責務: [shift_gold: 所持金を指定の額だけ増減した所持品文書を作ります。入力は変更しません。切り捨てはせず、範囲外は拒否します]
+#   処理: [
+#     1: 文書を検証し、現在額に増減を足します
+#     2: 結果が0未満なら所持金不足として拒否します
+#     3: 増やす場合に結果がMAX_GOLDを超えるなら拒否します。既に上限を超えている所持金を減らす操作は拒否しません
+#     4: 写しのgoldへ新しい額を入れて返します
+#   ]
+#   引数: [
+#     document: 所持品文書（Dictionary）
+#     delta: 増減する金額。負数は支払い、正数は受け取り（int）
+#   ]
+#   戻り値: [result: 成功時はokとdocumentとgold、失敗時はokとerrorとmessage（Dictionary）]
+# }
+static func shift_gold(document: Dictionary, delta: int) -> Dictionary:
+	var checked := validate(document)
+	if not checked["ok"]:
+		return checked
+	var gold := gold_of(checked["document"]) + delta
+	if gold < 0:
+		return _failure("insufficient_gold", "所持金が足りません。")
+	if delta > 0 and gold > MAX_GOLD:
+		return _failure("gold_overflow", "所持金の上限を超えるため、受け取れません。")
+	var updated: Dictionary = checked["document"]
+	updated["gold"] = gold
+	return {"ok": true, "document": updated, "gold": gold}
+
+
+# {
 #   責務: [gain: 指定アイテムを増やした所持品文書を作ります。入力は変更しません]
 #   処理: [1: 文書・ID・数量を検査し、上限を超えなければ個数を加えます]
 #   引数: [

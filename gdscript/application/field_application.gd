@@ -14,6 +14,7 @@
 #     owned_snapshot: owned・独立した状態の写し（Dictionary）
 #     roster_view: 所有個体台帳・表示（PanelContainer）
 #     inventory_view: 所持品画面（PanelContainer）
+#     shop_view: 店の画面（PanelContainer）
 #     party_view: パーティ・表示（PanelContainer）
 #     party_editor: パーティ・editor（RefCounted）
 #     presets: プリセット一覧（RefCounted）
@@ -40,6 +41,9 @@ const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
 const InventoryView = preload("res://ui/inventory_view.gd")
+const ShopView = preload("res://ui/shop_view.gd")
+const ShopContract = preload("res://engine/shop_contract.gd")
+const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -75,6 +79,7 @@ var profile_name := "default"
 var owned_snapshot: Dictionary = {"records": {}, "party": [], "warnings": []}
 var roster_view: PanelContainer
 var inventory_view: PanelContainer
+var shop_view: PanelContainer
 var party_view: PanelContainer
 var party_editor: RefCounted
 var presets: RefCounted
@@ -155,6 +160,11 @@ func _create_ui() -> void:
 	PixelTheme.place_modal(inventory_view)
 	inventory_view.hide()
 	inventory_view.close_requested.connect(inventory_view.hide)
+	shop_view = ShopView.new()
+	add_child(shop_view)
+	PixelTheme.place_modal(shop_view)
+	shop_view.hide()
+	shop_view.close_requested.connect(shop_view.hide)
 	party_view = PartyView.new()
 	add_child(party_view)
 	PixelTheme.place_modal(party_view)
@@ -180,7 +190,7 @@ func _create_ui() -> void:
 	password_view.backspace_requested.connect(backspace_password)
 	password_view.submit_requested.connect(submit_password)
 	password_view.cancel_requested.connect(cancel_password)
-	for modal in [roster_view, inventory_view, party_view, preset_view, password_view]:
+	for modal in [roster_view, inventory_view, shop_view, party_view, preset_view, password_view]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
 	_sync_modal_controls()
@@ -198,7 +208,12 @@ func _create_ui() -> void:
 func _sync_modal_controls() -> void:
 	# ヘッダーが見えていても、モーダルの外へ別の画面を重ねないようにします。
 	chrome.menu_button.disabled = (
-		roster_view.visible or inventory_view.visible or party_view.visible or preset_view.visible or password_view.visible
+		roster_view.visible
+		or inventory_view.visible
+		or shop_view.visible
+		or party_view.visible
+		or preset_view.visible
+		or password_view.visible
 	)
 	# モーダルを閉じるボタンを方向キーで選んでも、探索位置や向きは変更しません。
 	if not chrome.menu_button.disabled and not chrome.menu.visible:
@@ -322,6 +337,7 @@ func _process(delta: float) -> void:
 		or password_session.active
 		or roster_view.visible
 		or inventory_view.visible
+		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
 		or chrome.menu.visible
@@ -357,6 +373,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or party_view.visible
 		or roster_view.visible
 		or inventory_view.visible
+		or shop_view.visible
 		or preset_view.visible
 		or chrome.menu.visible
 	):
@@ -414,6 +431,14 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			if not event.echo:
 				inventory_view.hide()
+				keyboard.reset()
+			get_viewport().set_input_as_handled()
+		return
+	if shop_view.visible:
+		# 店の画面ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				shop_view.hide()
 				keyboard.reset()
 			get_viewport().set_input_as_handled()
 		return
@@ -531,6 +556,40 @@ func open_inventory() -> void:
 	inventory_view.refresh()
 	inventory_view.show()
 	inventory_view.item_list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [open_shop: 店のイベントの店IDから店データを読み、店の画面を開きます。データが読めない時や店IDが無い時は理由を状態表示へ出し、画面を開きません]
+#   処理: [
+#     1: 暗号入力中や保存先が未接続の間は何もしません
+#     2: 店データを読み、店IDの店が無ければ理由を状態表示へ出して終えます
+#     3: メニューと会話を閉じ、所持品の取引先を現在のセーブへ設定して表示します
+#   ]
+#   引数: [shop_id: 店ID（String）]
+#   戻り値: [result: 店を開いた時はtrue（bool）]
+# }
+func open_shop(shop_id: String) -> bool:
+	if password_session.active or persistence == null:
+		return false
+	var catalog: Dictionary = ShopContract.load_file(repository.root.path_join(ShopContract.SHOPS_PATH))
+	if not catalog["ok"]:
+		status.text = "店を開けません: " + str(catalog["message"])
+		return false
+	var found: Dictionary = ShopContract.shop_of(catalog, shop_id)
+	if not found["ok"]:
+		status.text = "店を開けません: " + str(found["message"])
+		return false
+	chrome.close_menu()
+	chrome.dialogue.hide()
+	shop_view.configure(
+		Inventory.new(persistence.store, persistence.profile_name),
+		ItemNameRepository.load_names(repository.root),
+		found["shop"]
+	)
+	shop_view.refresh()
+	shop_view.show()
+	shop_view.item_list.grab_focus.call_deferred()
+	return true
 
 
 # {
@@ -744,6 +803,10 @@ func _handle_event(event: Dictionary) -> void:
 		if item_spec is Dictionary and item_spec.get("type") == "give_item":
 			# 一度きりの取得済み記録は「マップID/イベントID」で区別します。idが取れない場合は空にして、入手せず理由を出します。
 			status.text += _give_item_status(item_spec, _claim_key(event))
+	elif event.get("type") == "shop":
+		# 店を開けない時の理由はopen_shopが状態表示へ出すため、ここでは開けた時だけ案内文を出します。
+		if open_shop(str(event.get("shop_id", ""))):
+			status.text = str(event.get("text", "店に入った。"))
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
 		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。個体編集・AI変更は未移植です。"

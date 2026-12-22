@@ -15,6 +15,7 @@
 | Godot版の回復施設（宿屋） | [GDScript回復施設設計.md](GDScript回復施設設計.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の所持金 | [GDScript所持金設計.md](GDScript所持金設計.md) |
+| Godot版の店（買う・売る） | [GDScript店設計.md](GDScript店設計.md) |
 | Godot版のセーブ世代バックアップ | [GDScriptセーブ世代バックアップ設計.md](GDScriptセーブ世代バックアップ設計.md) |
 | Godot版の利用者設定（音量・画面の保存） | [GDScript設定保存設計.md](GDScript設定保存設計.md) |
 | Godot版の設定画面 | [GDScript設定画面設計.md](GDScript設定画面設計.md) |
