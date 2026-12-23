@@ -72,6 +72,8 @@ func attach(save_store: RefCounted, profile_name: String) -> void:
 	_state = loaded["state"]
 	_writable = true
 	if loaded.get("broken", false):
+		# 壊れた図鑑は次の保存で退避するため、未保存として残します。開いただけでは書きません。
+		_unsaved = true
 		_notice = "壊れた図鑑があります。次に保存する時に退避し、記録は仲間の台帳から取り直します。"
 
 
@@ -102,7 +104,8 @@ func record(species_id: String, kind: String) -> bool:
 # {
 #   責務: [sync_ledger: 所有個体の台帳にある種族を、仲間にした記録へ統合します]
 #   処理: [
-#     1: 台帳の種族IDを統合し、増えた時だけ未保存の印を付けます。ファイルへはまだ書きません
+#     1: 台帳の種族IDを図鑑の状態へ統合します。未保存の印は変えません
+#     2: 統合で増えた「仲間」は、台帳から毎回取り直せるため、それだけでは書きません。次に record() 由来の書き込みがある時に、一緒に書かれます
 #   ]
 #   引数: [species_ids: 台帳にある種族IDの配列（Array）]
 #   戻り値: [result: なし（void）]
@@ -112,7 +115,6 @@ func sync_ledger(species_ids: Array) -> void:
 	if not result["changed"]:
 		return
 	_state = result["state"]
-	_unsaved = true
 
 
 # {

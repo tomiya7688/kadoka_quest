@@ -39,6 +39,8 @@ func _initialize() -> void:
 			ok = _broken(field, result)
 		"quiet":
 			ok = await _quiet(field, result)
+		"save_only":
+			ok = _save_only(field, result)
 		"newer":
 			ok = await _newer(field, result)
 		"unknown":
@@ -185,6 +187,25 @@ func _quiet(field: Control, result: Dictionary) -> bool:
 		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
 	result["files_after"] = _snapshot()
 	return result["talked"]
+
+
+# {
+#   責務: [_save_only: 仲間がいるだけの冒険を、戦いも会話もせずに保存します。その結果、図鑑ファイルが増えないことを確かめます]
+#   処理: [
+#     1: 保存の前に図鑑ファイルの有無を記録します
+#     2: 保存し、保存の後に図鑑ファイルの有無を記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果の辞書（Dictionary）
+#   ]
+#   戻り値: [result: 保存できたかどうか（bool）]
+# }
+func _save_only(field: Control, result: Dictionary) -> bool:
+	result["file_before"] = FileAccess.file_exists(_profile_path(BOOK_FILE))
+	result["saved"] = field.save_current_position()
+	result["file_after"] = FileAccess.file_exists(_profile_path(BOOK_FILE))
+	return result["saved"]
 
 
 # {

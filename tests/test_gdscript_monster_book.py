@@ -155,6 +155,8 @@ class MonsterBookTests(unittest.TestCase):
         after_battle = json.loads(payload["file_after_battle"])
         self.assertTrue(after_battle["species"]["slime"]["battled"])
         self.assertEqual(payload["file_after_talk"], payload["file_after_battle"], "話しかけただけでは書かない")
+        # 戦闘の開始で書かれる時、仲間の台帳から統合された acquired も一緒に入ります。
+        self.assertTrue(after_battle["species"]["maru"]["acquired"])
         ghost = [row for row in battled["rows"] if row.get("id") == "ghost"]
         self.assertEqual(ghost, [], "見ていない種族はIDも名前も出さない")
         unseen = [row for row in battled["rows"] if not row["seen"]]
@@ -244,6 +246,21 @@ class MonsterBookTests(unittest.TestCase):
         self.assertTrue(payload["saved"])
         self.assertTrue(payload["broken_exists"])
         self.assertEqual((self.profile / (BOOK + ".broken")).read_text(encoding="utf-8"), broken_text)
+
+    # {
+    #   責務: [test_party_only_adventure_save_does_not_create_book: 仲間がいるだけの冒険を、戦いも会話もせずに保存しても図鑑ファイルが増えないことを確かめます]
+    #   処理: [
+    #     1: 仲間の台帳だけがある状態で保存し、図鑑ファイルの有無が変わらないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_party_only_adventure_save_does_not_create_book(self):
+        self.seed_party()
+        payload = self.run_probe("save_only")
+        self.assertTrue(payload["saved"])
+        self.assertFalse(payload["file_before"])
+        self.assertFalse(payload["file_after"], "仲間だけでは図鑑を書かない")
 
     # {
     #   責務: [test_opening_lists_and_talking_do_not_write: 仲間の一覧と図鑑を開いて閉じ、話しかけても、プロファイルの全ファイルのバイト列が変わらないことを確かめます]
