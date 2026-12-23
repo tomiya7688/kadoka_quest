@@ -185,7 +185,14 @@ class WildEncounterGodotTests(unittest.TestCase):
         self.assertTrue(scene["closed"], "Enterで戻るボタンが戦闘画面を閉じる")
         self.assertFalse(scene["menu_visible_after_enter"], "Enterの後に背面のメニューが開かない")
         self.assertTrue(scene["status_before_finish"].endswith("が現れた。"), scene["status_before_finish"])
-        self.assertIn(scene["status_after_return"], ["戦闘に勝利しました。", "戦闘に敗北しました。"])
+        status_after_return = scene["status_after_return"]
+        # 全滅は復活の文言（復活地点へ移った時）か、理由つきの敗北の文言（移れなかった時）になります。
+        self.assertTrue(
+            status_after_return == "戦闘に勝利しました。"
+            or status_after_return.startswith("全滅しました。")
+            or status_after_return.startswith("戦闘に敗北しました。"),
+            status_after_return,
+        )
         self.assertTrue(scene["closed"], "戻るボタンの後に戦闘画面を閉じる")
 
 

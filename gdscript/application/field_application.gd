@@ -62,6 +62,7 @@ const PasswordSession = preload("res://engine/password_session.gd")
 const PasswordView = preload("res://ui/password_view.gd")
 const GhostAcquisition = preload("res://application/ghost_acquisition.gd")
 const ChurchRegistration = preload("res://application/church_registration.gd")
+const DefeatReturn = preload("res://application/defeat_return.gd")
 const PixelTheme = preload("res://ui/pixel_theme.gd")
 const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
@@ -1508,17 +1509,45 @@ func _save_battle_resources(battle: RefCounted, winner: String) -> void:
 
 
 # {
-#   責務: [_on_wild_battle_return_requested: 決着後に利用者が戻ると、戦闘シーンを閉じて勝敗をフィールドの表示へ出します]
-#   処理: [1: 戦闘シーンを取り除き、勝敗の文言を設定して表示を更新します（教会復活は未移植）]
+#   責務: [_on_wild_battle_return_requested: 決着後に利用者が戻ると、戦闘シーンを閉じ、全滅なら復活地点へ移して勝敗の文言をフィールドへ出します]
+#   処理: [
+#     1: 戦闘シーンを取り除きます
+#     2: 全滅（enemies）なら復活地点を選び、使えれば移動して復活の文言を、使えなければ移動せず理由つきの敗北の文言を設定します
+#     3: 勝利（allies）なら勝利の文言を設定します
+#     4: HP・MPの保存失敗があれば文言の末尾へ追記して表示を更新します
+#   ]
 #   引数: [winner: 勝った陣営（allies/enemies）]
 #   戻り値: [result: なし。画面状態を更新します。]
 # }
 func _on_wild_battle_return_requested(winner: String) -> void:
 	_close_battle_scene()
-	status.text = "戦闘に勝利しました。" if winner == "allies" else "戦闘に敗北しました。"
+	if winner == "enemies":
+		_return_after_defeat()
+	else:
+		status.text = "戦闘に勝利しました。"
 	if not _resource_save_error.is_empty():
 		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	_refresh_view()
+
+
+# {
+#   責務: [_return_after_defeat: 全滅の後、保存された復活地点へ移し、復活の文言を設定します。使えない時は移動せず敗北の文言に理由を足します]
+#   処理: [
+#     1: DefeatReturnで復活地点を選びます
+#     2: 失敗なら移動せず、「戦闘に敗北しました。」に理由を足して終えます
+#     3: 成功なら復活地点のマップへ移動し、移動後に「全滅しました。（地点名）から復活しました。」を設定します
+#   ]
+#   引数: []
+#   戻り値: [result: なし。画面状態を更新します。]
+# }
+func _return_after_defeat() -> void:
+	var revive: Dictionary = DefeatReturn.resolve(persistence, repository, blocks)
+	if not revive["ok"]:
+		status.text = "戦闘に敗北しました。（" + str(revive["message"]) + "）"
+		return
+	_enter_world(revive["world"], revive["entry"])
+	# _enter_worldが文言を変えることがあるため、移動の後に文言を設定します。
+	status.text = "全滅しました。%sから復活しました。" % revive["name"]
 
 
 # {
