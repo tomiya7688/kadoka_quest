@@ -212,7 +212,13 @@ class GDScriptPartyTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in observations[-2]["draft"]["party"]], ["a", "b", "c", None])
         self.assertTrue(observations[-2]["draft"]["dirty"])
         self.assertFalse(observations[-1]["editing"])
-        expected = {**state, "current_party": ["a", "b", "c", None]}
+        # 版1のセーブは保存で版2へ移り、本編の印（偽）が足されます。ほかの項目は残ります。
+        expected = {
+            **state,
+            "current_party": ["a", "b", "c", None],
+            "schema_version": 2,
+            "flags": {**state["flags"], "story.main_complete": False},
+        }
         self.assertEqual(observations[-1]["state"], expected)
         self.assertEqual(self.files(omit_state=True), before)
         restarted = self.probe()["observations"][0]

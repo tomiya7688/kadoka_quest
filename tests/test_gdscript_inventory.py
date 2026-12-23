@@ -244,7 +244,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     # }
     def test_invalid_state_document_blocks_inventory_writes(self) -> None:
         # 壊れた状態と未対応の形式を順に与え、いずれも所持品に触れないことを確かめます。
-        for text, error in (('{"map_id": ', "invalid_json"), ('{"schema_version": 99}', "unsupported_schema")):
+        for text, error in (('{"map_id": ', "invalid_json"), ('{"schema_version": 99}', "future_schema")):
             with self.subTest(error=error):
                 (self.profile / "state.json").write_text(text, encoding="utf-8")
                 before = self.snapshot()

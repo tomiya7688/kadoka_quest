@@ -6,28 +6,33 @@ extends RefCounted
 ## Pure field save validation/serialization, preserving unrelated state keys.
 
 const Rules = preload("res://engine/field_engine.gd")
+const Migration = preload("res://engine/save_migration.gd")
 # 戦闘後の味方の現在HP・MPを個体idごとに持つセーブ内のキー。無い場合は能力値の全快として読みます。
 const RESOURCES_KEY := "party_resources"
 const DEFAULT_STATE := {
-	"schema_version": 1,
+	"schema_version": Migration.CURRENT,
 	"map_id": "starting_town",
 	"player": {"x": 18, "y": 14},
 	"revive_point": {"map_id": "starting_town", "x": 18, "y": 11, "name": "はじまりの街の教会"},
 	"current_party": [],
-	"flags": {"story_complete": false, "ghost_entrance_open": false},
+	"flags": {"story_complete": false, "ghost_entrance_open": false, Migration.STORY_MAIN_COMPLETE: false},
 }
 
 
 # {
-#   責務: [validate_document: 文書を妥当性を検査する]
-#   処理: [1: 文書を妥当性を検査する]
+#   責務: [validate_document: 文書を妥当性を検査する。版は版1から今の版（2）までを受け付け、今より新しい版は理由を変えて拒否します]
+#   処理: [
+#     1: 版の範囲を検査します（SaveMigration.check_versionに任せます）
+#     2: 地図・座標・向きの形を検査します
+#   ]
 #   引数: [state: 状態（Dictionary）]
 #   戻り値: [result: 文書を妥当性を検査するための結果（Dictionary）]
 # }
 static func validate_document(state: Dictionary) -> Dictionary:
-	var version: Variant = state.get("schema_version", 1)
-	if not _integer(version) or int(version) != 1:
-		return {"ok": false, "error": "unsupported_schema", "message": "未対応のセーブ形式です。"}
+	# 読める版の範囲（OLDEST〜CURRENT）は、保存の版の検査と同じ判定に任せます。新しい版は理由を変えて拒否します。
+	var checked := Migration.check_version(state)
+	if not checked["ok"]:
+		return checked
 	if not state.get("map_id") is String or str(state["map_id"]).is_empty() or not state.get("player") is Dictionary:
 		return {"ok": false, "error": "invalid_position", "message": "マップ・座標データが不正です。"}
 	var player: Dictionary = state["player"]

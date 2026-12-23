@@ -130,8 +130,11 @@ class InnHealTests(unittest.TestCase):
         self.assertEqual(payload["status_first"], "宿屋で休んだ。体力が回復した。")
         saved = payload["saved_after"]
         self.assertEqual(saved["party_resources"], {}, "保存値が消えて全快に戻る")
-        for key in ("flags", "revive_point", "current_party"):
+        for key in ("revive_point", "current_party"):
             self.assertEqual(saved[key], seeded[key], "宿屋の保存で他の項目を変えない: " + key)
+        # 版1の旧セーブは保存で版2へ移り、本編の印（偽）が足されます。ほかの印は残ります。
+        self.assertEqual(saved["schema_version"], 2)
+        self.assertEqual(saved["flags"], {**seeded["flags"], "story.main_complete": False}, "宿屋の保存で他の印を変えない")
         for member_id in ("m1", "m2"):
             self.assertIsNone(saved["party_resources"].get(member_id), "保存済みの資源が消えて null になる: " + member_id)
         self.assertTrue(payload["opened"], payload)
