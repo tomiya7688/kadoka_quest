@@ -1160,6 +1160,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		return false
 	battle_scene = load(BATTLE_SCENE).instantiate()
 	add_child(battle_scene)
+	# 敵の絵は、読込済みの種族定義から取り出します。敵の種族を画像一覧へ登録してから取得元を渡します。
+	images.species[str(picked["spawn"]["species_id"])] = species
+	battle_scene.set_portrait_source(Callable(images, "portrait_texture"))
 	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
 	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
