@@ -139,8 +139,8 @@ func _record(id: String, species: String, level: int) -> Dictionary:
 #   責務: [_session: 味方と敵で開始し、保存値があれば味方のHP/MPへ反映したSessionを作ります]
 #   処理: [1: 味方を先頭にした並びで遊び用の入口から開始します 2: statusesがあれば状態付きで開始します 3: 指定の資源値を反映します]
 #   引数: [
-#     allies: [種族, レベル]の並び。個体idはa1から順に付けます（Array）
-#     enemy: [種族, レベル]（Array）
+#     allies: 種族とレベルの組の並び。個体idはa1から順に付けます（Array）
+#     enemy: 種族とレベルの組（Array）
 #     resources: 個体idごとのhpとmp。省略時は全快（Dictionary）
 #     statuses: 状態付き開始の初期状態。省略時は通常の開始（Variant）
 #   ]
