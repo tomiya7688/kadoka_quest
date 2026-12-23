@@ -66,7 +66,13 @@ func _check(condition: bool, message: String) -> void:
 func _check_real_file(root: String) -> void:
 	var loaded: Dictionary = DropTable.load_file(root.path_join(DropTable.DROPS_PATH))
 	var tables: Dictionary = loaded["tables"]
-	_check(tables.keys() == ["slime"], "実ファイルの種族はslimeだけ: " + str(tables.keys()))
+	# ゴーストは、まほうのしずく10%ときせきの水2%を落とします。
+	_check(tables.keys() == ["slime", "ghost"], "実ファイルの種族はslimeとghost: " + str(tables.keys()))
+	var ghost_rows: Array = tables.get("ghost", [])
+	_check(ghost_rows.size() == 2, "ghostの行は2件: " + str(ghost_rows))
+	if ghost_rows.size() == 2:
+		_check(ghost_rows[0]["item_id"] == "magic_drop" and is_equal_approx(ghost_rows[0]["chance"], 0.1), "ghostはまほうのしずく10%")
+		_check(ghost_rows[1]["item_id"] == "miracle_water" and is_equal_approx(ghost_rows[1]["chance"], 0.02), "ghostはきせきの水2%")
 	var rows: Array = tables.get("slime", [])
 	_check(rows.size() == 1, "slimeの行は1件")
 	if rows.size() == 1:

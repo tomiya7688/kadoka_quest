@@ -345,11 +345,24 @@ func _check_commands() -> void:
 	await process_frame
 	var inventory = Inventory.new(SaveStore.new(_save_root), "default")
 	var held: Dictionary = await _open(0.0, inventory, events)
+	# 道具の一覧は果物カタログの定義から作るため、みかんとまとめたみかんの定義を設定します。
+	held["scene"].set_fruit_catalog(
+		{
+			"orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {}},
+			"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.2, "favorites": {}}
+		}
+	)
 	var held_names: Array = held["scene"].view.command_buttons.map(func(button): return button.text)
 	_check(held_names == ["こうげき", "ぼうぎょ", "とくぎ", "どうぐ", "にげる"], "所持品があれば五つ並べる: " + str(held_names))
 	await _press(held["scene"], 3)
 	# どうぐは道具の一覧を開くため、まとめたみかんを選んで使います。
-	await _press(held["scene"], 1)
+	var bundle_index := -1
+	var item_buttons: Array = held["scene"].view.command_buttons.map(func(button): return button.text)
+	for index in range(item_buttons.size()):
+		if str(item_buttons[index]).begins_with("まとめたみかん"):
+			bundle_index = index
+	_check(bundle_index >= 0, "まとめたみかんを一覧から選べる: " + str(item_buttons))
+	await _press(held["scene"], bundle_index)
 	_check(events.is_empty(), "どうぐは逃走にならない: " + str(events))
 	_check(held["scene"].log_lines.has("まとめたみかんを分けた。パーティのHPが回復した。"), "どうぐを使える")
 	await _press(held["scene"], 4)

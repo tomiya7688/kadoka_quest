@@ -35,8 +35,27 @@ func _run() -> void:
 	var items: Dictionary = loaded.get("items", {})
 	var ids := items.keys()
 	ids.sort()
-	_expect(ids == ["apple", "orange", "orange_bundle", "pear", "persimmon"], "5種のIDが読めること")
-	for id: String in items:
+	# 同じフォルダのmedicines.jsonも読むため、果物5種に薬6種を加えた11件になります。
+	_expect(
+		(
+			ids
+			== [
+				"apple",
+				"herb",
+				"herb_plus",
+				"herb_special",
+				"magic_drop",
+				"magic_water",
+				"miracle_water",
+				"orange",
+				"orange_bundle",
+				"pear",
+				"persimmon",
+			]
+		),
+		"果物5種と薬6種の11件が読めること"
+	)
+	for id: String in ["apple", "pear", "orange", "orange_bundle", "persimmon"]:
 		_expect(is_equal_approx(items[id]["heal_rate"], 0.2), id + "のheal_rateが0.2であること")
 	var table := {
 		"apple": {"kadoka": 0.25, "maru": 0.30},

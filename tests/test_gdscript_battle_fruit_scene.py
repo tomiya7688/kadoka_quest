@@ -51,8 +51,9 @@ class BattleFruitSceneGodotTests(unittest.TestCase):
     # }
     def test_fruit_heals_one_ally_and_consumes_one(self):
         manager = SaveDataManager(self.saves)
-        for name in ("fruit", "empty", "menu"):
+        for name in ("fruit", "empty", "menu", "medicine"):
             manager.create(name)
+        self.items("medicine").write_text('{"schema_version": 1, "items": {"herb": 2, "magic_drop": 1}}', encoding="utf-8")
         self.items("fruit").write_text('{"schema_version": 1, "items": {"apple": 2, "orange": 3}}', encoding="utf-8")
         self.items("menu").write_text('{"schema_version": 1, "items": {"orange": 3, "orange_bundle": 2}}', encoding="utf-8")
         self.items("empty").write_text('{"schema_version": 1, "items": {"apple": 0}}', encoding="utf-8")

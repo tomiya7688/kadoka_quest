@@ -1,11 +1,13 @@
 # {
-#   責務: [fruit_catalog: 果物カタログdata/items/fruits.jsonの検証と読込を行う純粋な処理です。戦闘にはまだ接続しません]
+#   責務: [fruit_catalog: 果物カタログdata/items/fruits.jsonと薬カタログmedicines.jsonの検証と読込を行う純粋な処理です]
 #   フィールド: []
 # }
 # 設計書: docs/GDScript食べ物回復設計.md
 extends RefCounted
 
 const FRUITS_PATH := "data/items/fruits.json"
+# 薬の定義ファイル名です。fruits.jsonと同じフォルダに置き、load_fileが一緒に読みます。
+const MEDICINES_FILE := "medicines.json"
 
 
 # {
@@ -49,8 +51,88 @@ static func validate(document: Dictionary) -> Dictionary:
 
 
 # {
-#   責務: [load_file: 果物カタログのJSONファイルを読み、検査結果を返します。例外は出しません]
-#   処理: [1: ファイルを開き、JSONとして解析できなければ失敗を返します 2: validateへ渡します]
+#   責務: [validate_medicines: 薬カタログ文書を検査し、アイテムIDごとの定義を果物と同じ形で返します]
+#   処理: [
+#     1: schema_versionが1で、itemsが空でない辞書であることを確認します
+#     2: 各薬のname、hp_rate・mp_rate（0〜1の有限値）、両方が0でないことを確認します
+#     3: hp_rateをheal_rate、mp_rateをmp_rate、favoritesを空辞書にして返します
+#   ]
+#   引数: [document: medicines.jsonの内容（Dictionary）]
+#   戻り値: [result: 成功時はokとitems、不正時はokとerrorとmessage（Dictionary）]
+# }
+static func validate_medicines(document: Dictionary) -> Dictionary:
+	var version: Variant = document.get("schema_version")
+	if not (version is int or version is float) or int(version) != 1 or float(version) != 1.0:
+		return _failure("unsupported_medicines_schema", "未対応の薬カタログ形式です。")
+	var items: Variant = document.get("items")
+	if not items is Dictionary or items.is_empty():
+		return _failure("invalid_medicine_items", "薬の一覧がありません。")
+	var result := {}
+	for item_id: Variant in items:
+		var entry: Variant = items[item_id]
+		if not item_id is String or item_id.is_empty() or not entry is Dictionary:
+			return _failure("invalid_medicine", "薬の定義が不正です。")
+		var name: Variant = entry.get("name")
+		if not name is String or name.is_empty():
+			return _failure("invalid_medicine_name", "薬の名前がありません: " + item_id)
+		var hp_rate: Variant = entry.get("hp_rate")
+		var mp_rate: Variant = entry.get("mp_rate")
+		if not _is_rate(hp_rate) or not _is_rate(mp_rate):
+			return _failure("invalid_medicine_rate", "回復割合は0から1の数にしてください: " + item_id)
+		if float(hp_rate) == 0.0 and float(mp_rate) == 0.0:
+			return _failure("empty_medicine_rate", "HPとMPの両方が0の薬は作れません: " + item_id)
+		result[item_id] = {"name": name, "heal_rate": float(hp_rate), "mp_rate": float(mp_rate), "favorites": {}}
+	return {"ok": true, "items": result}
+
+
+# {
+#   責務: [load_medicines: 薬カタログのJSONを読みます。ファイルが無ければ空の一覧を成功として返します]
+#   処理: [
+#     1: ファイルが無ければ、薬が無いことを示す成功を返します
+#     2: JSONとして解析できなければ失敗を返します
+#     3: validate_medicinesへ渡します
+#   ]
+#   引数: [path: medicines.jsonのパス（String）]
+#   戻り値: [result: 成功時はokとitems（空もあり）、失敗時はokとerrorとmessage（Dictionary）]
+# }
+static func load_medicines(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": true, "items": {}}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary:
+		return _failure("invalid_medicines_json", "薬カタログのJSONが不正です。")
+	return validate_medicines(parsed)
+
+
+# {
+#   責務: [merge_medicines: 果物のitemsと薬のitemsを1つの辞書にまとめます。IDが重なれば失敗します]
+#   処理: [
+#     1: 果物のitemsを複製して並べます
+#     2: 薬のIDが果物と重なれば失敗を返します
+#     3: 重ならなければ薬を末尾へ足して返します
+#   ]
+#   引数: [
+#     fruit_items: 検証済みの果物のitems（Dictionary）
+#     medicine_items: 検証済みの薬のitems（Dictionary）
+#   ]
+#   戻り値: [result: 成功時はokとitems、重複時はokとerrorとmessage（Dictionary）]
+# }
+static func merge_medicines(fruit_items: Dictionary, medicine_items: Dictionary) -> Dictionary:
+	var merged := fruit_items.duplicate(true)
+	for item_id: String in medicine_items:
+		if merged.has(item_id):
+			return _failure("duplicate_item", "果物と薬でIDが重なっています: " + item_id)
+		merged[item_id] = medicine_items[item_id].duplicate(true)
+	return {"ok": true, "items": merged}
+
+
+# {
+#   責務: [load_file: 果物カタログと、同じフォルダの薬カタログを読み、1つのitemsにまとめて返します。例外は出しません]
+#   処理: [
+#     1: ファイルを開き、JSONとして解析できなければ失敗を返します
+#     2: validateへ渡します
+#     3: 同じフォルダのmedicines.jsonがあれば読み、果物と重なりなく合わせます。無ければ果物だけを返します
+#   ]
 #   引数: [path: fruits.jsonのパス（String）]
 #   戻り値: [result: validateと同じ形（Dictionary）]
 # }
@@ -60,7 +142,42 @@ static func load_file(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary:
 		return _failure("invalid_json", "果物カタログのJSONが不正です。")
-	return validate(parsed)
+	var fruits: Dictionary = validate(parsed)
+	if not fruits["ok"]:
+		return fruits
+	var medicines: Dictionary = load_medicines(path.get_base_dir().path_join(MEDICINES_FILE))
+	if not medicines["ok"]:
+		return medicines
+	return merge_medicines(fruits["items"], medicines["items"])
+
+
+# {
+#   責務: [mp_rate_for: 道具のMP回復割合を返します。果物は0、薬は定義の値です]
+#   処理: [1: 定義のmp_rateを読み、無ければ0.0を返します]
+#   引数: [
+#     catalog: itemsの辞書（Dictionary）
+#     item_id: 道具のID（String）
+#   ]
+#   戻り値: [result: MP回復割合（float）。定義がなければ0.0]
+# }
+static func mp_rate_for(catalog: Dictionary, item_id: String) -> float:
+	var entry: Variant = catalog.get(item_id)
+	if not entry is Dictionary:
+		return 0.0
+	return float(entry.get("mp_rate", 0.0))
+
+
+# {
+#   責務: [_is_rate: 値が0以上1以下の有限な数かを返します]
+#   処理: [1: int・floatで、0以上1以下、かつ有限なら真を返します]
+#   引数: [value: 検査する値（Variant）]
+#   戻り値: [result: 条件を満たせば真（bool）]
+# }
+static func _is_rate(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	var number := float(value)
+	return is_finite(number) and number >= 0.0 and number <= 1.0
 
 
 # {

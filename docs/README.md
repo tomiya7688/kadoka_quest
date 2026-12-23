@@ -31,6 +31,7 @@
 | Godot版の頼みごとと報酬 | [GDScript頼みごと設計.md](GDScript頼みごと設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
 | Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |
+| Godot版の回復薬（HP・MP） | [GDScript回復薬設計.md](GDScript回復薬設計.md) |
 | Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |
 | RPGの最低限の機能一覧（不足機能の Issue を含む） | [RPG最低限機能.md](RPG最低限機能.md) |
 | 道具の入手方法（拾得・貰う・宝箱・ドロップ・買い物・報酬） | [道具の入手方法設計.md](道具の入手方法設計.md) |

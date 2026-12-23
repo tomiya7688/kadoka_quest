@@ -84,17 +84,18 @@ func resolve(request: Variant, heal_rate: float = HEAL_RATE) -> Dictionary:
 
 
 # {
-#   責務: [resolve_fruit: 予約を一度だけ取得し、果物の好みに応じた量を味方1体へ回復して手番を終えます。所持品は消費しません]
+#   責務: [resolve_fruit: 予約を一度だけ取得し、果物・薬の回復量を味方1体へ回復して手番を終えます。所持品は消費しません]
 #   処理: [
 #     1: 要求のキー（ticket・item_id・target_id）と型を確認します
-#     2: 予約と行動者を検査し、果物と生存中の対象を確認します
-#     3: 対象の種族idで好みの回復割合を引き、そこから回復量を求め、予約の取得、回復、完了を順に行います
+#     2: 予約と行動者を検査し、道具と生存中の対象を確認します
+#     3: HPとMPの回復量を求めます。どちらも増えない対象は、予約を取る前に拒否します
+#     4: 予約の取得、HPの回復（割合が正の時）、MPの回復（割合が正の時）、完了を順に行います
 #   ]
 #   引数: [
 #     request: ticket・item_id・target_idだけを持つ要求（Variant）
 #     items: 検証済みの果物カタログのitems辞書（Dictionary）
 #   ]
-#   戻り値: [result: 実行結果と対象の実回復量とsession、または理由付き拒否（Dictionary）]
+#   戻り値: [result: 実行結果と対象の実回復量（healedとrestored）とsession、または理由付き拒否（Dictionary）]
 # }
 func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 	if not request is Dictionary or request.size() != 3:
@@ -126,24 +127,74 @@ func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 	var rate: Dictionary = FruitCatalog.heal_rate_for(items, item_id, species_id)
 	if not rate["ok"]:
 		return _failure("unknown_fruit")
-	var amount := FruitCatalog.heal_amount(int(target["stats"]["hp"]), float(rate["rate"]))
+	var hp_amount := _hp_amount(target, float(rate["rate"]))
+	var mp_amount := _mp_amount(target, FruitCatalog.mp_rate_for(items, item_id))
+	# HPもMPも増えない対象は、予約を取得する前に拒否します。手番も道具も変わりません。
+	if hp_amount <= 0 and mp_amount <= 0:
+		return _failure("no_effect")
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
 		return claimed
 	if not claimed["can_execute"]:
 		return {"ok": true, "executed": false, "reason": claimed["reason"], "session": claimed["session"]}
-	var applied: Dictionary = _session.heal({"side": "allies", "id": target_id}, amount)
-	if not applied["ok"]:
-		return _failure("action_application_failed")
+	var key := {"side": "allies", "id": target_id}
+	var healed_hp := 0
+	var restored_mp := 0
+	if hp_amount > 0:
+		var applied: Dictionary = _session.heal(key, hp_amount)
+		if not applied["ok"]:
+			return _failure("action_application_failed")
+		healed_hp = int(applied["healed"])
+	if mp_amount > 0:
+		var restored: Dictionary = _session.restore_mp(key, mp_amount)
+		if not restored["ok"]:
+			return _failure("action_application_failed")
+		restored_mp = int(restored["restored"])
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _failure("action_finish_failed")
 	return {
 		"ok": true,
 		"executed": true,
-		"healed": [{"id": target_id, "healed": applied["healed"]}],
+		"healed": [{"id": target_id, "healed": healed_hp, "restored": restored_mp}],
 		"session": finished["session"]
 	}
+
+
+# {
+#   責務: [_hp_amount: 対象の現在HPから、薬のHP回復を求めます。満タンか割合0なら0を返します]
+#   処理: [
+#     1: 割合が0以下、または現在HPが最大HP以上なら0を返します
+#     2: それ以外は最大HPに割合を掛けた回復量を返します（最低1）
+#   ]
+#   引数: [
+#     member: snapshotの味方1体（Dictionary）
+#     rate: HPの回復割合（float）
+#   ]
+#   戻り値: [result: 回復量（int）。増えない時は0]
+# }
+func _hp_amount(member: Dictionary, rate: float) -> int:
+	if rate <= 0.0 or int(member["hp"]) >= int(member["stats"]["hp"]):
+		return 0
+	return FruitCatalog.heal_amount(int(member["stats"]["hp"]), rate)
+
+
+# {
+#   責務: [_mp_amount: 対象の現在MPから、薬のMP回復を求めます。満タンか割合0なら0を返します]
+#   処理: [
+#     1: 割合が0以下、または現在MPが最大MP以上なら0を返します
+#     2: それ以外は最大MPに割合を掛けた回復量を返します（最低1）
+#   ]
+#   引数: [
+#     member: snapshotの味方1体（Dictionary）
+#     rate: MPの回復割合（float）
+#   ]
+#   戻り値: [result: 回復量（int）。増えない時は0]
+# }
+func _mp_amount(member: Dictionary, rate: float) -> int:
+	if rate <= 0.0 or int(member["mp"]) >= int(member["stats"]["mp"]):
+		return 0
+	return FruitCatalog.heal_amount(int(member["stats"]["mp"]), rate)
 
 
 # {

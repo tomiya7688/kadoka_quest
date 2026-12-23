@@ -15,7 +15,8 @@ const SaveStore = preload("res://data/field_save_store.gd")
 const Repository = preload("res://data/content_repository.gd")
 const Style = preload("res://ui/pixel_theme.gd")
 const USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
-const EMPTY_LINE := "まとめたみかんを持っていない。"
+const NO_ITEM_LINE := "使える道具がありません。"
+const READ_FAIL_LINE := "持ち物を読み込めませんでした。"
 var failures: PackedStringArray = []
 var _save_root := ""
 
@@ -66,9 +67,11 @@ func _run() -> void:
 	await _check_buttons()
 	await _check_bundle_rate()
 	await _check_keyboard()
-	await _check_refusal("empty", EMPTY_LINE)
-	await _check_refusal("missing", "まとめたみかんを使えません")
-	await _check_refusal("invalid", "まとめたみかんを使えません")
+	await _check_unlisted("empty")
+	await _check_refusal("missing", READ_FAIL_LINE)
+	# 一度も保存していない（state.jsonが無い）場面は、読込失敗ではなく道具が無い場面として扱います。
+	await _check_refusal("unsaved", NO_ITEM_LINE)
+	await _check_refusal("invalid", READ_FAIL_LINE)
 	await _check_heal_failure()
 	await _check_field()
 	var result := {"ok": failures.is_empty(), "failures": failures}
@@ -210,6 +213,16 @@ func _open(profile: String, session: RefCounted) -> Dictionary:
 	session._session.take_damage({"side": "allies", "id": "a1"}, int(max_hp * 0.5))
 	var scene: Control = load("res://application/battle_scene_application.gd").new()
 	root.add_child(scene)
+	# 道具の一覧は果物カタログで定義のある道具だけを出すため、本番と同じく定義を渡します。
+	(
+		scene
+		. set_fruit_catalog(
+			{
+				"orange": {"name": "みかん", "heal_rate": 0.2, "favorites": {}},
+				"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.2, "favorites": {}},
+			}
+		)
+	)
 	var inventory = Inventory.new(SaveStore.new(_save_root), profile)
 	var started: Dictionary = scene.start(
 		session,
@@ -256,7 +269,11 @@ func _press(scene: Control, index: int) -> void:
 # }
 func _use_bundle(scene: Control) -> void:
 	await _press(scene, 3)
-	await _press(scene, 1)
+	# 道具の一覧は所持品だけを出すため、まとめたみかんの位置は所持数で変わります。表示の文字で探します。
+	for index in scene.view.command_buttons.size():
+		if str(scene.view.command_buttons[index].text).begins_with("まとめたみかん"):
+			await _press(scene, index)
+			return
 
 
 # {
@@ -424,6 +441,28 @@ func _check_keyboard() -> void:
 	_check(scene.log_lines.count(USED_LINE) == used + 1, "ゲームパッドの決定でどうぐを使う: " + str(scene.log_lines))
 	scene.queue_free()
 	await process_frame
+
+
+# {
+#   責務: [_check_unlisted: 持っていないまとめたみかんは道具の一覧に出ず、戦闘を変えないことを検査します]
+#   処理: [
+#     1: どうぐを開き、まとめたみかんの表示が無いことを確認します
+#     2: 戦闘のsnapshotが変わらないことを確認します
+#   ]
+#   引数: [profile: 保存先のプロファイル名（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _check_unlisted(profile: String) -> void:
+	var opened: Dictionary = await _open(profile, _application())
+	var scene: Control = opened["scene"]
+	var session: RefCounted = opened["session"]
+	var before: Dictionary = session.snapshot()
+	await _press(scene, 3)
+	var labels: Array = scene.view.command_buttons.map(func(button): return button.text)
+	_check(
+		not labels.any(func(text): return str(text).begins_with("まとめたみかん")), profile + ": 持っていないまとめたみかんは出さない: " + str(labels)
+	)
+	_check(session.snapshot() == before, profile + ": 戦闘を変えない")
 
 
 # {

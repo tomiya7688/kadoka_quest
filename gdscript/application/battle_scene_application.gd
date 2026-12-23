@@ -8,7 +8,6 @@
 #     ROLL_LIMIT: 1未満の乱数を求める判定へ渡す値の上限
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
 #     BUNDLE_ID: 全体回復の道具「まとめたみかん」のアイテムID。消費にもこのIDを使います
-#     ORANGE_ID: 単体回復の道具「みかん」のアイテムID。味方1体を選んで使います
 #     BACK_COMMAND: 道具・対象の選択を取り消して元のコマンドへ戻る項目名
 #     BUNDLE_USED_LINE: まとめたみかんを使えた時の戦闘ログ
 #     ESCAPE_COMMAND: 常に末尾へ出す逃走のコマンド名
@@ -23,6 +22,7 @@
 #     _menu: 選択画面の段階。空ならコマンド、item/targetは道具と対象の一覧、skill/skill_targetは特技と対象の一覧
 #     _menu_item: 対象を選んでいる道具のID
 #     _menu_targets: 対象の一覧に並べた味方の個体id
+#     _menu_items: 道具の一覧を開いた時に読んだ、所持数1以上の定義済み道具（id・name・count）の並び。一覧と選択の並びを一致させるため、開いた時の1回だけ読みます
 #     _menu_skill: 対象を選んでいる特技の項目
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
@@ -49,13 +49,13 @@ const ITEM_COMMAND := "どうぐ"
 # 全体回復の道具「まとめたみかん」の定義ID。消費と、生存味方全員を回復する割合のカタログ参照に使います。
 const BUNDLE_ID := "orange_bundle"
 # 単体回復の道具「みかん」の定義ID。味方1体を選んで use_fruit で使います。
-const ORANGE_ID := "orange"
 const BACK_COMMAND := "もどる"
 const SKILL_COMMAND := "とくぎ"
 const NO_MP_LINE := "MPが足りません。"
 const ROLL_LIMIT := 0.999999
 const BUNDLE_USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
 const PartyItem = preload("res://engine/party_item_action.gd")
+const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const ESCAPE_COMMAND := "にげる"
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
@@ -73,6 +73,7 @@ var _fruit_items: Dictionary = {}
 var _menu := ""
 var _menu_item := ""
 var _menu_targets: Array = []
+var _menu_items: Array = []
 var _menu_skill: Dictionary = {}
 var _ticket: Dictionary = {}
 var _started := false
@@ -277,7 +278,7 @@ func _commands() -> Array:
 #   責務: [_entries: 今の選択画面の段階に合わせて、画面へ出す項目名の並びを返します]
 #   処理: [
 #     1: コマンドの段階では _commands を返します
-#     2: 道具の段階では、みかんとまとめたみかんの名前と「もどる」を返します
+#     2: 道具の段階では、開いた時に読んだ所持品の「名前 x個数」と「もどる」を返します
 #     3: 対象の段階では、生存している味方の名前と「もどる」を返します
 #     4: 特技の段階では、「名前（MP 消費量）」の並びと「もどる」を返します
 #   ]
@@ -292,7 +293,11 @@ func _entries() -> Array:
 		labels.append(BACK_COMMAND)
 		return labels
 	if _menu == "item":
-		return [_item_label(ORANGE_ID), _item_label(BUNDLE_ID), BACK_COMMAND]
+		var item_labels: Array = _menu_items.map(
+			func(entry: Dictionary) -> String: return "%s x%d" % [entry["name"], entry["count"]]
+		)
+		item_labels.append(BACK_COMMAND)
+		return item_labels
 	if _menu == "target" or _menu == "skill_target":
 		var names: Array = []
 		for id: String in _menu_targets:
@@ -303,22 +308,38 @@ func _entries() -> Array:
 
 
 # {
-#   責務: [_item_label: 道具の一覧に出す名前を返します]
-#   処理: [1: カタログに名前があればそれを、なければ既定の名前を返します]
-#   引数: [item_id: 道具のID（String）]
-#   戻り値: [result: 表示名（String）]
+#   責務: [_load_usable_items: 所持数が1以上で、果物か薬として定義がある道具を、定義の順に読みます]
+#   処理: [
+#     1: 所持品を1回読みます。未保存（not_found）は空の並びのok=true、ほかの読込失敗はok=falseと空の並びを返します
+#     2: 果物カタログの定義の順に、所持数が1以上の道具だけを集めます
+#   ]
+#   引数: []
+#   戻り値: [result: {ok: 読込に成功したか（bool）, items: id・name・countを持つDictionaryの並び（Array）}。読込失敗時はitemsが空]
 # }
-func _item_label(item_id: String) -> String:
-	var fallback := "まとめたみかん" if item_id == BUNDLE_ID else "みかん"
-	return str(_fruit_items.get(item_id, {}).get("name", fallback))
+func _load_usable_items() -> Dictionary:
+	var usable: Array = []
+	if _inventory == null:
+		return {"ok": true, "items": usable}
+	var loaded: Dictionary = _inventory.load_items()
+	if not loaded["ok"]:
+		# まだ一度も保存していない（state.jsonが無い）時は、持ち物が空なので読込失敗にしません。
+		if loaded["error"] == "not_found":
+			return {"ok": true, "items": usable}
+		# 壊れた・欠落した持ち物は読込失敗として、「使える道具がない」とは別に扱います。
+		return {"ok": false, "items": usable}
+	for item_id: String in _fruit_items:
+		var count := int(loaded["items"].get(item_id, 0))
+		if count >= 1:
+			usable.append({"id": item_id, "name": str(_fruit_items[item_id].get("name", item_id)), "count": count})
+	return {"ok": true, "items": usable}
 
 
 # {
 #   責務: [_apply_menu: 道具・特技の一覧と対象の一覧で選ばれた項目を処理します]
 #   処理: [
 #     1: 「もどる」なら一段戻って入力を待ち直します
-#     2: 道具の一覧でみかんなら対象の一覧へ進み、まとめたみかんなら確認なしで全体回復を使います
-#     3: 対象の一覧では、選ばれた味方1体へ use_fruit でみかんを使います
+#     2: 道具の一覧で選んだ道具がまとめたみかんなら確認なしで全体回復を使い、ほかは対象の一覧へ進みます
+#     3: 対象の一覧では、選ばれた味方1体へ use_fruit で選んだ道具を使います
 #     4: 特技の一覧と特技の対象の一覧は _apply_skill_menu へ回します
 #   ]
 #   引数: [index: 現在の項目の並びの番号]
@@ -337,16 +358,17 @@ func _apply_menu(index: int) -> void:
 		_apply_skill_menu(index)
 		return
 	if _menu == "item":
-		if index == 0:
-			# 単体回復は、使う前に対象の味方を選ばせます。
-			_menu_item = ORANGE_ID
-			_menu_targets = _standing_ally_ids()
-			_menu = "target"
-			_waiting = true
-			_show(_entries())
+		_menu_item = str(_menu_items[index]["id"])
+		if _menu_item == BUNDLE_ID:
+			# 全体回復は、対象を選ばず確認なしで使います。
+			_menu = ""
+			_use_item()
 			return
-		_menu = ""
-		_use_item()
+		# 単体回復は、使う前に対象の味方を選ばせます。
+		_menu_targets = _standing_ally_ids()
+		_menu = "target"
+		_waiting = true
+		_show(_entries())
 		return
 	var target_id: String = str(_menu_targets[index])
 	_menu = ""
@@ -599,6 +621,22 @@ func _apply_command(index: int) -> void:
 	var name: String = str(_commands()[index])
 	if name == ITEM_COMMAND or name == SKILL_COMMAND:
 		# 道具と特技は一覧から選ばせます。使う処理は一覧の選択後に呼びます。
+		if name == ITEM_COMMAND:
+			# 道具の一覧は開いた時に1回だけ所持品を読み、表示と選択の並びをずらさないようにします。
+			var loaded := _load_usable_items()
+			_menu_items = loaded["items"]
+			# 同じ手番の入力に戻すため、入力待ちを保ったままコマンドを出し直します。
+			if not loaded["ok"]:
+				# 持ち物が読めない時は、道具がないことにせず読込失敗として知らせます。
+				log_lines.append("持ち物を読み込めませんでした。")
+				_waiting = true
+				_show(_commands())
+				return
+			if _menu_items.is_empty():
+				log_lines.append("使える道具がありません。")
+				_waiting = true
+				_show(_commands())
+				return
 		_menu = "item" if name == ITEM_COMMAND else "skill"
 		_waiting = true
 		_show(_entries())
@@ -730,7 +768,10 @@ func use_fruit(item_id: String, target_id: String) -> Dictionary:
 	var checked := _inspect_fruit(item_id, target_id)
 	if not checked["ok"]:
 		var refused := str(checked["reason"])
-		_wait_again("こうどうできません（%s）" % refused, refused)
+		if refused == "no_effect":
+			_wait_again("%sは使えません。%s" % [str(_fruit_items[item_id].get("name", item_id)), _full_line(item_id)], refused)
+		else:
+			_wait_again("こうどうできません（%s）" % refused, refused)
 		return checked
 	var fruit_name := str(_fruit_items[item_id].get("name", item_id))
 	# 検査を通った後に果物を一個消費して保存します。所持不足や保存失敗では回復せずに入力を待ち直します。
@@ -757,9 +798,14 @@ func use_fruit(item_id: String, target_id: String) -> Dictionary:
 		_advance()
 		return {"ok": true, "executed": false}
 	# 実際に回復した量を、対象の名前とともにログへ残して手番を進めます。
-	var healed: int = int(used["healed"][0]["healed"])
+	var result_row: Dictionary = used["healed"][0]
 	var target_name := _name_of(_member(_session.snapshot(), "allies", target_id))
-	log_lines.append("%sを%sに使った。HPが%d回復した。" % [fruit_name, target_name, healed])
+	var gained := ""
+	if int(result_row["healed"]) > 0:
+		gained += "HPが%d回復した。" % int(result_row["healed"])
+	if int(result_row.get("restored", 0)) > 0:
+		gained += "MPが%d回復した。" % int(result_row["restored"])
+	log_lines.append("%sを%sに使った。%s" % [fruit_name, target_name, gained])
 	_advance()
 	return {"ok": true, "executed": true}
 
@@ -791,7 +837,51 @@ func _inspect_fruit(item_id: String, target_id: String) -> Dictionary:
 	# 回復は生死を見ないため、戦闘不能の対象は消費の前に拒否します。
 	if not bool(target.get("alive", false)):
 		return {"ok": false, "reason": "target_dead"}
+	# HPもMPも増えない対象は、所持品を減らす前に拒否します。
+	if not _has_effect(target, item_id):
+		return {"ok": false, "reason": "no_effect"}
 	return {"ok": true}
+
+
+# {
+#   責務: [_full_line: 道具が回復する側だけを書いた、満タンの理由の文を返します]
+#   処理: [
+#     1: 道具にHPの回復割合があり、MPの回復割合もあれば「HPもMPも満タンです。」を返します
+#     2: HPの回復だけならHPの、MPの回復だけならMPの満タン文を返します
+#   ]
+#   引数: [item_id: 道具のID（String）]
+#   戻り値: [result: 満タンの理由の文（String）]
+# }
+func _full_line(item_id: String) -> String:
+	var heals_hp := float(_fruit_items[item_id].get("heal_rate", 0.0)) > 0.0
+	var heals_mp := FruitCatalog.mp_rate_for(_fruit_items, item_id) > 0.0
+	if heals_hp and heals_mp:
+		return "HPもMPも満タンです。"
+	if heals_mp:
+		return "MPが満タンです。"
+	return "HPが満タンです。"
+
+
+# {
+#   責務: [_has_effect: 道具を使うと、対象のHPかMPのどちらかが増えるかを返します]
+#   処理: [
+#     1: HPは、対象の種族での回復割合が正で現在HPが最大HPより少ない時に増えるとします
+#     2: MPは、道具のMP割合が正で現在MPが最大MPより少ない時に増えるとします
+#   ]
+#   引数: [
+#     target: snapshotの味方1体（Dictionary）
+#     item_id: 道具のID（String）
+#   ]
+#   戻り値: [result: どちらかが増えるなら真（bool）]
+# }
+func _has_effect(target: Dictionary, item_id: String) -> bool:
+	var species_id := str(target["identity"]["species_id"])
+	var hp_rate: Dictionary = FruitCatalog.heal_rate_for(_fruit_items, item_id, species_id)
+	var hp_gain: bool = hp_rate["ok"] and float(hp_rate["rate"]) > 0.0 and int(target["hp"]) < int(target["stats"]["hp"])
+	var mp_gain: bool = (
+		FruitCatalog.mp_rate_for(_fruit_items, item_id) > 0.0 and int(target["mp"]) < int(target["stats"]["mp"])
+	)
+	return hp_gain or mp_gain
 
 
 # {

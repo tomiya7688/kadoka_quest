@@ -9,7 +9,13 @@
         {"item_id": "orange", "buy": 8, "sell": 4},
         {"item_id": "persimmon", "buy": 8, "sell": 4},
         {"item_id": "orange_bundle", "sell": 12},
-        {"item_id": "kago", "buy": 30, "sell": 15}
+        {"item_id": "kago", "buy": 30, "sell": 15},
+        {"item_id": "herb", "buy": 15, "sell": 7},
+        {"item_id": "herb_plus", "buy": 28, "sell": 14},
+        {"item_id": "herb_special", "buy": 50, "sell": 25},
+        {"item_id": "magic_drop", "buy": 20, "sell": 10},
+        {"item_id": "magic_water", "buy": 42, "sell": 21},
+        {"item_id": "miracle_water", "sell": 60}
       ]
     }
   }

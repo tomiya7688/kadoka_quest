@@ -1,5 +1,5 @@
 # {
-#   責務: [field_item_use: フィールドの「使う」で、編成中の仲間の現在HP・最大HPを戦闘と同じ計算で求め、果物またはまとめたみかんの回復を保存の順番どおりに行います]
+#   責務: [field_item_use: フィールドの「使う」で、編成中の仲間の現在HP・MPと最大値を戦闘と同じ計算で求め、果物・薬・まとめたみかんの回復を保存の順番どおりに行います]
 #   フィールド: [
 #     persistence: セーブのHP・MPを読み書きするfield_persistence（RefCounted）
 #     inventory: 所持品を読み書きするInventory（RefCounted）
@@ -157,8 +157,8 @@ func use_all(item_id: String) -> Dictionary:
 #   責務: [_use: 道具を使えるかを確かめ、HPの保存、道具の消費の順に行い、消費が失敗したらHPを元の保存値へ戻します]
 #   処理: [
 #     1: 所持品を読み、道具の使える理由と果物の定義を確かめます
-#     2: 仲間を読み、対象ごとに回復量を求めます。満タンの対象は除きます。対象が無ければ何も書かずに拒否します
-#     3: 回復するHPを、保存値の元の内容（なければnull）と一緒に保存します。失敗したら何も減らさずに拒否します
+#     2: 仲間を読み、対象ごとにHPとMPの回復量を求めます。増えない対象は除きます。対象が無ければ何も書かずに拒否します
+#     3: 回復するHPとMPを、保存値の元の内容（なければnull）と一緒に保存します。失敗したら何も減らさずに拒否します
 #     4: 道具を1個減らします。失敗したら、元の保存値へHPを戻します。戻せなければ、回復したまま残ったことを理由に書きます
 #   ]
 #   引数: [
@@ -189,15 +189,23 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 		return _failure("対象の仲間が見つかりません。")
 	# 戦闘と同じ計算で回復量を求め、最大HPを超えないように、満タンの対象は除きます。
 	var plans: Array = []
+	var mp_rate := FruitCatalog.mp_rate_for(fruit_items, item_id)
 	for member: Dictionary in targets:
 		var found: Dictionary = FruitCatalog.heal_rate_for(fruit_items, item_id, member["species_id"])
 		if not found["ok"]:
 			return _failure(EMPTY_FRUIT_REASON)
-		var amount := FruitCatalog.heal_amount(member["max_hp"], float(found["rate"]))
-		var healed := mini(member["max_hp"] - member["hp"], amount)
-		if healed <= 0:
+		# 割合が0の側は回復しません。heal_amountは最低1にするため、0の割合は先に除きます。
+		var hp_amount := 0
+		if float(found["rate"]) > 0.0:
+			hp_amount = FruitCatalog.heal_amount(member["max_hp"], float(found["rate"]))
+		var mp_amount := 0
+		if mp_rate > 0.0:
+			mp_amount = FruitCatalog.heal_amount(member["max_mp"], mp_rate)
+		var healed := maxi(0, mini(member["max_hp"] - member["hp"], hp_amount))
+		var restored := maxi(0, mini(member["max_mp"] - member["mp"], mp_amount))
+		if healed <= 0 and restored <= 0:
 			continue
-		plans.append({"member": member, "healed": healed})
+		plans.append({"member": member, "healed": healed, "restored": restored})
 	if plans.is_empty():
 		return _failure("全員が満タンです。" if everyone else "%sは満タンです。" % targets[0]["name"])
 	# 保存の更新と、失敗した時に戻すための元の保存値を、同じ対象の並びから作ります。
@@ -207,9 +215,9 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 	for plan: Dictionary in plans:
 		var member: Dictionary = plan["member"]
 		var id: String = member["id"]
-		updates[id] = {"hp": int(member["hp"]) + int(plan["healed"]), "mp": int(member["mp"])}
+		updates[id] = {"hp": int(member["hp"]) + int(plan["healed"]), "mp": int(member["mp"]) + int(plan["restored"])}
 		restore[id] = member["saved"]
-		healed_rows.append({"id": id, "healed": int(plan["healed"])})
+		healed_rows.append({"id": id, "healed": int(plan["healed"]), "restored": int(plan["restored"])})
 	# HPを先に保存します。ここで失敗すれば、道具はまだ減っていません。
 	var saved: Dictionary = persistence.save_party_resources(updates)
 	if not saved["ok"]:
@@ -226,7 +234,13 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 	if everyone:
 		message = "全員のHPを回復しました。残り%d個です。" % remaining
 	else:
-		message = "%sのHPが%d回復しました。残り%d個です。" % [plans[0]["member"]["name"], int(plans[0]["healed"]), remaining]
+		var plan: Dictionary = plans[0]
+		var gained := ""
+		if int(plan["healed"]) > 0:
+			gained += "HPが%d回復" % int(plan["healed"])
+		if int(plan["restored"]) > 0:
+			gained += "%sMPが%d回復" % ["、" if not gained.is_empty() else "", int(plan["restored"])]
+		message = "%sの%sしました。残り%d個です。" % [plan["member"]["name"], gained, remaining]
 	return {"ok": true, "message": message, "remaining": remaining, "healed": healed_rows}
 
 
