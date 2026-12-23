@@ -113,7 +113,7 @@ class DefeatReturnTests(unittest.TestCase):
         return state
 
     # {
-    #   責務: [wall_tile: 復活地点に使う、立てないマス（壁）の座標を求めます]
+    #   責務: [wall_point: 復活地点に使う、立てないマス（壁）の座標を求めます]
     #   処理: [1: rokuta_villageのマップのブロック定義を読み、player_walkableがfalseの最初のマスを返します]
     #   引数: [self: テストケース]
     #   戻り値: [result: x・yと地点名を持つ辞書（dict）]
@@ -215,6 +215,25 @@ class DefeatReturnTests(unittest.TestCase):
         self.assertEqual(payload["reloaded_player"], {"x": 14, "y": 10, "direction": "front"})
         self.assertEqual(payload["reloaded_revive"], VILLAGE)
         self.assertEqual(payload["reloaded_resources"], {}, "全滅の後は保存済みHPを消して全快にする")
+
+    # {
+    #   責務: [test_real_battle_defeat_returns_to_point_and_heals: 本物の戦闘を味方の全滅で決着させ、復活地点へ戻り、保存HPが全快扱いになることを確認します]
+    #   処理: [1: 味方のHPを1にして、ぼうぎょだけを選び続ける本物の戦闘を決着させ、戻るボタンで戻り、場所・文言・戦闘画面・保存を照合します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_real_battle_defeat_returns_to_point_and_heals(self):
+        self.seed(resources={"m1": {"hp": 1, "mp": 0}, "m2": {"hp": 1, "mp": 0}})
+        payload = self.run_probe("defeat_battle")
+        self.assertNotIn("error", payload, payload)
+        self.assertEqual(payload["start_hp"], [1, 1], "保存したHPで戦闘が始まる")
+        self.assertEqual(payload["winner"], "enemies", payload)
+        self.assertEqual(payload["after"], {"map_id": "rokuta_village", "x": 14, "y": 10, "direction": "front"})
+        self.assertEqual(payload["status"], DEFEAT_TEXT % "ロクター教会")
+        self.assertTrue(payload["battle_closed"], payload)
+        self.assertTrue(payload["save_ok"], payload)
+        self.assertEqual(payload["reloaded_resources"], {}, "全滅の後は保存HPを残さず全快扱いにする")
+        self.assertEqual(payload["reloaded_revive"], VILLAGE)
 
 
 if __name__ == "__main__":

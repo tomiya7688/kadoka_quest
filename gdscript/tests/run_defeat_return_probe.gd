@@ -7,6 +7,8 @@ extends SceneTree
 
 const FIELD_SCENE := "res://scenes/field.tscn"
 const RESULT_PREFIX := "KADOKA_DEFEAT_RETURN_RESULT="
+const MAX_PRESSES := 200
+const MAX_FRAMES := 3000
 
 
 # {
@@ -45,7 +47,18 @@ func _initialize() -> void:
 			quit(1)
 			return
 		var battle = field.battle_scene
-		if scenario == "escape":
+		result["start_hp"] = _allies_hp(battle)
+		if scenario == "defeat_battle":
+			# 本物の戦闘を、味方がぼうぎょを選び続けて敵に全滅させます。決着後は画面の戻るボタンで戻ります。
+			result["winner"] = await _fight_by_defending(field)
+			if result["winner"] != "enemies":
+				result["error"] = "battle_not_defeated: " + str(result["winner"])
+				print(RESULT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(result)))
+				quit(1)
+				return
+			(battle.view.return_button as Button).pressed.emit()
+			await process_frame
+		elif scenario == "escape":
 			battle.battle_escaped.emit()
 		elif scenario == "halt":
 			battle.battle_halted.emit("probe")
@@ -58,10 +71,50 @@ func _initialize() -> void:
 	result["after"] = _position(field)
 	result["status"] = field.status.text
 	result["battle_closed"] = field.battle_scene == null
-	if scenario == "defeat_save_reload":
+	if scenario == "defeat_save_reload" or scenario == "defeat_battle":
 		_record_reload(field, result)
 	print(RESULT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0)
+
+
+# {
+#   責務: [_fight_by_defending: 味方がぼうぎょを選び続けて、本物の戦闘を決着（敵の勝利か上限での打ち切り）まで進めます]
+#   処理: [
+#     1: 戦闘画面の戻るボタンが出るまで、味方のコマンドが出ている時はぼうぎょ（2番目）を押します
+#     2: 押した回数とフレーム数に上限を設け、上限を超えたら未決着として返します
+#     3: 決着したら勝者を返します
+#   ]
+#   引数: [field: 戦闘シーンを開いているフィールド]
+#   戻り値: [result: 勝者（enemies/allies）、未決着は"unfinished"、戦闘が閉じられた場合は"halted"（String）]
+# }
+func _fight_by_defending(field: Control) -> String:
+	var battle = field.battle_scene
+	var presses := 0
+	var frames := 0
+	while battle.view.return_button == null and presses < MAX_PRESSES and frames < MAX_FRAMES:
+		if field.battle_scene == null:
+			return "halted"
+		if battle.view.command_buttons.size() >= 2:
+			(battle.view.command_buttons[1] as Button).pressed.emit()
+			presses += 1
+		await process_frame
+		frames += 1
+	if battle.view.return_button == null:
+		return "unfinished"
+	return battle._winner
+
+
+# {
+#   責務: [_allies_hp: 開いている戦闘の味方の現在HPを個体の順に返します]
+#   処理: [1: 戦闘Sessionのsnapshotから味方のhpだけを取り出します]
+#   引数: [battle: 戦闘シーン]
+#   戻り値: [result: 味方のHPの並び（Array）]
+# }
+func _allies_hp(battle) -> Array:
+	var hp: Array = []
+	for member: Dictionary in battle._session.snapshot()["teams"]["allies"]:
+		hp.append(member["hp"])
+	return hp
 
 
 # {
