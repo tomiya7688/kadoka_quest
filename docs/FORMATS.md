@@ -424,6 +424,25 @@ savedata/<save_name>/
 
 プレイヤー座標は引き続き整数のマス座標として保存します。滑らかな歩行に使う小数の表示座標や補間途中の状態はセーブせず、読込時は保存されたマスへ即時同期します。詳細は [移動補間機能説明書.md](移動補間機能説明書.md) を参照してください。
 
+### 図鑑（monster_book.json）
+
+GDScript版の図鑑の記録です。無くても読めます。Python版は使いません。
+
+```json
+{
+  "schema_version": 1,
+  "species": {
+    "slime": { "seen": true, "battled": true, "acquired": false }
+  }
+}
+```
+
+- `seen` は出会った、`battled` は戦った、`acquired` は仲間にした記録です。`true` 以外の値は記録なしとして読みます。
+- 知らない種族IDは残し、画面には出しません。
+- 今より新しい版のファイルは、読み書きしません。
+
+詳細は[GDScriptキャラクター図鑑設計](GDScriptキャラクター図鑑設計.md)です。
+
 ### GDScriptフィールド試作の保存
 
 GDScript版は同じフォルダ形式を、既定で `user://savedata/<save_name>/` に保存します。Python版の正規セーブへ自動接続せず、`active.json` も使用しません。保存rootは `KADOKA_GDSCRIPT_SAVE_ROOT` の絶対パス、名前は `KADOKA_GDSCRIPT_SAVE_NAME`（既定 `default`）で指定します。GUIでのスロット管理は未移植です。

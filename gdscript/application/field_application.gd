@@ -14,6 +14,8 @@
 #     owned_snapshot: owned・独立した状態の写し（Dictionary）
 #     roster_view: 所有個体台帳・表示（PanelContainer）
 #     inventory_view: 所持品画面（PanelContainer）
+#     monster_book_view: 図鑑画面（PanelContainer）
+#     monster_book_session: 図鑑の記録と保存（RefCounted）
 #     shop_view: 店の画面（PanelContainer）
 #     party_view: パーティ・表示（PanelContainer）
 #     party_editor: パーティ・editor（RefCounted）
@@ -48,6 +50,9 @@ const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
 const InventoryView = preload("res://ui/inventory_view.gd")
+const MonsterBookView = preload("res://ui/monster_book_view.gd")
+const MonsterBookSession = preload("res://application/monster_book_session.gd")
+const MonsterBook = preload("res://engine/monster_book.gd")
 const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
@@ -96,6 +101,8 @@ var profile_name := "default"
 var owned_snapshot: Dictionary = {"records": {}, "party": [], "warnings": []}
 var roster_view: PanelContainer
 var inventory_view: PanelContainer
+var monster_book_view: PanelContainer
+var monster_book_session: RefCounted
 var shop_view: PanelContainer
 var party_view: PanelContainer
 var party_editor: RefCounted
@@ -175,6 +182,9 @@ func _create_ui() -> void:
 	status = chrome.status
 	chrome.roster_requested.connect(open_owned_roster)
 	chrome.inventory_requested.connect(open_inventory)
+	# 図鑑の記録は保存先がつくまで、メモリに持ちます。画面を作る前に用意します。
+	monster_book_session = MonsterBookSession.new(repository)
+	chrome.monster_book_requested.connect(open_monster_book)
 	chrome.save_requested.connect(save_current_position)
 	chrome.load_requested.connect(load_saved_position)
 	# モーダルの保存・選択契約は既存のシグナル接続を維持します。
@@ -191,6 +201,12 @@ func _create_ui() -> void:
 	inventory_view.close_requested.connect(inventory_view.hide)
 	# 道具を使えて保存できたら、仲間の表示を保存済みの値で読み直します。
 	inventory_view.item_used.connect(_refresh_owned_snapshot)
+	monster_book_view = MonsterBookView.new()
+	add_child(monster_book_view)
+	PixelTheme.place_modal(monster_book_view)
+	monster_book_view.hide()
+	monster_book_view.set_portrait_source(_monster_book_portrait)
+	monster_book_view.close_requested.connect(monster_book_view.hide)
 	shop_view = ShopView.new()
 	add_child(shop_view)
 	PixelTheme.place_modal(shop_view)
@@ -243,7 +259,9 @@ func _create_ui() -> void:
 	# 頼みごとの選択は会話の共通通知で届くため、待っている頼みごとと結びつけて処理します。
 	chrome.choice_selected.connect(_on_request_choice)
 	chrome.dialogue.visibility_changed.connect(_on_dialogue_visibility_changed)
-	for modal in [roster_view, inventory_view, shop_view, party_view, preset_view, password_view, settings_panel]:
+	for modal in [
+		roster_view, inventory_view, monster_book_view, shop_view, party_view, preset_view, password_view, settings_panel
+	]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
 	_sync_modal_controls()
@@ -263,6 +281,7 @@ func _sync_modal_controls() -> void:
 	chrome.menu_button.disabled = (
 		roster_view.visible
 		or inventory_view.visible
+		or monster_book_view.visible
 		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
@@ -329,6 +348,8 @@ func _setup_persistence() -> void:
 	if not configured_name.is_empty():
 		profile_name = configured_name
 	persistence = Persistence.new(repository, SaveStore.new(save_root), blocks, profile_name)
+	# 図鑑は同じセーブ名の保存先へつなぎ、既存の図鑑を読みます。
+	monster_book_session.attach(persistence.store, profile_name)
 	ghost_acquisition = GhostAcquisition.new(persistence)
 	church_registration = ChurchRegistration.new(persistence)
 	password_finished.connect(_on_password_finished)
@@ -351,7 +372,9 @@ func save_current_position() -> bool:
 	var result: Dictionary = persistence.save_position(session)
 	status.text = "保存しました: " + profile_name if result["ok"] else "保存失敗: " + str(result["message"])
 	if result["ok"]:
+		# 探索位置が保存できた時だけ、未保存の図鑑の記録を書きます。台帳の統合も先に済ませ、その分も書きます。
 		_refresh_owned_snapshot()
+		monster_book_session.flush()
 	return result["ok"]
 
 
@@ -397,6 +420,7 @@ func _process(delta: float) -> void:
 		or password_session.active
 		or roster_view.visible
 		or inventory_view.visible
+		or monster_book_view.visible
 		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
@@ -434,6 +458,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or party_view.visible
 		or roster_view.visible
 		or inventory_view.visible
+		or monster_book_view.visible
 		or shop_view.visible
 		or preset_view.visible
 		or settings_panel.visible
@@ -506,6 +531,14 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif _is_field_shortcut(event):
 				get_viewport().set_input_as_handled()
+		return
+	if monster_book_view.visible:
+		# 図鑑ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				monster_book_view.hide()
+				keyboard.reset()
+			get_viewport().set_input_as_handled()
 		return
 	if inventory_view.visible:
 		# 所持品画面ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
@@ -651,6 +684,76 @@ func open_inventory() -> void:
 	inventory_view.refresh()
 	inventory_view.show()
 	inventory_view.item_list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [open_monster_book: 図鑑を開きます。記録を読み直して一覧を作り、他の画面と同じように探索の操作を止めます]
+#   処理: [
+#     1: 暗号入力中・戦闘中・設定画面の表示中は何もしません
+#     2: メニューと会話を閉じ、図鑑の一覧を作って表示します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func open_monster_book() -> void:
+	if password_session.active or battle_scene != null or settings_panel.visible:
+		return
+	chrome.close_menu()
+	chrome.dialogue.hide()
+	monster_book_view.show_data(monster_book_session.view_data())
+	monster_book_view.show()
+	monster_book_view.list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [_monster_book_portrait: 図鑑に出す種族の絵を、読めた種族定義から取り出します]
+#   処理: [
+#     1: 種族定義を読み、読めなければ絵なしを返します
+#     2: 種族定義を画像一覧へ登録してから、絵を取り出します
+#   ]
+#   引数: [species_id: 種族ID（String）]
+#   戻り値: [result: 絵のTexture2D、無ければnull（Variant）]
+# }
+func _monster_book_portrait(species_id: String) -> Variant:
+	var definition: Dictionary = repository.load_species(species_id)
+	if definition.is_empty():
+		return null
+	images.species[species_id] = definition
+	return images.portrait_texture(species_id)
+
+
+# {
+#   責務: [_record_talked: 話しかけた固定キャラクターの種族を、図鑑の見た記録へ足します]
+#   処理: [
+#     1: 表示中のキャラクターから、会話の相手のIDが一致するものを探します
+#     2: 見つかった種族IDを図鑑へ見た記録として渡します。種族定義が無ければ図鑑側で記録しません
+#   ]
+#   引数: [npc_id: 会話の相手のID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _record_talked(npc_id: String) -> void:
+	for mob: Dictionary in session.visible_characters:
+		if str(mob.get("id", "")) == npc_id:
+			monster_book_session.record(str(mob.get("species_id", "")), MonsterBook.SEEN)
+			return
+
+
+# {
+#   責務: [_ledger_species_ids: 所有個体の台帳から、種族IDの一覧を作ります]
+#   処理: [
+#     1: 各個体の種族IDを取り出します。個体の形が違うものは飛ばします
+#   ]
+#   引数: [records: 個体のフォルダIDから個体情報への辞書（Dictionary）]
+#   戻り値: [result: 種族IDの配列（Array）]
+# }
+func _ledger_species_ids(records: Dictionary) -> Array:
+	var ids: Array = []
+	for entry: Variant in records.values():
+		if not entry is Dictionary or not entry.get("monster") is Dictionary:
+			continue
+		var monster: Dictionary = entry["monster"]
+		ids.append(str(monster.get("species_id", "")))
+	return ids
 
 
 # {
@@ -1004,6 +1107,8 @@ func _refresh_owned_snapshot() -> void:
 	var result: Dictionary = persistence.read_owned_roster()
 	if result["ok"]:
 		owned_snapshot = result
+		# 台帳にある種族は、図鑑の仲間の記録へ統合します。
+		monster_book_session.sync_ledger(_ledger_species_ids(result["records"]))
 	else:
 		owned_snapshot = {
 			"records": {}, "party": [], "warnings": [result["message"]], "new_profile": result.get("error") == "not_found"
@@ -1023,6 +1128,8 @@ func _handle_interaction(result: Dictionary) -> void:
 		"event":
 			_handle_event(result["event"])
 		"dialogue":
+			# 固定キャラクターに話しかけた時は、その種族を図鑑の見た記録にします。
+			_record_talked(str(result.get("npc_id", "")))
 			status.text = "%s『%s』" % [result["name"], result["line"]]
 			if result.get("unported_despawn", false):
 				status.text += " [未移植: 会話後の消滅]"
@@ -1369,6 +1476,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
 #     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
 #     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡してから開始します（読めなければ空）
+#     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足して、図鑑ファイルへ書きます
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -1447,6 +1555,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		_close_battle_scene()
 		status.text = previous_status
 		return false
+	# 戦闘が始まった時点で、野生の種族を図鑑の戦った記録にします。書くのはこの時と保存の成功時だけです。
+	monster_book_session.record(str(picked["spawn"]["species_id"]), MonsterBook.BATTLED)
+	monster_book_session.flush()
 	return true
 
 
