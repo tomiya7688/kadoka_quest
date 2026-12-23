@@ -50,6 +50,8 @@ const EXCLUDED := [
 var failures: PackedStringArray = []
 var _save_root := ""
 var _roll := 0.5
+# 味方の装備ID。空なら装備を持たせません（_sessionが読みます）。
+var _gear := ""
 
 
 # {
@@ -75,6 +77,7 @@ func _run() -> void:
 	await _check_list()
 	await _check_effects()
 	await _check_status_session()
+	await _check_equipment_menu()
 	await _check_insufficient_mp()
 	await _check_back_and_target()
 	await _check_victory()
@@ -153,6 +156,8 @@ func _session(allies: Array, enemy: Array, resources: Dictionary = {}, statuses:
 	for index in allies.size():
 		var id := "a%d" % (index + 1)
 		records.append(_record(id, allies[index][0], allies[index][1]))
+		if _gear != "":
+			records[-1]["monster"]["equipment_id"] = _gear
 		order.append({"side": "allies", "id": id})
 	order.append({"side": "enemies", "id": "e1"})
 	var foes := [_record("e1", enemy[0], enemy[1])]
@@ -498,6 +503,66 @@ func _check_status_session() -> void:
 	_check(not session.statuses()["teams"]["enemies"]["e1"].is_empty(), "付与付き物理で敵へ状態を付ける")
 	_check("\n".join(scene.log_lines).contains("e1はどくになった。"), "付与を示す: " + str(scene.log_lines))
 	await _close(scene)
+
+
+# {
+#   責務: [_check_equipment_menu: 未対応の補正を持つ装備の特技だけを一覧から外し、対応済みの補正では一覧と実行を変えないことを確認します]
+#   処理: [
+#     1: 装備なしの一覧を基準にし、未対応の補正では物理・魔法・回復・状態・速度の特技だけが消えることを確認します
+#     2: 対応済みの威力倍率だけでは一覧が基準と同じで、同じ装備の全効果が実行できることを確認します
+#     3: 一覧の呼出しがSessionのsnapshotと状態・速度を変えないことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_equipment_menu() -> void:
+	var none := {"allies": {"a1": []}, "enemies": {"e1": []}}
+	_gear = ""
+	var plain := _session([["dice_slime", 60]], ["slime", 20], {}, none)
+	var baseline := _skill_ids(plain)
+	for id: String in [
+		"body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora", "metal_burst", "possess"
+	]:
+		_check(baseline.has(id), "装備なしの一覧に%sがある: %s" % [id, str(baseline)])
+	_check(_unchanged(plain), "一覧の呼出しはSessionを変えない")
+	var unknown_ids := [
+		"body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora", "metal_burst", "possess"
+	]
+	_gear = "probe_unknown"
+	var blocked := _session([["dice_slime", 60]], ["slime", 20], {}, none)
+	var expected: Array = baseline.filter(func(id: String) -> bool: return not unknown_ids.has(id))
+	_check(_skill_ids(blocked) == expected, "未対応の補正の特技だけを外す: " + str(_skill_ids(blocked)))
+	_check(_unchanged(blocked), "未対応の補正の一覧でもSessionを変えない")
+	_gear = "probe_power"
+	var powered := _session([["dice_slime", 60]], ["slime", 20], {}, none)
+	_check(_skill_ids(powered) == baseline, "対応済みの威力倍率だけでは一覧を変えない: " + str(_skill_ids(powered)))
+	# 同じ装備で各経路を実行し、装備が理由の拒否にならないことを確認します。
+	await _check_effects()
+	_gear = ""
+
+
+# {
+#   責務: [_skill_ids: 味方a1の戦闘で使える特技のidを一覧の順に返します]
+#   処理: [1: battle_skillsの各項目からidだけを取り出します]
+#   引数: [session: 開始済みSession（RefCounted）]
+#   戻り値: [result: 特技idの並び（Array）]
+# }
+func _skill_ids(session: RefCounted) -> Array:
+	return session.battle_skills({"side": "allies", "id": "a1"}).map(func(entry: Dictionary) -> String: return entry["id"])
+
+
+# {
+#   責務: [_unchanged: 一覧を呼んだ前後でSessionの資源・状態・速度・行動予約が変わらないことを確認します]
+#   処理: [1: 呼出し前後のsnapshot・statuses・speedsを比べます]
+#   引数: [session: 確認するSession（RefCounted）]
+#   戻り値: [result: 変わっていなければ真（bool）]
+# }
+func _unchanged(session: RefCounted) -> bool:
+	var snapshot: Dictionary = session.snapshot()
+	var statuses: Dictionary = session.statuses()
+	var speeds: Variant = session.speeds()
+	session.battle_skills({"side": "allies", "id": "a1"})
+	return session.snapshot() == snapshot and session.statuses() == statuses and session.speeds() == speeds
 
 
 # {

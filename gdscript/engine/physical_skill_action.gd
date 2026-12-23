@@ -82,9 +82,16 @@ func resolve(request: Variant) -> Dictionary:
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
-	return {"ok": true, "executed": true, "scope": "explicit_physical_skill_only",
-		"ticket": request["ticket"].duplicate(true), "target": request["target"].duplicate(true),
-		"numbers": checked["numbers"], "spent_mp": paid["spent"], "session": finished["session"]}
+	return {
+		"ok": true,
+		"executed": true,
+		"scope": "explicit_physical_skill_only",
+		"ticket": request["ticket"].duplicate(true),
+		"target": request["target"].duplicate(true),
+		"numbers": checked["numbers"],
+		"spent_mp": paid["spent"],
+		"session": finished["session"]
+	}
 
 
 # {
@@ -114,7 +121,7 @@ func _validate(request: Variant) -> Dictionary:
 		return inspected
 	var actor: Dictionary = request["ticket"]["actor"]
 	var target: Dictionary = request["target"]
-	var selected := Context.select(_context, actor, request["skill_id"])
+	var selected := select_skill(actor, request["skill_id"])
 	if not selected["ok"]:
 		return selected
 	if actor["side"] == target["side"]:
@@ -125,10 +132,19 @@ func _validate(request: Variant) -> Dictionary:
 		return _reject("target_missing")
 	# 死亡・逃走・敵なしをMP不足へ置き換えず、Sessionの取消規則へ渡す。
 	if not inspected["eligibility"]["can_act"]:
-		var valid := Quote.quote_damage(selected["skill"], {"attack": 1, "defense": 0, "target_hp": 1,
-			"current_mp": selected["skill"]["mp_cost"], "critical_roll": request["critical_roll"],
-			"variance": request["variance"], "power_multiplier": selected["equipment"]["power_multiplier"],
-			"fixed_bonus_damage": selected["equipment"]["fixed_bonus_damage"]})
+		var valid := Quote.quote_damage(
+			selected["skill"],
+			{
+				"attack": 1,
+				"defense": 0,
+				"target_hp": 1,
+				"current_mp": selected["skill"]["mp_cost"],
+				"critical_roll": request["critical_roll"],
+				"variance": request["variance"],
+				"power_multiplier": selected["equipment"]["power_multiplier"],
+				"fixed_bonus_damage": selected["equipment"]["fixed_bonus_damage"]
+			}
+		)
 		return valid if not valid["ok"] else {"ok": true}
 	if not defender["alive"]:
 		return _reject("target_not_alive")
@@ -137,11 +153,20 @@ func _validate(request: Variant) -> Dictionary:
 	if not guarded["ok"]:
 		return guarded
 	# 予測が成功した場合だけresolveでclaimする。MP不足はofferedを保持する。
-	var numbers := Quote.quote_damage(selected["skill"], {"attack": attacker["stats"]["attack"],
-		"defense": defender["stats"]["defense"], "target_hp": defender["hp"], "current_mp": attacker["mp"],
-		"guard": guarded["guard"], "critical_roll": request["critical_roll"], "variance": request["variance"],
-		"power_multiplier": selected["equipment"]["power_multiplier"],
-		"fixed_bonus_damage": selected["equipment"]["fixed_bonus_damage"]})
+	var numbers := Quote.quote_damage(
+		selected["skill"],
+		{
+			"attack": attacker["stats"]["attack"],
+			"defense": defender["stats"]["defense"],
+			"target_hp": defender["hp"],
+			"current_mp": attacker["mp"],
+			"guard": guarded["guard"],
+			"critical_roll": request["critical_roll"],
+			"variance": request["variance"],
+			"power_multiplier": selected["equipment"]["power_multiplier"],
+			"fixed_bonus_damage": selected["equipment"]["fixed_bonus_damage"]
+		}
+	)
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
 
 
@@ -171,3 +196,21 @@ func _member(team: Array, id: String) -> Dictionary:
 func _reject(reason: String) -> Dictionary:
 	# 不正要求を通常攻撃フォールバックで成功扱いにしない。
 	return {"ok": false, "reason": reason}
+
+
+# {
+#   責務: [select_skill: 開始時の物理の検証済み情報から、特技を読み取りだけで選びます]
+#   処理: [
+#     1: 未開始なら理由付きで拒否します
+#     2: 物理の選択規則を呼び、その結果をそのまま返します。Session・MP・乱数は使いません
+#   ]
+#   引数: [
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技と装備補正、または理由付きの拒否（Dictionary）]
+# }
+func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
+	if _context.is_empty():
+		return _reject("not_initialized")
+	return Context.select(_context, actor, skill_id)

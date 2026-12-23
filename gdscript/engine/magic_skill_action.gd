@@ -24,6 +24,7 @@ var _drain_mp: bool
 var _quote: GDScript
 var _scope := "explicit_magic_skill_only"
 
+
 # {
 #   責務: [_init: HP・MP・行動予約の更新先Sessionと、通常/自傷/吸MPの魔法区分を固定します]
 #   処理: [
@@ -50,6 +51,7 @@ func _init(session: RefCounted, self_damage: bool = false, drain_mp: bool = fals
 		_quote = DrainMpQuote
 		_scope = "explicit_drain_mp_magic_only"
 
+
 # {
 #   責務: [start: 新鮮なSessionと一致する魔法用の開始情報を一度だけ設定します]
 #   処理: [1: 初期化時点・開始情報・資源の一致を確認して独立情報を保持します]
@@ -75,6 +77,7 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 		return _reject("magic_context_mismatch")
 	_context = checked["context"]
 	return {"ok": true, "scope": _scope}
+
 
 # {
 #   責務: [resolve: 単体魔法のMP消費・敵HP効果・区分専用のHP代償またはMP移転・予約完了を同期実行します]
@@ -124,12 +127,20 @@ func resolve(request: Variant) -> Dictionary:
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
-	var result := {"ok": true, "executed": true, "scope": _scope,
-		"ticket": request["ticket"].duplicate(true), "target": request["target"].duplicate(true),
-		"numbers": numbers, "spent_mp": paid["spent"], "session": finished["session"]}
+	var result := {
+		"ok": true,
+		"executed": true,
+		"scope": _scope,
+		"ticket": request["ticket"].duplicate(true),
+		"target": request["target"].duplicate(true),
+		"numbers": numbers,
+		"spent_mp": paid["spent"],
+		"session": finished["session"]
+	}
 	if _drain_mp:
 		result.merge(transfer, true)
 	return result
+
 
 # {
 #   責務: [_apply_drain_mp: 予測済みの敵MP喪失と術者の最大MPまでの回復を、同じSessionへ順に適用します]
@@ -158,6 +169,7 @@ func _apply_drain_mp(actor: Dictionary, target: Dictionary, numbers: Dictionary)
 		return _reject("action_mp_recovery_failed")
 	return {"ok": true, "drained_mp": drained["spent"], "recovered_mp": recovered["restored"]}
 
+
 # {
 #   責務: [_validate: 最新予約・習得・敵対象・現在MPとHPを確認し、魔法の適用結果を予測します]
 #   処理: [
@@ -184,7 +196,7 @@ func _validate(request: Variant) -> Dictionary:
 		return inspected
 	var actor: Dictionary = request["ticket"]["actor"]
 	var target: Dictionary = request["target"]
-	var selected := Context.select(_context, actor, request["skill_id"], _self_damage, _drain_mp)
+	var selected := select_skill(actor, request["skill_id"])
 	if not selected["ok"]:
 		return selected
 	if actor["side"] == target["side"]:
@@ -203,10 +215,15 @@ func _validate(request: Variant) -> Dictionary:
 		return _reject("target_not_alive")
 	var attacker := _member(teams[actor["side"]], actor["id"])
 	# guardを渡さないため、基本ぼうぎょは魔法を軽減しない。対象は最新HPで計算する。
-	var forecast := {"magic": attacker["stats"]["magic"],
-		"target_hp": defender["hp"], "target_max_hp": defender["stats"]["hp"], "current_mp": attacker["mp"],
+	var forecast := {
+		"magic": attacker["stats"]["magic"],
+		"target_hp": defender["hp"],
+		"target_max_hp": defender["stats"]["hp"],
+		"current_mp": attacker["mp"],
 		"target_resistances": _context["members"][target["side"]][target["id"]]["resistances"],
-		"variance": request["variance"], "fixed_bonus_damage": selected["fixed_bonus_damage"]}
+		"variance": request["variance"],
+		"fixed_bonus_damage": selected["fixed_bonus_damage"]
+	}
 	# HP代償は要求値ではなく、予約検証後の術者の現在HP・最大HPから予測する。
 	if _self_damage:
 		forecast["actor_hp"] = attacker["hp"]
@@ -217,6 +234,7 @@ func _validate(request: Variant) -> Dictionary:
 		forecast["target_mp"] = defender["mp"]
 	var numbers: Dictionary = _quote.quote_damage(selected["skill"], forecast)
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
+
 
 # {
 #   責務: [_member: 最大4体の参加チームから指定IDの最新戦闘資源を取り出します]
@@ -233,6 +251,7 @@ func _member(team: Array, id: String) -> Dictionary:
 			return member
 	return {}
 
+
 # {
 #   責務: [_reject: 魔法行動の失敗理由を共通の辞書形式で返します]
 #   処理: [1: ok=falseと呼出元が指定した理由を返します]
@@ -241,3 +260,21 @@ func _member(team: Array, id: String) -> Dictionary:
 # }
 func _reject(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+# {
+#   責務: [select_skill: 開始時の魔法の検証済み情報から、この行動の区分（通常・自傷・吸MP）で特技を読み取りだけで選びます]
+#   処理: [
+#     1: 未開始なら理由付きで拒否します
+#     2: この行動処理の区分を渡して魔法の選択規則を呼び、その結果をそのまま返します。Session・MP・乱数は使いません
+#   ]
+#   引数: [
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技と固定加算、または理由付きの拒否（Dictionary）]
+# }
+func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
+	if _context.is_empty():
+		return _reject("not_initialized")
+	return Context.select(_context, actor, skill_id, _self_damage, _drain_mp)
