@@ -128,7 +128,7 @@ func analyze(species: Array, levels: Array, battles_per_pair: int, seed: int, ma
 #   処理: [
 #     1: 店・果物・ドロップ表のJSONを基準ディレクトリから読み、ファイルが無い・JSONが不正なら理由を返します
 #     2: 店と果物はEconomyで形を検査し、失敗なら理由を返します
-#     3: ドロップ表は読めた文書をDropTable.parseへ渡し、売値から種族別の収支の材料を求めます
+#     3: ドロップ表は、DropTable.issuesで不正な部分が無いことを確かめてから、DropTable.parseへ渡し、売値から種族別の収支の材料を求めます。不正な部分があれば失敗にします
 #   ]
 #   引数: []
 #   戻り値: [result: ok=trueとprices・fruits・drops、失敗時はok=falseとreason（Dictionary）]
@@ -149,6 +149,10 @@ func _load_market() -> Dictionary:
 	var drops := _read_object(DropTable.DROPS_PATH)
 	if not drops["ok"]:
 		return drops
+	# 不正な行を黙って除くと「報酬なし」に見え、値段の判断を誤るため、場所を列挙して分析を止めます。
+	var invalid: Array = DropTable.issues(drops["value"])
+	if not invalid.is_empty():
+		return {"ok": false, "reason": "invalid_drops: " + ",".join(PackedStringArray(invalid))}
 	var parsed := DropTable.parse(drops["value"])
 	return {
 		"ok": true,

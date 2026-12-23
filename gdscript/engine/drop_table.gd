@@ -14,9 +14,9 @@ const Contract = preload("res://engine/inventory_contract.gd")
 #   責務: [parse: ドロップ表の文書を読み、不正な行を無視した表と固定の報酬を返します。例外は出しません]
 #   処理: [
 #     1: tablesの種族ごとに、配列の表だけを残します
-#     2: 表の各行は、辞書でitem_idが空でなくchanceが0より大きいものだけを残します
-#     3: fixedは、辞書でitem_idが空でなくamountが1以上のものだけを残します
-#     4: goldは、種族idが空でなく有限で小数部のない1以上の数で、所持金の上限（inventory_contractのMAX_GOLD）以下のものだけを残します。上限を超える行は除きます
+#     2: 表の各行は、_row_acceptedで正しいと判定されたものだけを残します
+#     3: fixedは、_fixed_acceptedで正しいと判定された報酬だけを残します
+#     4: goldは、_gold_acceptedで正しいと判定された金額だけを残します。上限を超える行は除きます
 #   ]
 #   引数: [document: drops.jsonの内容（Dictionary）]
 #   戻り値: [result: tables（種族idから行の配列への辞書）、fixed（item_idとamountの配列）、gold（種族idから所持金（int）への辞書）を持つDictionary]
@@ -32,41 +32,143 @@ static func parse(document: Dictionary) -> Dictionary:
 				continue
 			var rows: Array = []
 			for row: Variant in raw_rows:
-				if not row is Dictionary:
-					continue
-				var item_id: Variant = row.get("item_id")
-				var chance: Variant = row.get("chance")
-				if item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0:
-					rows.append({"item_id": item_id, "chance": float(chance)})
+				if _row_accepted(row):
+					rows.append({"item_id": row["item_id"], "chance": float(row["chance"])})
 			tables[species_id] = rows
 	# 固定報酬の個数を正の整数へ統一し、戦闘報酬の計算へ渡します。
 	var fixed: Array = []
 	var raw_fixed: Variant = document.get("fixed", [])
 	if raw_fixed is Array:
 		for reward: Variant in raw_fixed:
-			if not reward is Dictionary:
-				continue
-			var item_id: Variant = reward.get("item_id")
-			var amount: Variant = reward.get("amount")
-			if item_id is String and not item_id.is_empty() and (amount is int or amount is float) and int(amount) > 0:
-				fixed.append({"item_id": item_id, "amount": int(amount)})
+			if _fixed_accepted(reward):
+				fixed.append({"item_id": reward["item_id"], "amount": int(reward["amount"])})
 	# 金額は、種族idが空でなく有限で小数部のない1以上の数で、上限以下のものだけ残します。上限の比較は整数へ変換する前にfloatで行います。
 	var gold := {}
 	var raw_gold: Variant = document.get("gold", {})
 	if raw_gold is Dictionary:
 		for species_id: Variant in raw_gold:
 			var amount: Variant = raw_gold[species_id]
-			if (
-				species_id is String
-				and not species_id.is_empty()
-				and (amount is int or amount is float)
-				and is_finite(float(amount))
-				and float(amount) == floorf(float(amount))
-				and float(amount) >= 1.0
-				and float(amount) <= float(Contract.MAX_GOLD)
-			):
+			if _gold_accepted(species_id, amount):
 				gold[species_id] = int(amount)
 	return {"tables": tables, "fixed": fixed, "gold": gold}
+
+
+# {
+#   責務: [issues: ドロップ表の文書のうち、parseが除く不正な部分の場所を返します。正しい文書では空の配列を返します。項目が無いことは不正にしません]
+#   処理: [
+#     1: tablesが辞書でなければ"tables"、種族の値が配列でなければ"tables.種族"、行が不正なら"tables.種族[番号]"を加えます
+#     2: fixedが配列でなければ"fixed"、報酬が不正または個数が整数でなければ"fixed[番号]"を加えます。個数の小数はparseでは切り捨てて受け入れますが、ここでは不正とします
+#     3: goldが辞書でなければ"gold"、金額が不正なら"gold.種族"を加えます
+#   ]
+#   引数: [document: drops.jsonの内容（Dictionary）]
+#   戻り値: [result: 不正な場所を表す文字列の配列（Array）。正しい時は空]
+# }
+static func issues(document: Dictionary) -> Array:
+	var found: Array = []
+	if document.has("tables"):
+		var raw_tables: Variant = document["tables"]
+		if not raw_tables is Dictionary:
+			found.append("tables")
+		else:
+			for species_id: Variant in raw_tables:
+				var raw_rows: Variant = raw_tables[species_id]
+				if not raw_rows is Array:
+					found.append("tables." + str(species_id))
+					continue
+				for index in raw_rows.size():
+					if not _row_accepted(raw_rows[index]):
+						found.append("tables.%s[%d]" % [str(species_id), index])
+	if document.has("fixed"):
+		var raw_fixed: Variant = document["fixed"]
+		if not raw_fixed is Array:
+			found.append("fixed")
+		else:
+			for index in raw_fixed.size():
+				if _fixed_invalid(raw_fixed[index]):
+					found.append("fixed[%d]" % index)
+	if document.has("gold"):
+		var raw_gold: Variant = document["gold"]
+		if not raw_gold is Dictionary:
+			found.append("gold")
+		else:
+			for species_id: Variant in raw_gold:
+				if not _gold_accepted(species_id, raw_gold[species_id]):
+					found.append("gold." + str(species_id))
+	return found
+
+
+# {
+#   責務: [_row_accepted: ドロップ表の1行が、戦闘の抽選に使える正しい行かを判定します]
+#   処理: [
+#     1: 行が辞書で、item_idが空でない文字列であることを確認します
+#     2: chanceがint・floatのいずれかで0より大きいことを確認します
+#   ]
+#   引数: [row: 表の1行（Variant）]
+#   戻り値: [result: 使える行ならtrue、不正ならfalse（bool）]
+# }
+static func _row_accepted(row: Variant) -> bool:
+	if not row is Dictionary:
+		return false
+	var item_id: Variant = row.get("item_id")
+	var chance: Variant = row.get("chance")
+	return item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0
+
+
+# {
+#   責務: [_fixed_accepted: 固定の報酬が、parseで受け入れる正しい報酬かを判定します]
+#   処理: [
+#     1: 報酬が辞書で、item_idが空でない文字列であることを確認します
+#     2: amountがint・floatのいずれかで、int変換後に1以上であることを確認します。小数は切り捨ててから判定します
+#   ]
+#   引数: [reward: 固定の報酬の1件（Variant）]
+#   戻り値: [result: parseで受け入れるならtrue、不正ならfalse（bool）]
+# }
+static func _fixed_accepted(reward: Variant) -> bool:
+	if not reward is Dictionary:
+		return false
+	var item_id: Variant = reward.get("item_id")
+	var amount: Variant = reward.get("amount")
+	return item_id is String and not item_id.is_empty() and (amount is int or amount is float) and int(amount) > 0
+
+
+# {
+#   責務: [_fixed_invalid: 固定の報酬が検査で不正とみなされるかを判定します。parseが受け入れる報酬でも、個数が整数でなければ不正です]
+#   処理: [
+#     1: _fixed_acceptedが偽なら不正とします
+#     2: amountが小数部を持つ時は不正とします
+#   ]
+#   引数: [reward: 固定の報酬の1件（Variant）]
+#   戻り値: [result: 不正ならtrue、正しいならfalse（bool）]
+# }
+static func _fixed_invalid(reward: Variant) -> bool:
+	if not _fixed_accepted(reward):
+		return true
+	var amount: float = float(reward["amount"])
+	return amount != floorf(amount)
+
+
+# {
+#   責務: [_gold_accepted: 種族ごとの所持金が、parseで受け入れる正しい金額かを判定します]
+#   処理: [
+#     1: 種族idが空でない文字列で、金額がint・floatのいずれかであることを確認します
+#     2: 金額が有限で、小数部がなく、1以上で所持金の上限MAX_GOLD以下であることを確認します
+#   ]
+#   引数: [
+#     species_id: 種族ID（Variant）
+#     amount: 金額（Variant）
+#   ]
+#   戻り値: [result: 正しい金額ならtrue、不正ならfalse（bool）]
+# }
+static func _gold_accepted(species_id: Variant, amount: Variant) -> bool:
+	return (
+		species_id is String
+		and not species_id.is_empty()
+		and (amount is int or amount is float)
+		and is_finite(float(amount))
+		and float(amount) == floorf(float(amount))
+		and float(amount) >= 1.0
+		and float(amount) <= float(Contract.MAX_GOLD)
+	)
 
 
 # {
