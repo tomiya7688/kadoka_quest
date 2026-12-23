@@ -261,18 +261,34 @@ func _start(
 # {
 #   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
 #   処理: [
-#     1: 覚えた特技をbattle_skill_menu.gdで選別します
-#     2: 状態や速度を使う特技は、その行動処理を構築した戦闘だけに残します
+#     1: 覚えた特技をbattle_skill_menu.gdで定義だけから選別します
+#     2: 振り分け先の行動処理がその戦闘で構築済みの特技だけを残し、その行動処理の選択検査を読み取りだけで呼んで、拒否される特技を外します。MP不足は検査しません
 #   ]
 #   引数: [key: 行動者のside/idを持つ辞書（Dictionary）]
 #   戻り値: [result: 覚えた順の特技の項目。未開始や不明な個体は空（Array）]
 # }
 func battle_skills(key: Dictionary) -> Array:
 	var learned: Array = _learned.get(key.get("side"), {}).get(key.get("id"), [])
-	var owners := {"status_physical": _status_physical, "cure_heal": _cure_heal, "speed": _speed_skill}
-	return SkillMenu.usable(_skill_document, learned).filter(
-		func(entry: Dictionary) -> bool: return entry["route"] not in SkillMenu.STATUS_ROUTES or owners[entry["route"]] != null
-	)
+	var actor := {"side": key.get("side"), "id": key.get("id")}
+	var owners := {
+		"physical": _physical,
+		"magic": _magic,
+		"self_damage_magic": _self_magic,
+		"drain_mp": _drain_magic,
+		"heal": _heal,
+		"cure_heal": _cure_heal,
+		"status_physical": _status_physical,
+		"speed": _speed_skill,
+	}
+	var entries: Array = []
+	for entry: Dictionary in SkillMenu.usable(_skill_document, learned):
+		var owner: Variant = owners.get(entry["route"])
+		if owner == null:
+			continue
+		# 実行時と同じ選択の検査を呼ぶ。検査は読み取りだけで、手番・MP・乱数を使わない。
+		if owner.select_skill(actor, entry["id"])["ok"]:
+			entries.append(entry)
+	return entries
 
 
 # {
