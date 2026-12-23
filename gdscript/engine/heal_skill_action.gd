@@ -18,6 +18,7 @@ var _session: RefCounted
 var _context: Dictionary = {}
 var _cure_heal := false
 
+
 # {
 #   責務: [_init: 回復とMP消費・行動予約の更新先となるSessionの参照を保持します]
 #   処理: [1: HP・MPを複製せず、資源所有者の参照だけを設定します]
@@ -30,6 +31,7 @@ var _cure_heal := false
 func _init(session: RefCounted, cure_heal: bool = false) -> void:
 	_session = session
 	_cure_heal = cure_heal
+
 
 # {
 #   責務: [start: 満HP/MPのSessionと一致する習得・許可装備・回復定義を一度だけ設定します]
@@ -53,6 +55,7 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 	if not checked["ok"]:
 		return checked
 	return _configure(checked)
+
 
 # {
 #   責務: [start_cure_heal: 治療付き専用区分に、数値/明示初期状態がSessionと一致する開始情報を保持します]
@@ -79,6 +82,7 @@ func start_cure_heal(teams: Variant, skills: Variant, initial_statuses: Variant)
 		return _reject("heal_status_mismatch")
 	return _configure(checked)
 
+
 # {
 #   責務: [_check_start: 回復行動の開始情報を設定できる未設定/ラウンド前の条件を確認します]
 #   処理: [1: 設定済みや最初のラウンド開始後の設定を拒否します]
@@ -92,6 +96,7 @@ func _check_start() -> Dictionary:
 		return _reject("session_not_fresh")
 	return {"ok": true}
 
+
 # {
 #   責務: [_configure: 検証済み数値資源がSessionと一致する場合だけ独立した開始情報を保持します]
 #   処理: [1: 数値snapshotを照合し、対応区分の成功scopeとともに設定します]
@@ -103,6 +108,7 @@ func _configure(checked: Dictionary) -> Dictionary:
 		return _reject("heal_context_mismatch")
 	_context = checked["context"]
 	return {"ok": true, "scope": "explicit_cure_heal_skill_only" if _cure_heal else "explicit_heal_skill_only"}
+
 
 # {
 #   責務: [resolve: 固定区分の回復を検証し、単一予約取得・MP消費・HP回復・任意一件治療・完了を同期実行します]
@@ -136,20 +142,30 @@ func resolve(request: Variant) -> Dictionary:
 	var cured: Dictionary = {}
 	if _cure_heal:
 		# 回復と同じ同期区間で最新一覧を治療し、外部の残存一覧や候補位置は適用しません。
-		cured = _session.apply_status_cure(request["ticket"], request["target"], {
-			"cure_chance": numbers["cure_chance"], "roll": request.get("roll")})
+		cured = _session.apply_status_cure(
+			request["ticket"], request["target"], {"cure_chance": numbers["cure_chance"], "roll": request.get("roll")}
+		)
 		if not cured["ok"]:
 			return _reject("action_cure_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
-	var result := {"ok": true, "executed": true, "scope": "explicit_cure_heal_skill_only" if _cure_heal else "explicit_heal_skill_only",
-		"ticket": request["ticket"].duplicate(true), "target": request["target"].duplicate(true),
-		"numbers": numbers, "spent_mp": paid["spent"], "healed": applied["healed"], "session": finished["session"]}
+	var result := {
+		"ok": true,
+		"executed": true,
+		"scope": "explicit_cure_heal_skill_only" if _cure_heal else "explicit_heal_skill_only",
+		"ticket": request["ticket"].duplicate(true),
+		"target": request["target"].duplicate(true),
+		"numbers": numbers,
+		"spent_mp": paid["spent"],
+		"healed": applied["healed"],
+		"session": finished["session"]
+	}
 	if _cure_heal:
 		result["cure"] = cured
 		result["statuses"] = _session.statuses()
 	return result
+
 
 # {
 #   責務: [_validate: 明示した最新予約と回復対象を検証し、現在のHP/MPから回復を予測します]
@@ -180,7 +196,7 @@ func _validate(request: Variant) -> Dictionary:
 		return inspected
 	var actor: Dictionary = request["ticket"]["actor"]
 	var target: Dictionary = request["target"]
-	var selected := CureContext.select(_context, actor, request["skill_id"]) if _cure_heal else Context.select(_context, actor, request["skill_id"])
+	var selected := select_skill(actor, request["skill_id"])
 	if not selected["ok"]:
 		return selected
 	if actor["side"] != target["side"]:
@@ -198,8 +214,13 @@ func _validate(request: Variant) -> Dictionary:
 	if not inspected["eligibility"]["can_act"]:
 		if _cure_heal:
 			# 不正な判定値を正しい行動取消と扱わず、数値資源に依存しない治療要求だけを確認します。
-			var curing := CureRules.quote_cure({"status_effects": statuses["snapshot"]["status_effects"],
-				"cure_chance": selected["skill"]["status_cure_chance"], "roll": request.get("roll")})
+			var curing := CureRules.quote_cure(
+				{
+					"status_effects": statuses["snapshot"]["status_effects"],
+					"cure_chance": selected["skill"]["status_cure_chance"],
+					"roll": request.get("roll")
+				}
+			)
 			if not curing["ok"]:
 				return curing
 		return {"ok": true}
@@ -207,14 +228,24 @@ func _validate(request: Variant) -> Dictionary:
 		return _reject("target_not_alive")
 	var caster := _member(teams[actor["side"]], actor["id"])
 	if _cure_heal:
-		var predicted := CureQuote.quote_heal(selected["skill"], {"current_mp": caster["mp"],
-			"target_hp": recipient["hp"], "target_max_hp": recipient["stats"]["hp"],
-			"status_effects": statuses["snapshot"]["status_effects"], "roll": request.get("roll")})
+		var predicted := CureQuote.quote_heal(
+			selected["skill"],
+			{
+				"current_mp": caster["mp"],
+				"target_hp": recipient["hp"],
+				"target_max_hp": recipient["stats"]["hp"],
+				"status_effects": statuses["snapshot"]["status_effects"],
+				"roll": request.get("roll")
+			}
+		)
 		return predicted if not predicted["ok"] else {"ok": true, "numbers": predicted}
 	# 回復は対象の最大HPだけを使い、術者の魔力・装備攻撃補正・防御倍率・耐性を使いません。
-	var numbers := Quote.quote_heal(selected["skill"], {"current_mp": caster["mp"],
-		"target_hp": recipient["hp"], "target_max_hp": recipient["stats"]["hp"]})
+	var numbers := Quote.quote_heal(
+		selected["skill"],
+		{"current_mp": caster["mp"], "target_hp": recipient["hp"], "target_max_hp": recipient["stats"]["hp"]}
+	)
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
+
 
 # {
 #   責務: [_member: 最大4体の参加チームから指定IDの最新戦闘資源を取り出します]
@@ -231,6 +262,7 @@ func _member(team: Array, id: String) -> Dictionary:
 			return member
 	return {}
 
+
 # {
 #   責務: [_reject: 回復行動の失敗を、成功と区別できる理由付き辞書へ変換します]
 #   処理: [1: ok=falseと拒否理由を返します]
@@ -239,3 +271,21 @@ func _member(team: Array, id: String) -> Dictionary:
 # }
 func _reject(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+# {
+#   責務: [select_skill: 開始時の回復の検証済み情報から、この行動の区分（通常・治療付き）で特技を読み取りだけで選びます]
+#   処理: [
+#     1: 未開始なら理由付きで拒否します
+#     2: 治療付きの区分なら治療の選択規則、そうでなければ通常の回復の選択規則を呼び、結果をそのまま返します。Session・HP・MP・乱数は使いません
+#   ]
+#   引数: [
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技と装備補正、または理由付きの拒否（Dictionary）]
+# }
+func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
+	if _context.is_empty():
+		return _reject("not_initialized")
+	return CureContext.select(_context, actor, skill_id) if _cure_heal else Context.select(_context, actor, skill_id)
