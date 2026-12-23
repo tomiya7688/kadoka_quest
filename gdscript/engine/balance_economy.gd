@@ -9,6 +9,8 @@ extends RefCounted
 const Shops = preload("res://engine/shop_contract.gd")
 const Fruits = preload("res://engine/fruit_catalog.gd")
 const Contract = preload("res://engine/balance_analysis_contract.gd")
+# 費用の差がこの値以下なら同額とみなします。小数の丸め誤差で道具の順番が変わらないよう、同額は道具IDの昇順で先のものを残すための幅です。
+const COST_TIE_TOLERANCE := 1e-9
 
 
 # {
@@ -89,7 +91,7 @@ static func drop_summary(parsed: Dictionary, sell: Dictionary) -> Dictionary:
 #   処理: [
 #     1: 道具IDを昇順に並べ、買値がある果物だけを候補にします
 #     2: 種族の回復率（好物なら好物の率）で、減った割合÷回復率×買値の費用を求めます
-#     3: 費用が厳密に小さい時だけ入れ替えるので、同額なら道具IDの昇順で先のものが残ります
+#     3: 費用が現在の最安より1e-9を超えて小さい時だけ入れ替えるので、同額（差が1e-9以下）なら道具IDの昇順で先のものが残ります
 #   ]
 #   引数: [
 #     species_id: 自分の種族ID（String）
@@ -109,8 +111,8 @@ static func cheapest_recovery(species_id: String, loss_rate: float, items: Dicti
 			continue
 		var rate := float(Fruits.heal_rate_for(items, item_id, species_id)["rate"])
 		var cost := loss_rate / rate * float(buy[item_id])
-		# 同額を昇順の先頭に残すため、厳密に小さい時だけ入れ替えます。
-		if best_id.is_empty() or cost < best_cost:
+		# 浮動小数の誤差で同額の道具が入れ替わらないよう、許容幅COST_TIE_TOLERANCEを超えて小さい時だけ入れ替えます。
+		if best_id.is_empty() or cost < best_cost - COST_TIE_TOLERANCE:
 			best_id = item_id
 			best_cost = cost
 	return {"item_id": best_id, "cost": best_cost}

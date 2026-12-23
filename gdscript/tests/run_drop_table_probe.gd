@@ -36,6 +36,7 @@ func _run() -> void:
 		return
 	_check_real_file(user_args[0])
 	_check_malformed_rows()
+	_check_issues(user_args[0])
 	_check_unreadable_files(user_args[1])
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_DROP_TABLE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
@@ -116,6 +117,53 @@ func _check_malformed_rows() -> void:
 	_check(parsed["tables"] == {"slime": [{"item_id": "apple", "chance": 0.2}]}, "不正な行を除いた表になる: " + str(parsed["tables"]))
 	_check(parsed["fixed"] == [{"item_id": "pear", "amount": 2}], "不正な固定の報酬を除く: " + str(parsed["fixed"]))
 	_check(parsed["gold"] == {"slime": 4, "ghost": 2, "limit": 9999999}, "所持金は整数の1以上で上限以下だけ残る: " + str(parsed["gold"]))
+
+
+# {
+#   責務: [_check_issues: 実ファイルに不正な部分が無いこと、不正な文書の場所が正しく列挙されること、parseの結果が従来どおりであることを確認します]
+#   処理: [
+#     1: 実ファイルのissuesが空であることを確認します
+#     2: 行・報酬・金額に不正を混ぜた文書で、場所の一覧が期待どおりになることを確認します
+#     3: 同じ文書をparseし、不正な部分が除かれた結果が従来どおりであることを確認します。個数1.5はparseでは1として残ります
+#   ]
+#   引数: [root: コンテンツのルート（String）]
+#   戻り値: [result: なし（None）]
+# }
+func _check_issues(root: String) -> void:
+	var real: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(DropTable.DROPS_PATH)))
+	# 同梱の実ファイルに、検査で不正とされる部分が無いことを確かめます。
+	_check(real is Dictionary and DropTable.issues(real).is_empty(), "実ファイルは不正な部分が無い")
+	# 項目が無い文書は、正しい表として扱われることを確かめます。
+	_check(DropTable.issues({}).is_empty(), "項目が無い文書は不正にしない")
+	# 行・報酬・金額のそれぞれに不正を混ぜた文書を作り、場所の列挙とparseの結果を確かめます。
+	var document := {
+		"tables":
+		{
+			"slime": [{"item_id": "apple", "chance": 0.3}, "apple", {"item_id": "apple", "chance": 1.5}],
+			"ghost": "bad",
+			"hero": [{"item_id": "", "chance": 0.5}],
+		},
+		"fixed": [{"item_id": "pear", "amount": 1.5}, {"item_id": "pear", "amount": 0}, {"item_id": "pear", "amount": 2}],
+		"gold": {"slime": "5", "ghost": 0, "hero": 2.5, "maru": 3},
+	}
+	var expected := [
+		"tables.slime[1]",
+		"tables.ghost",
+		"tables.hero[0]",
+		"fixed[0]",
+		"fixed[1]",
+		"gold.slime",
+		"gold.ghost",
+		"gold.hero",
+	]
+	_check(DropTable.issues(document) == expected, "不正な場所の一覧: " + str(DropTable.issues(document)))
+	var parsed: Dictionary = DropTable.parse(document)
+	_check(
+		parsed["tables"] == {"slime": [{"item_id": "apple", "chance": 0.3}, {"item_id": "apple", "chance": 1.5}], "hero": []},
+		"parseは不正な行だけを除く: " + str(parsed["tables"])
+	)
+	_check(parsed["fixed"] == [{"item_id": "pear", "amount": 1}, {"item_id": "pear", "amount": 2}], "parseは個数1.5を1として残す")
+	_check(parsed["gold"] == {"maru": 3}, "parseは不正な金額を除く: " + str(parsed["gold"]))
 
 
 # {
