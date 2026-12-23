@@ -49,6 +49,37 @@ class BattleSkillGodotTests(unittest.TestCase):
             }
         )
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        # 未対応の補正の装備と、対応済みの威力倍率だけの装備を、試験用に一時の内容へ足します。
+        equipment_path = self.content / "data" / "equipment" / "equipment.json"
+        equipment = json.loads(equipment_path.read_text(encoding="utf-8"))
+        species = ["slime", "metal_slime", "ghost", "hero", "dice_slime"]
+        unknown = {
+            skill_id: {"unknown": 1}
+            for skill_id in [
+                "body_bash",
+                "fireball",
+                "small_heal",
+                "probe_venom",
+                "spirit_recover",
+                "piora",
+                "metal_burst",
+                "possess",
+            ]
+        }
+        power = {skill["id"]: {"power_multiplier": 1.2} for skill in document["skills"]}
+        for gear_id, name, modifiers in [("probe_unknown", "試験の未対応", unknown), ("probe_power", "試験の威力", power)]:
+            equipment["equipment"].append(
+                {
+                    "id": gear_id,
+                    "display_name": name,
+                    "category": "sword",
+                    "allowed_species_ids": species,
+                    "description": "試験用の装備です。",
+                    "stat_multipliers": {},
+                    "skill_modifiers": modifiers,
+                }
+            )
+        equipment_path.write_text(json.dumps(equipment, ensure_ascii=False), encoding="utf-8")
         learnset = self.content / "data" / "species" / "dice_slime" / "skills.json"
         document_ids = [skill["id"] for skill in document["skills"] if skill["id"] != "probe_venom"]
         entries = [{"level": 1, "skill_id": skill_id} for skill_id in document_ids]

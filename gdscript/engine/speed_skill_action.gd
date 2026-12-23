@@ -127,7 +127,7 @@ func _validate(request: Variant) -> Dictionary:
 	if not inspected["ok"]:
 		return inspected
 	var actor: Dictionary = request["ticket"]["actor"]
-	var selected := Context.select_speed_buff(_context, actor, request["skill_id"])
+	var selected := select_skill(actor, request["skill_id"])
 	if not selected["ok"]:
 		return selected
 	# 行動者の死亡・逃走・敵なしはMP不足に置き換えず、予約取消の条件として扱います。
@@ -248,3 +248,21 @@ func _member(team: Array, id: String) -> Dictionary:
 # }
 func _reject(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+# {
+#   責務: [select_skill: 開始時の速度強化の検証済み情報から、特技を読み取りだけで選びます]
+#   処理: [
+#     1: 未開始なら理由付きで拒否します
+#     2: 速度強化の選択規則を呼び、その結果をそのまま返します。Session・MP・乱数・予約は使いません
+#   ]
+#   引数: [
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技と期間の条件、または理由付きの拒否（Dictionary）]
+# }
+func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
+	if _context.is_empty():
+		return _reject("not_initialized")
+	return Context.select_speed_buff(_context, actor, skill_id)

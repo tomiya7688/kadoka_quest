@@ -7,6 +7,7 @@
 # }
 extends RefCounted
 const Preflight = preload("res://engine/status_physical_skill_preflight.gd")
+const StatusContext = preload("res://engine/status_physical_skill_context.gd")
 const Quote = preload("res://engine/status_physical_skill_contract.gd")
 const Stats = preload("res://engine/status_stat_contract.gd")
 const Effects = preload("res://engine/status_effect_contract.gd")
@@ -14,6 +15,8 @@ const REQUEST_FIELDS := ["ticket", "target", "skill_id", "critical_roll", "varia
 const SCOPE := "explicit_status_physical_skill_only"
 var _session: RefCounted
 var _preflight: RefCounted
+# 特技の一覧で読み取りだけに使う、開始時の独立した選択情報。preflightの私有欄は読まない。
+var _selection_context: Dictionary = {}
 
 
 # {
@@ -40,7 +43,14 @@ func _init(session: RefCounted) -> void:
 func start(teams: Variant, skills: Variant, initial_statuses: Variant) -> Dictionary:
 	# 同じ定義索引を検査と実行で共用し、別Sessionや別開始情報を混在させません。
 	var configured: Dictionary = _preflight.start(teams, skills, initial_statuses)
-	return {"ok": true, "scope": SCOPE} if configured["ok"] else configured
+	if not configured["ok"]:
+		return configured
+	# 一覧の読取りは、preflightと同じ入力から作った独立コピーで行い、preflightの私有欄へ触れません。
+	var prepared: Dictionary = StatusContext.prepare(teams, skills, initial_statuses)
+	if not prepared["ok"]:
+		return prepared
+	_selection_context = prepared["context"]
+	return {"ok": true, "scope": SCOPE}
 
 
 # {
@@ -85,17 +95,29 @@ func resolve(request: Variant) -> Dictionary:
 	var applied: Dictionary = {}
 	if numbers["status_eligible"]:
 		# 外部の予測一覧は上書きせず、Sessionが保持する最新一覧に付与を委譲します。
-		applied = _session.apply_status_application(request["ticket"], request["target"], {
-			"effect": checked["effect"], "resistance_level": checked["resistance"], "roll": request.get("status_roll")})
+		applied = _session.apply_status_application(
+			request["ticket"],
+			request["target"],
+			{"effect": checked["effect"], "resistance_level": checked["resistance"], "roll": request.get("status_roll")}
+		)
 		if not applied["ok"]:
 			return _failed_update("action_status_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _failed_update("action_finish_failed")
-	return {"ok": true, "executed": true, "scope": SCOPE,
-		"ticket": request["ticket"].duplicate(true), "target": request["target"].duplicate(true),
-		"numbers": numbers, "spent_mp": paid["spent"], "dealt": damaged["dealt"], "applied_status": applied,
-		"session": finished["session"], "statuses": _session.statuses()}
+	return {
+		"ok": true,
+		"executed": true,
+		"scope": SCOPE,
+		"ticket": request["ticket"].duplicate(true),
+		"target": request["target"].duplicate(true),
+		"numbers": numbers,
+		"spent_mp": paid["spent"],
+		"dealt": damaged["dealt"],
+		"applied_status": applied,
+		"session": finished["session"],
+		"statuses": _session.statuses()
+	}
 
 
 # {
@@ -121,8 +143,7 @@ func _validate(request: Variant) -> Dictionary:
 	var predicted := _predict(current, request, resistance)
 	if not predicted["ok"]:
 		return predicted
-	return {"ok": true, "numbers": predicted, "effect": current["skill"]["status_effect"],
-		"resistance": resistance}
+	return {"ok": true, "numbers": predicted, "effect": current["skill"]["status_effect"], "resistance": resistance}
 
 
 # {
@@ -141,17 +162,30 @@ func _predict(current: Dictionary, request: Dictionary, resistance: String) -> D
 	var defender: Dictionary = current["target_resources"]
 	var defense := 0
 	if can_act:
-		var effective := Stats.quote_stats({"defense": defender["stats"]["defense"], "speed": defender["stats"]["speed"],
-			"status_effects": current["target_status"]["status_effects"]})
+		var effective := Stats.quote_stats(
+			{
+				"defense": defender["stats"]["defense"],
+				"speed": defender["stats"]["speed"],
+				"status_effects": current["target_status"]["status_effects"]
+			}
+		)
 		if not effective["ok"]:
 			return effective
 		defense = effective["defense"]
 	# 行動不能はMP不足へ置き換えません。HP0の一時予測では付与判定値の省略を許可します。
-	var values := {"attack": attacker["stats"]["attack"] if can_act else 1, "defense": defense,
-		"target_hp": defender["hp"] if can_act else 0, "current_mp": attacker["mp"] if can_act else current["skill"]["mp_cost"],
-		"guard": current["target_guard"], "critical_roll": request["critical_roll"], "variance": request["variance"],
-		"power_multiplier": current["equipment"]["power_multiplier"], "fixed_bonus_damage": current["equipment"]["fixed_bonus_damage"],
-		"status_effects": current["target_status"]["status_effects"], "status_resistance_level": resistance}
+	var values := {
+		"attack": attacker["stats"]["attack"] if can_act else 1,
+		"defense": defense,
+		"target_hp": defender["hp"] if can_act else 0,
+		"current_mp": attacker["mp"] if can_act else current["skill"]["mp_cost"],
+		"guard": current["target_guard"],
+		"critical_roll": request["critical_roll"],
+		"variance": request["variance"],
+		"power_multiplier": current["equipment"]["power_multiplier"],
+		"fixed_bonus_damage": current["equipment"]["fixed_bonus_damage"],
+		"status_effects": current["target_status"]["status_effects"],
+		"status_resistance_level": resistance
+	}
 	if request.has("status_roll"):
 		values["status_roll"] = request["status_roll"]
 	return Quote.quote_damage(current["skill"], values)
@@ -186,3 +220,21 @@ func _failed_update(reason: String) -> Dictionary:
 # }
 func _reject(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+# {
+#   責務: [select_skill: 開始時の付与付き物理の独立した選択情報から、特技を読み取りだけで選びます]
+#   処理: [
+#     1: 開始されていなければ理由付きで拒否します
+#     2: 付与付き物理の選択規則を呼び、その結果をそのまま返します。Session・MP・乱数・予約は使いません
+#   ]
+#   引数: [
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技と装備補正、または理由付きの拒否（Dictionary）]
+# }
+func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
+	if _selection_context.is_empty():
+		return _reject("not_initialized")
+	return StatusContext.select(_selection_context, actor, skill_id)
