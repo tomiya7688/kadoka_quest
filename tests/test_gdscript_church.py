@@ -275,7 +275,15 @@ class GDScriptChurchTests(unittest.TestCase):
                 before = self.files()
                 result = self.probe([OPEN, {"kind": "key", "key": key}])
                 self.assertTrue(result[-1]["result"]["ok"], result[-1])
-                self.assertEqual(self.state(), dict(baseline, revive_point=TOWN))
+                self.assertEqual(
+                    self.state(),
+                    dict(
+                        baseline,
+                        schema_version=2,
+                        flags={**baseline["flags"], "story.main_complete": False},
+                        revive_point=TOWN,
+                    ),
+                )
                 self.assertEqual(result[-1]["player"], result[1]["player"])
                 self.assertEqual(result[-1]["npcs"], result[1]["npcs"])
                 self.assertEqual(result[-1]["clock"], result[1]["clock"])
@@ -308,7 +316,10 @@ class GDScriptChurchTests(unittest.TestCase):
         self.assertTrue(result[4]["result"]["saved"])
         self.assertFalse(result[5]["result"]["saved"])
         self.assertEqual(result[4]["player"], result[3]["player"])
-        self.assertEqual(self.state(), dict(baseline, revive_point=VILLAGE))
+        self.assertEqual(
+            self.state(),
+            dict(baseline, schema_version=2, flags={**baseline["flags"], "story.main_complete": False}, revive_point=VILLAGE),
+        )
         before = self.files()
         self.probe([{"kind": "register", "revive": VILLAGE}])
         self.assert_files_kept(before)
@@ -328,7 +339,10 @@ class GDScriptChurchTests(unittest.TestCase):
         point = dict(TOWN, mod_point={"unknown": [1, "値"]})
         result = self.probe([{"kind": "register", "revive": point}])[-1]["outcome"]
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self.state(), dict(baseline, revive_point=point))
+        self.assertEqual(
+            self.state(),
+            dict(baseline, schema_version=2, flags={**baseline["flags"], "story.main_complete": False}, revive_point=point),
+        )
         reference = StateStore(self.content / "reference" / "state.json")
         expected = copy.deepcopy(baseline)
         expected["inventory"] = {"orange": 9}
@@ -456,10 +470,24 @@ class GDScriptChurchTests(unittest.TestCase):
             ]
         )
         self.assertEqual(result[-1]["outcome"]["error"], "changed")
-        self.assertEqual(self.state(), dict(baseline, external_update="kept"))
+        self.assertEqual(
+            self.state(),
+            dict(
+                baseline, schema_version=2, flags={**baseline["flags"], "story.main_complete": False}, external_update="kept"
+            ),
+        )
         result = self.probe([OPEN, KEY])[-1]["result"]
         self.assertTrue(result["ok"], result)
-        self.assertEqual(self.state(), dict(baseline, external_update="kept", revive_point=TOWN))
+        self.assertEqual(
+            self.state(),
+            dict(
+                baseline,
+                schema_version=2,
+                flags={**baseline["flags"], "story.main_complete": False},
+                external_update="kept",
+                revive_point=TOWN,
+            ),
+        )
 
     # {
     #   責務: [test_store_digest_race_and_postwrite_verification_do_not_fake_success: 検証: store digest race and postwrite verification do not fake success]
@@ -480,7 +508,12 @@ class GDScriptChurchTests(unittest.TestCase):
                     self.assertEqual(self.state(), baseline)
                     self.assert_files_kept(before)
                 else:
-                    expected = dict(baseline, external_update="kept")
+                    expected = dict(
+                        baseline,
+                        schema_version=2,
+                        flags={**baseline["flags"], "story.main_complete": False},
+                        external_update="kept",
+                    )
                     if mode == "after_write":
                         expected["revive_point"] = TOWN
                         self.assertTrue(result["saved"])
@@ -577,4 +610,35 @@ class GDScriptChurchTests(unittest.TestCase):
         self.assertEqual(result["error"], "linked_profile")
         # Both the real target and its private alias must remain unchanged.
         self.name = "default"
+        self.assert_files_kept(before)
+
+    # {
+    #   責務: [test_version2_church_saves_without_migration: 版2のセーブでは教会の登録が移行なしに保存され、復活地点だけが変わることを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編の印を含む）を書き、教会で登録します
+    #     2: 保存後の状態が版2のまま、復活地点だけが変わっていることを比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_version2_church_saves_without_migration(self) -> None:
+        baseline = self.seed(schema_version=2, flags={"mod_flag": "keep", "story.main_complete": False})
+        result = self.probe([OPEN, KEY])
+        self.assertTrue(result[-1]["result"]["ok"], result[-1])
+        self.assertEqual(self.state(), dict(baseline, revive_point=TOWN))
+
+    # {
+    #   責務: [test_future_schema_church_is_refused_and_files_are_kept: 新しい版（3）のセーブでは教会の登録が拒否され、ファイルが変わらないことを確かめます]
+    #   処理: [
+    #     1: 版3の本体を書き、保存前のファイルを記録します
+    #     2: 教会で登録を試し、拒否されることと、ファイルが変わらないことを確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_future_schema_church_is_refused_and_files_are_kept(self) -> None:
+        self.seed(schema_version=3)
+        before = self.files()
+        result = self.probe([OPEN, KEY])[-1]["result"]
+        self.assertFalse(result["ok"], result)
         self.assert_files_kept(before)

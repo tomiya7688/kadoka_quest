@@ -215,8 +215,11 @@ class GDScriptSaveTests(unittest.TestCase):
         )["observations"]
         self.assertEqual(self.pose(observations[2]), ("starting_town", 18, 14, "front"))
         stored = json.loads((profile / "state.json").read_text(encoding="utf-8"))
-        for key in ("current_party", "flags", "mod_state", "revive_point"):
+        for key in ("current_party", "mod_state", "revive_point"):
             self.assertEqual(stored[key], state[key])
+        # 版1のセーブは保存の時に版2へ移ります。古い印と知らない項目は残し、新しい本編の印は偽で足します。
+        self.assertEqual(stored["schema_version"], 2)
+        self.assertEqual(stored["flags"], {**state["flags"], "story.main_complete": False})
         self.assertEqual(stored["player"]["mod_player"], "保持")
         self.assertEqual(before, {relative: (profile / relative).read_bytes() for relative in files})
 

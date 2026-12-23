@@ -273,6 +273,31 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
         self.assertEqual(report["counts"], {"error": 0, "warning": 0})
 
     # {
+    #   責務: [test_state_version2_has_no_issues: 今の版（2）のセーブも問題0件で読めることを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編を終えた印を含む）を書いて検査し、問題0件・終了コード0を比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_state_version2_has_no_issues(self) -> None:
+        # {
+        #   責務: [version2: schema_versionを今の版（2）にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: 正しい内容を作り、schema_versionを2にして、本編を終えた印を入れて書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def version2(save: Path) -> None:
+            state = normal_state()
+            state["schema_version"] = 2
+            state["flags"]["story.main_complete"] = False
+            write_json(save / "state.json", state)
+
+        self.check(version2, [], 0)
+
+    # {
     #   責務: [test_state_missing: state.jsonが無い時にmissing（error）が1件だけ出ることを確かめます]
     #   処理: [1: state.jsonを消して検査します]
     #   引数: [self: 処理対象インスタンス]
@@ -302,23 +327,45 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
         self.check(cut, [("state.json", CORRUPT, ERROR)], 1)
 
     # {
+    #   責務: [test_state_version0_is_unsupported: 版0のstate.jsonは未対応として、破損（error）になることを確かめます]
+    #   処理: [1: schema_versionを0にして検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_state_version0_is_unsupported(self) -> None:
+        # {
+        #   責務: [version0: schema_versionを0にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: 正しい内容を作り、schema_versionを0にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def version0(save: Path) -> None:
+            state = normal_state()
+            state["schema_version"] = 0
+            write_json(save / "state.json", state)
+
+        self.check(version0, [("state.json", CORRUPT, ERROR)], 1)
+
+    # {
     #   責務: [test_state_wrong_shape: 形が違うstate.jsonがcorrupt（error）になり、参照の検査をしないことを確かめます]
-    #   処理: [1: schema_versionを未対応の値にして検査します]
+    #   処理: [1: schema_versionを今より新しい版（3）にして検査します。版2は今の版として読めるため対象外です]
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）]
     # }
     def test_state_wrong_shape(self) -> None:
         # {
-        #   責務: [unsupported: schema_versionを未対応の値（2）にしたstate.jsonを書きます（arrange関数）]
+        #   責務: [unsupported: schema_versionを今より新しい値（3）にしたstate.jsonを書きます（arrange関数）]
         #   処理: [
-        #     1: 正しい内容を作り、schema_versionを2にして書きます
+        #     1: 正しい内容を作り、schema_versionを3にして書きます
         #   ]
         #   引数: [save: セーブのフォルダ（Path）]
         #   戻り値: [result: なし（None）]
         # }
         def unsupported(save: Path) -> None:
             state = normal_state()
-            state["schema_version"] = 2
+            state["schema_version"] = 3
             write_json(save / "state.json", state)
 
         self.check(unsupported, [("state.json", CORRUPT, ERROR)], 1)
