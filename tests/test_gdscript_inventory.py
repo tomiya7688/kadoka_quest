@@ -164,6 +164,8 @@ class GDScriptInventoryTests(unittest.TestCase):
             "broken": ('{"items": ', "invalid_json"),
             "not_object": ("[]", "invalid_json"),
             "schema": ('{"schema_version": 99, "items": {}}', "unsupported_schema"),
+            "schema_zero": ('{"schema_version": 0, "items": {}}', "unsupported_schema"),
+            "schema_string": ('{"schema_version": "1", "items": {}}', "unsupported_schema"),
             "missing_key": ('{"schema_version": 1}', "invalid_items"),
             "list": ('{"schema_version": 1, "items": []}', "invalid_items"),
             "empty_id": ('{"schema_version": 1, "items": {"": 1}}', "invalid_item_id"),
@@ -244,7 +246,7 @@ class GDScriptInventoryTests(unittest.TestCase):
     # }
     def test_invalid_state_document_blocks_inventory_writes(self) -> None:
         # 壊れた状態と未対応の形式を順に与え、いずれも所持品に触れないことを確かめます。
-        for text, error in (('{"map_id": ', "invalid_json"), ('{"schema_version": 99}', "unsupported_schema")):
+        for text, error in (('{"map_id": ', "invalid_json"), ('{"schema_version": 99}', "future_schema")):
             with self.subTest(error=error):
                 (self.profile / "state.json").write_text(text, encoding="utf-8")
                 before = self.snapshot()

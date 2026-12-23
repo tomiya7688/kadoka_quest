@@ -9,6 +9,7 @@ extends RefCounted
 ## Named folders/state JSON. Never writes existing monsters, AI, items or presets.
 
 const Documents = preload("res://data/json_documents.gd")
+const Migration = preload("res://engine/save_migration.gd")
 const DEFAULT_ROOT := "user://savedata"
 # 世代の置き場所（プロファイル直下。セーブ一覧には出ない）と、保持する世代数です。
 const BACKUP_DIR := "backups"
@@ -154,8 +155,9 @@ func list_profiles() -> Dictionary:
 #   責務: [load_profile: プロファイルのstate.jsonを読み込み、壊れていれば本体を退避して直前の世代を候補として返します]
 #   処理: [
 #     1: 名前を解決し、state.jsonを読んで整合性を検証します
-#     2: 読込成功なら、そのまま返します。本体と退避ファイルの両方が無ければ、書き終えた一時ファイルを本体へ戻してから読み直します。戻せなければ新規セーブとして扱います
-#     3: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
+#     2: 本体と退避ファイルの両方が無ければ、書き終えた一時ファイルを本体へ戻してから読み直します。戻せなければ新規セーブとして扱います
+#     3: 読めた値は、読込の入口で版を今の版まで変換した写しを返します（ファイルは書き換えません）。変換に失敗したら、退避せずそのエラーを返します
+#     4: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
 #   ]
 #   引数: [name: 名前（String）]
 #   戻り値: [result: 成功時はok・value・digest。失敗時はok=false・error・messageと、壊れた時のbroken_pathおよび世代候補candidate（Dictionary）]
@@ -179,6 +181,11 @@ func load_profile(name: String) -> Dictionary:
 			_corrupt_pending[profile["name"]] = broken_path
 			return _recovery_result(profile["path"], "invalid_state", broken_path)
 	if loaded["ok"] and _is_valid_state(loaded["value"]):
+		# 版の変換は読込の入口だけで行います。失敗は壊れたセーブとして退避せず、そのまま返します。
+		var migrated: Dictionary = Migration.migrate(loaded["value"])
+		if not migrated["ok"]:
+			return migrated
+		loaded["value"] = migrated["value"]
 		return loaded
 	var recovered := _recover_from_generations(profile["path"], loaded)
 	# 本体を退避した以上、復旧が決まるまで保存を拒否して本体の上書きを防ぎます。
@@ -317,7 +324,7 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 
 # {
 #   責務: [_recovery_result: 破損の理由と最も新しい正常なバックアップ候補を返します]
-#   処理: [1: 世代を新しい順に調べ、正常な最初の候補を破損結果へ追加します]
+#   処理: [1: 世代を新しい順に調べ、正常で今の版へ移行できる最初の候補を破損結果へ追加します]
 #   引数: [
 #     path: プロファイルのフォルダ（String）
 #     reason: 破損理由（String）
@@ -334,7 +341,9 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 	}
 	for index in range(1, MAX_GENERATIONS + 1):
 		var candidate := Documents.read_object(_generation_path(path, index))
-		if candidate["ok"] and _is_valid_state(candidate["value"]):
+		# 移行できない世代（新しい版や壊れた版）は、復旧で書き戻しても読めないため候補にせず、次の世代を調べます。
+		# 候補の値は元の版のまま残します。書き戻した後の読込で移行されるためです。
+		if candidate["ok"] and _is_valid_state(candidate["value"]) and Migration.migrate(candidate["value"])["ok"]:
 			candidate["generation"] = index
 			# 世代ファイルは保存時に直前の本体をコピーして作るため、更新時刻は中身を保存した時刻ではなく、次の保存で置き換わった時刻です。
 			# 中身はその時刻より前に保存されたものなので、確認画面にはこの時刻を「より前に保存した記録」として出します。
@@ -346,7 +355,11 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 
 # {
 #   責務: [save_profile: プロファイルを保存する]
-#   処理: [1: 破損で保留中のセーブは拒否し、期待digestを照合し、既存の正常な本体を退避用ファイルへ複製し、新しい本体の書込成功後だけ世代を更新します]
+#   処理: [
+#     1: 破損で保留中のセーブは拒否し、期待digestを照合します
+#     2: 今より新しい版や変換できない本体は、書く前に理由付きで拒否します
+#     3: 既存の正常な本体を退避用ファイルへ複製し、新しい本体の書込成功後だけ世代を更新します
+#   ]
 #   引数: [
 #     name: 名前（String）
 #     value: 値（Dictionary）
@@ -386,6 +399,10 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 	if current["ok"]:
 		if not _is_valid_state(current["value"]):
 			return {"ok": false, "error": "corrupt", "message": "セーブが壊れています。"}
+		# 今より新しい版や変換できない本体は、書くと内容を失うため、書き込みの前に理由付きで拒否します。
+		var readable: Dictionary = Migration.migrate(current["value"])
+		if not readable["ok"]:
+			return readable
 		if current["value"] != value:
 			# 本体の置換が失敗しても、既存世代を変更しないよう専用ファイルへ複製します。
 			var backup_dir := path.path_join(BACKUP_DIR)
