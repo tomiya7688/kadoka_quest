@@ -7,6 +7,7 @@
 #     previous_button: 前の個体を要求するボタン（Button）
 #     next_button: 次の個体を要求するボタン（Button）
 #     back_button: 所有一覧へ戻る要求のボタン（Button）
+#     experience_rules: 検査済みの経験値の設定。未設定なら次のLvまでを表示しません（Dictionary）
 #   ]
 # }
 extends VBoxContainer
@@ -15,6 +16,8 @@ signal previous_requested
 signal next_requested
 signal back_requested
 const Style = preload("res://ui/pixel_theme.gd")
+const ExperienceRules = preload("res://engine/experience_rules.gd")
+var experience_rules: Dictionary = {}
 var heading: Label
 var body: Label
 var scrolling: ScrollContainer
@@ -72,7 +75,7 @@ func _ready() -> void:
 #   責務: [show_record: 指定の個体の状態を表示し、本文を先頭へ戻します。]
 #   処理: [
 #     1: 順番を見出しへ表示します
-#     2: 名前・経験値・能力値・装備・AIの項目を本文へ並べます
+#     2: 名前・経験値・次のLvまで・能力値・装備・AIの項目を本文へ並べます
 #   ]
 #   引数: [
 #     record: 所有一覧のsnapshotが持つ個体レコード
@@ -86,6 +89,9 @@ func show_record(record: Dictionary, position: int, total: int) -> void:
 	var monster: Dictionary = record["monster"]
 	var ai: Dictionary = record["ai"]
 	var lines: PackedStringArray = [summary_text(record), "経験値: " + _count_text(monster.get("experience", 0))]
+	var next_level := _next_level_text(record)
+	if not next_level.is_empty():
+		lines.append(next_level)
 	lines.append_array(_ability_lines(record.get("progression", {})))
 	var equipment: Variant = monster.get("equipment_id")
 	lines.append("装備ID: " + (str(equipment) if equipment != null else "なし"))
@@ -98,6 +104,23 @@ func show_record(record: Dictionary, position: int, total: int) -> void:
 	body.text = "\n".join(lines)
 	# 本文の高さが確定してから先頭へ戻すため、遅延して設定します。
 	scrolling.set_deferred("scroll_vertical", 0)
+
+
+# {
+#   責務: [_next_level_text: 次のレベルまでの残り経験値の行を作ります]
+#   処理: [1: 設定が無いか経験値が不正なら空にし、Lv100は最大レベル、ほかは種族の曲線で残りを出します]
+#   引数: [record: 個体レコード（Dictionary）]
+#   戻り値: [result: 表示する行。表示しない時は空（String）]
+# }
+func _next_level_text(record: Dictionary) -> String:
+	var monster: Dictionary = record["monster"]
+	var experience: int = ExperienceRules.experience_value(monster)
+	if experience_rules.is_empty() or experience < 0:
+		return ""
+	var left: int = ExperienceRules.remaining(
+		experience_rules, int(monster.get("level", 1)), experience, record["species"].get("experience_curve")
+	)
+	return "最大レベルです" if left < 0 else "次のLvまで: あと%d" % left
 
 
 # {

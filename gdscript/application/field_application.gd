@@ -35,6 +35,7 @@
 #     church_result: 教会・処理結果（Dictionary）
 #     battle_scene: 開いている戦闘シーン。戦闘中でなければnull（Control）
 #     _resource_save_error: 直近の戦闘後のHP・MP保存に失敗した理由。成功または対象外なら空（String）
+#     _victory: 勝利した戦闘の保存する値と残り。戦闘画面を閉じるまで持ちます（RefCounted）
 #     marker_textures: 目印の絵の名前と画像の辞書。読めなければ空（Dictionary）
 #     field_markers: 今のマップの目印の配列。マップを開いた時と道具を受け取った後にだけ作り直します（Array）
 #   ]
@@ -72,6 +73,8 @@ const PixelTheme = preload("res://ui/pixel_theme.gd")
 const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
+const VictoryProgress = preload("res://application/victory_progress.gd")
+const ExperienceRules = preload("res://engine/experience_rules.gd")
 const Inventory = preload("res://application/inventory.gd")
 const FieldItemUse = preload("res://application/field_item_use.gd")
 const SettingsSession = preload("res://application/settings_session.gd")
@@ -122,6 +125,7 @@ var church_result: Dictionary = {}
 var chrome: Control
 var battle_scene: Control
 var _resource_save_error := ""
+var _victory: VictoryProgress
 var marker_textures: Dictionary = {}
 var field_markers: Array = []
 # 会話の選択肢で「渡す」を待っている頼みごと。event・claim_key・request（parseの結果）を持ち、一度の選択で必ず消します。
@@ -130,7 +134,7 @@ var pending_request: Dictionary = {}
 
 # {
 #   責務: [_ready: 正規コンテンツを読み込み、フィールド画面とプロフィール保存サービスを初期化します。]
-#   処理: [1: 正規コンテンツを読み込み、フィールド画面とプロフィール保存サービスを初期化します。]
+#   処理: [1: 正規コンテンツを読み込み、経験値の設定をステータス画面へ渡し、フィールド画面とプロフィール保存サービスを初期化します。]
 #   引数: []
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
@@ -143,6 +147,10 @@ func _ready() -> void:
 	# 目印の絵は起動時に1回だけ読みます。読めなければ目印なしで地図を出します。
 	marker_textures = MarkerRepository.new(content_root).load_textures()
 	_create_ui()
+	# ステータス画面の「次のLvまで」に使う設定を渡します。読めなければ表示しません。
+	var experience: Dictionary = ExperienceRules.validate(repository.load_experience())
+	if experience["ok"]:
+		roster_view.status_view.experience_rules = experience["rules"]
 	# 探索を始める時に保存済みの割当を読みます。タイトルで保存した割当を、次の探索で使うためです。
 	settings_session.settings = SettingsStore.load_settings(SettingsStore.configured_path())["settings"]
 	_sync_key_bindings()
@@ -1477,6 +1485,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
 #     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡してから開始します（読めなければ空）
 #     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足して、図鑑ファイルへ書きます
+#     8: 敵のレベルと経験値の設定は、敵のidで引ける形で決着の処理へ渡します
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -1532,7 +1541,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 逃走は勝敗の経路を通さず、敗北の処理も呼びません。
 	battle_scene.battle_escaped.connect(_on_wild_battle_escaped.bind(battle))
 	# 味方の現在HP・MPは、決着した時点で保存します（戻る操作を待たず、保存し忘れを防ぎます）。
-	battle_scene.battle_finished.connect(_on_wild_battle_finished.bind(battle))
+	# 敵のレベルと種族の経験値設定は戦闘の状態に含まれないため、敵のidで引ける形にして渡します。
+	var enemy_record: Dictionary = built["record"]["monster"]
+	var enemy_details := {enemy_record["id"]: {"level": enemy_record["level"], "reward": species.get("experience_reward")}}
+	battle_scene.battle_finished.connect(_on_wild_battle_finished.bind(battle, enemy_details))
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
 	status.text = "%s が現れた。" % built["record"]["monster"]["name"]
@@ -1578,20 +1590,30 @@ func _party_records() -> Array:
 
 
 # {
-#   責務: [_on_wild_battle_finished: 決着した戦闘の味方の現在HP・MPを、既存のセーブ保存経路で保存します]
+#   責務: [_on_wild_battle_finished: 決着した戦闘の結果を保存します。勝利では経験値とレベルも保存します]
 #   処理: [
-#     1: 保存先がない場合は何もしません
-#     2: 戦闘Sessionの味方の状態と勝者から更新を作り、保存して所有個体一覧を読み直します
-#     3: セーブが未作成（not_found）の場合は保存せず、それ以外の失敗は戻る時の表示へ残します
+#     1: 勝利でなければ、味方の現在HP・MPだけを保存します（敗北は経験値を渡しません）
+#     2: 勝利では、書き込む値を一度だけ計算して保存し、失敗した分を戻る時の再試行へ残します
+#     3: 保存できた内容があれば、所有個体一覧を読み直します
 #   ]
 #   引数: [
 #     winner: 勝った陣営（allies/enemies）
 #     battle: 決着した戦闘Session application
+#     enemy_details: 敵の個体idから{level, reward}への辞書
 #   ]
 #   戻り値: [result: なし。保存と表示用状態を更新します。]
 # }
-func _on_wild_battle_finished(winner: String, battle: RefCounted) -> void:
-	_save_battle_resources(battle, winner)
+func _on_wild_battle_finished(winner: String, battle: RefCounted, enemy_details: Dictionary = {}) -> void:
+	if winner != "allies":
+		_save_battle_resources(battle, winner)
+		return
+	_resource_save_error = ""
+	if persistence == null:
+		return
+	_victory = VictoryProgress.new(repository, persistence)
+	_victory.prepare(battle.snapshot()["teams"], enemy_details)
+	if _victory.save_pending():
+		_refresh_owned_snapshot()
 
 
 # {
@@ -1620,24 +1642,33 @@ func _save_battle_resources(battle: RefCounted, winner: String) -> void:
 
 
 # {
-#   責務: [_on_wild_battle_return_requested: 決着後に利用者が戻ると、戦闘シーンを閉じ、全滅なら復活地点へ移して勝敗の文言をフィールドへ出します]
+#   責務: [_on_wild_battle_return_requested: 決着後に利用者が戻ると、残った保存を再試行してから戦闘シーンを閉じ、勝敗の文言をフィールドへ出します]
 #   処理: [
-#     1: 戦闘シーンを取り除きます
-#     2: 全滅（enemies）なら復活地点を選び、使えれば移動して復活の文言を、使えなければ移動せず理由つきの敗北の文言を設定します
-#     3: 勝利（allies）なら勝利の文言を設定します
-#     4: HP・MPの保存失敗があれば文言の末尾へ追記して表示を更新します
+#     1: 勝利の保存に失敗した分があれば、戦闘シーンを閉じる前に1回だけ書き直します
+#     2: 戦闘シーンを取り除きます
+#     3: 全滅（enemies）なら復活地点を選び、使えれば移動して復活の文言を、使えなければ移動せず理由つきの敗北の文言を設定します
+#     4: 勝利（allies）なら勝利の文言に、手に入れた経験値とレベル上昇を続けます
+#     5: 保存できなかった内容があれば文言の末尾へ追記して表示を更新します
 #   ]
 #   引数: [winner: 勝った陣営（allies/enemies）]
-#   戻り値: [result: なし。画面状態を更新します。]
+#   戻り値: [result: なし。画面状態と保存内容を更新します。]
 # }
 func _on_wild_battle_return_requested(winner: String) -> void:
+	var earned := ""
+	var failed := ""
+	if _victory != null:
+		if _victory.has_pending() and _victory.save_pending():
+			_refresh_owned_snapshot()
+		earned = _victory.message()
+		failed = _victory.error_text()
 	_close_battle_scene()
 	if winner == "enemies":
 		_return_after_defeat()
 	else:
-		status.text = "戦闘に勝利しました。"
+		status.text = "戦闘に勝利しました。" + earned
 	if not _resource_save_error.is_empty():
 		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
+	status.text += failed
 	_refresh_view()
 
 
@@ -1693,11 +1724,12 @@ func _on_wild_battle_halted(reason: String) -> void:
 
 # {
 #   責務: [_close_battle_scene: 開いている戦闘シーンを取り除きます]
-#   処理: [1: 戦闘シーンを解放してnullへ戻します]
+#   処理: [1: 戦闘シーンを解放してnullへ戻し、その戦闘の保存の残りも捨てます]
 #   引数: []
 #   戻り値: [result: なし。]
 # }
 func _close_battle_scene() -> void:
+	_victory = null
 	if battle_scene != null:
 		battle_scene.queue_free()
 		battle_scene = null

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "normal_enemy": {
+    "victory_bonus": 8,
+    "per_level": 3
+  },
+  "curves": {
+    "very_easy": 16,
+    "easy": 20,
+    "normal": 24,
+    "hard": 36
+  }
+}
