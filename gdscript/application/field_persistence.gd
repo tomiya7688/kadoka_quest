@@ -13,6 +13,7 @@ extends RefCounted
 
 const Contract = preload("res://engine/field_save_contract.gd")
 const Roster = preload("res://application/owned_roster.gd")
+const MonsterStore = preload("res://data/monster_store.gd")
 var repository: RefCounted
 var store: RefCounted
 var blocks: Dictionary
@@ -101,6 +102,37 @@ func save_party_resources(updates: Dictionary) -> Dictionary:
 		return loaded
 	var state := Contract.apply_resources(loaded["value"], updates)
 	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
+#   責務: [read_monster: このプロファイルの個体のmonster.jsonを、ダイジェストつきで読み取ります]
+#   処理: [1: プロファイルの場所を解決し、monster_storeの読取へ委譲します]
+#   引数: [id: 個体ID（String）]
+#   戻り値: [result: 成功時はok・value・digest、失敗時はok・error・message（Dictionary）]
+# }
+func read_monster(id: String) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).read_monster(id)
+
+
+# {
+#   責務: [save_monster_progress: このプロファイルの個体のレベルと経験値を保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeの書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く値を計算した時に読んだダイジェスト（String）
+#     level: 書いた後のレベル（int）
+#     experience: 書いた後の経験値（int）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時は理由（Dictionary）]
+# }
+func save_monster_progress(id: String, digest: String, level: int, experience: int) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_progress(id, digest, level, experience)
 
 
 # {

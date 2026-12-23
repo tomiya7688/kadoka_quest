@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import random
+import re
 import subprocess
 import unittest
 
@@ -188,7 +189,7 @@ class WildEncounterGodotTests(unittest.TestCase):
         status_after_return = scene["status_after_return"]
         # 全滅は復活の文言（復活地点へ移った時）か、理由つきの敗北の文言（移れなかった時）になります。
         self.assertTrue(
-            status_after_return == "戦闘に勝利しました。"
+            re.fullmatch(r"戦闘に勝利しました。(経験値を\d+手に入れた。(.+?はLv\d+になった。)*)?", status_after_return)
             or status_after_return.startswith("全滅しました。")
             or status_after_return.startswith("戦闘に敗北しました。"),
             status_after_return,

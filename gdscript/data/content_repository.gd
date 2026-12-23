@@ -81,6 +81,16 @@ func load_blocks() -> Dictionary:
 
 
 # {
+#   責務: [load_experience: data/balance/experience.jsonを読み、失敗時は空辞書とlast_errorを返します]
+#   処理: [1: 経験値の設定JSONを読みます。内容の検査はexperience_rules.gdが行います]
+#   引数: []
+#   戻り値: [result: 経験値の設定、またはlast_errorを設定した空辞書（Dictionary）]
+# }
+func load_experience() -> Dictionary:
+	return _read_dictionary("data/balance/experience.json")
+
+
+# {
 #   責務: [load_map: 指定マップの寸法・行・開始位置を検証し、イベントファイルをID付きイベントへ追加します]
 #   処理: [1: 指定マップの寸法・行・開始位置を検証し、イベントファイルをID付きイベントへ追加します]
 #   引数: [map_id: マップ・識別子（String）]
@@ -93,9 +103,14 @@ func load_map(map_id: String) -> Dictionary:
 	var world := _read_dictionary("data/maps/" + map_id + "/map.json")
 	if world.is_empty():
 		return {}
-	if world.get("id") != map_id or not world.get("tiles") is Array \
-		or not _positive_integer(world.get("width")) or not _positive_integer(world.get("height")) \
-		or not world.get("start") is Dictionary or not world.get("events", []) is Array:
+	if (
+		world.get("id") != map_id
+		or not world.get("tiles") is Array
+		or not _positive_integer(world.get("width"))
+		or not _positive_integer(world.get("height"))
+		or not world.get("start") is Dictionary
+		or not world.get("events", []) is Array
+	):
 		last_error = "Invalid map dimensions/start: " + map_id
 		return {}
 	if world["tiles"].size() != int(world["height"]):
@@ -131,8 +146,12 @@ func load_map(map_id: String) -> Dictionary:
 #   戻り値: [result: 有限で小数部のない正の数値ならtrue、それ以外false（bool）]
 # }
 static func _positive_integer(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) and float(value) > 0 \
+	return (
+		(value is int or value is float)
+		and is_finite(float(value))
+		and float(value) > 0
 		and float(value) == floorf(float(value))
+	)
 
 
 # {
