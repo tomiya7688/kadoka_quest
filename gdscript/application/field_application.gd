@@ -1516,7 +1516,7 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		var held: Dictionary = order[index]
 		order[index] = order[other]
 		order[other] = held
-	if not battle.start(allies, [built["record"]], order)["ok"]:
+	if not battle.start_for_play(allies, [built["record"]], order)["ok"]:
 		return false
 	# 保存されている現在HP・MPがある味方は、開始直後にその値へ反映します（無い味方は全快のままです）。
 	if not battle.apply_initial_resources(owned_snapshot.get("party_resources", {}))["ok"]:

@@ -2,9 +2,11 @@
 #   責務: [battle_view: 戦闘Sessionのsnapshotを、モンスター・HP/MP・状態・コマンド中心の白黒画面として表示し、選ばれたコマンドをシグナルで返します。]
 #   フィールド: [
 #     LOG_LINES: 常時表示する戦闘ログの最大行数
+#     COMMAND_HEIGHT: コマンド欄が下段の高さを押し広げる上限。超える分はスクロールします
 #     enemy_cards: 敵モンスターの表示枠の並び
 #     ally_rows: 味方の資源表示枠の並び
 #     command_buttons: コマンドボタンの並び
+#     command_scroll: コマンドと特技の一覧を収め、選択中の項目が見える位置へ追従する枠
 #     log_label: 直近の戦闘ログを表示するLabel
 #     return_button: 決着後に出す「フィールドへ戻る」ボタン。決着前はnull
 #   ]
@@ -13,6 +15,7 @@ extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
 const LOG_LINES := 3
+const COMMAND_HEIGHT := 196.0
 const MonsterPortrait = preload("res://ui/monster_portrait.gd")
 signal command_selected(index: int)
 # 決着後に「フィールドへ戻る」が押されたことを通知します。
@@ -21,6 +24,7 @@ const RETURN_LABEL := "フィールドへ戻る"
 var enemy_cards: Array[Control] = []
 var ally_rows: Array[Control] = []
 var command_buttons: Array[Control] = []
+var command_scroll: ScrollContainer
 var log_label: Label
 var return_button: Control
 var _enemy_row: HBoxContainer
@@ -60,10 +64,16 @@ func _ready() -> void:
 	_ally_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ally_column.add_theme_constant_override("separation", 4)
 	lower.add_child(_ally_column)
+	# 項目が多い特技の一覧でも画面の下へはみ出さないよう、コマンド欄は縦スクロールにします。
+	command_scroll = ScrollContainer.new()
+	command_scroll.custom_minimum_size.x = 240
+	command_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	command_scroll.follow_focus = true
+	lower.add_child(command_scroll)
 	_command_column = VBoxContainer.new()
-	_command_column.custom_minimum_size.x = 240
+	_command_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_command_column.add_theme_constant_override("separation", 4)
-	lower.add_child(_command_column)
+	command_scroll.add_child(_command_column)
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 24 * LOG_LINES
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -88,7 +98,7 @@ func set_portrait_source(source: Callable) -> void:
 #   処理: [
 #     1: 前回の表示枠を取り除きます
 #     2: 敵と味方をsnapshotの並び順に表示し、倒れた個体と逃げた個体は補助色で理由を示します
-#     3: コマンドを並べて先頭へフォーカスし、ログは最後のLOG_LINES行だけ表示します
+#     3: コマンドを並べてコマンド欄の高さを合わせ、先頭へフォーカスし、ログは最後のLOG_LINES行だけ表示します
 #   ]
 #   引数: [
 #     session: 戦闘Sessionのsnapshot。teams.allies/enemiesに個体の辞書の並びを持ちます
@@ -98,9 +108,7 @@ func set_portrait_source(source: Callable) -> void:
 #   ]
 #   戻り値: [result: なし（void）]
 # }
-func show_state(
-	session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array
-) -> void:
+func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_lines: Array) -> void:
 	# 前回の表示を先に破棄し、古い枠や古いボタンが残らないようにします。
 	# 理由: 再表示のたびに追加し続けると、古い枠が残って表示と操作対象がずれるためです。
 	_clear(_enemy_row, enemy_cards)
@@ -130,6 +138,8 @@ func show_state(
 		button.pressed.connect(func(): command_selected.emit(index))
 		_command_column.add_child(button)
 		command_buttons.append(button)
+	_fit_commands()
+	command_scroll.scroll_vertical = 0
 	if not command_buttons.is_empty():
 		# 十字キーの循環と初期フォーカスは、コマンドが一つ以上あるときだけ設定します。
 		Style.cycle_focus(command_buttons)
@@ -151,7 +161,7 @@ func show_state(
 #   責務: [show_result: 決着後の戦闘画面を表示し、戻るボタンを1つ出して初期フォーカスを置きます。]
 #   処理: [
 #     1: コマンドなしでsnapshotとログを表示し、操作の並びを空にします
-#     2: 戻るボタンを作り、押下を return_selected へ通知します
+#     2: 戻るボタンを作ってコマンド欄の高さを合わせ、押下を return_selected へ通知します
 #     3: 親へ追加後、Tab・Shift+Tab・上下左右がボタンに留まるよう前後と四方の移動先を自分にします
 #     4: 次フレームでボタンへフォーカスを移します
 #   ]
@@ -169,6 +179,7 @@ func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) ->
 	var button := Style.button(RETURN_LABEL)
 	button.pressed.connect(func(): return_selected.emit())
 	_command_column.add_child(button)
+	_fit_commands()
 	# 背面のフィールドのメニューへフォーカスが抜けると、Enterで戦闘画面の裏のメニューが開いてしまいます。
 	# 戻るボタンは1つだけなので、前後と四方の移動先をすべて自分にして、フォーカスを留めます。
 	var focus_controls: Array[Control] = [button]
@@ -179,6 +190,16 @@ func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) ->
 	button.focus_neighbor_bottom = NodePath(".")
 	return_button = button
 	button.grab_focus.call_deferred()
+
+
+# {
+#   責務: [_fit_commands: コマンド欄の最小の高さを、並べた項目に合わせます。]
+#   処理: [1: 項目の高さの合計とCOMMAND_HEIGHTの小さい方を、欄の最小の高さにします。]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _fit_commands() -> void:
+	command_scroll.custom_minimum_size.y = minf(_command_column.get_combined_minimum_size().y, COMMAND_HEIGHT)
 
 
 # {

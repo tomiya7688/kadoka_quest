@@ -16,6 +16,8 @@
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
 #     _escape: 味方の手番で逃走を試みるescape_action.gdの行動処理（RefCounted）
+#     _learned: 陣営と個体idごとの覚えた順のスキルid。開始が成功した戦闘の分だけ保持します（Dictionary）
+#     _skill_document: 開始に使ったスキル定義の一覧（Dictionary）
 #   ]
 # }
 extends RefCounted
@@ -32,6 +34,7 @@ const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
+const SkillMenu = preload("res://engine/battle_skill_menu.gd")
 var _preparation: RefCounted
 var _repository: RefCounted
 var _session: RefCounted = Session.new()
@@ -47,6 +50,8 @@ var _speed_skill: RefCounted
 var _status_physical: RefCounted
 var _party_item: RefCounted
 var _escape: RefCounted
+var _learned: Dictionary = {}
+var _skill_document: Dictionary = {}
 
 
 # {
@@ -99,6 +104,34 @@ func start_with_statuses(
 	initial_speed_multipliers: Variant = null
 ) -> Dictionary:
 	return _start(allies, enemies, shuffle_order, initial_statuses, true, initial_speed_multipliers)
+
+
+# {
+#   責務: [start_for_play: 実際の遊びで使う開始入口。味方が状態や速度を使う特技を覚えていれば、状態を持つ戦闘として開始します]
+#   処理: [
+#     1: 味方の再構築とスキル定義の読込で、状態付きの開始が必要かを調べます
+#     2: 必要なら全員の状態を空にした状態付き開始、不要なら従来の開始へ委譲します
+#   ]
+#   引数: [
+#     allies: 味方保存個体レコード列（Variant）
+#     enemies: 敵個体レコード列（Variant）
+#     shuffle_order: 一ラウンド目の参加者順（Variant）
+#   ]
+#   戻り値: [result: 開始結果または拒否理由（Dictionary）]
+# }
+func start_for_play(allies: Variant, enemies: Variant, shuffle_order: Variant) -> Dictionary:
+	if _session.snapshot()["phase"] != "not_started":
+		return {"ok": false, "reason": "already_initialized"}
+	var prepared: Dictionary = _preparation.prepare(allies, enemies, shuffle_order)
+	if not prepared["ok"]:
+		return prepared
+	var skills: Dictionary = _repository.load_skills()
+	if not skills["ok"]:
+		return skills
+	# 全員の状態が空で倍率が1なら、行動順と終了時ダメージは従来の開始と同じになります。
+	if _needs_statuses(prepared["teams"]["allies"], skills["value"]):
+		return start_with_statuses(allies, enemies, shuffle_order, _empty_statuses(prepared["teams"]))
+	return start(allies, enemies, shuffle_order)
 
 
 # {
@@ -216,7 +249,61 @@ func _start(
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
 	_party_item = PartyItem.new(candidate)
 	_escape = Escape.new(candidate)
+	_skill_document = skills["value"]
+	_learned = {}
+	for side: String in ["allies", "enemies"]:
+		_learned[side] = {}
+		for member: Dictionary in prepared["teams"][side]:
+			_learned[side][member["snapshot"]["identity"]["id"]] = member["skill_ids"].duplicate()
 	return {"ok": true, "preparation": prepared, "session": snapshot()}
+
+
+# {
+#   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
+#   処理: [
+#     1: 覚えた特技をbattle_skill_menu.gdで選別します
+#     2: 状態や速度を使う特技は、その行動処理を構築した戦闘だけに残します
+#   ]
+#   引数: [key: 行動者のside/idを持つ辞書（Dictionary）]
+#   戻り値: [result: 覚えた順の特技の項目。未開始や不明な個体は空（Array）]
+# }
+func battle_skills(key: Dictionary) -> Array:
+	var learned: Array = _learned.get(key.get("side"), {}).get(key.get("id"), [])
+	var owners := {"status_physical": _status_physical, "cure_heal": _cure_heal, "speed": _speed_skill}
+	return SkillMenu.usable(_skill_document, learned).filter(
+		func(entry: Dictionary) -> bool: return entry["route"] not in SkillMenu.STATUS_ROUTES or owners[entry["route"]] != null
+	)
+
+
+# {
+#   責務: [_needs_statuses: 味方が、状態または速度を持つSessionを必要とする特技を覚えているかを調べます]
+#   処理: [1: 各味方の使える特技に、状態付き開始専用の振り分け先があるかを確認します]
+#   引数: [
+#     allies: 再構築済みの味方の列（Array）
+#     document: スキル定義の一覧（Dictionary）
+#   ]
+#   戻り値: [result: 一人でも覚えていれば真（bool）]
+# }
+func _needs_statuses(allies: Array, document: Dictionary) -> bool:
+	for member: Dictionary in allies:
+		for entry: Dictionary in SkillMenu.usable(document, member["skill_ids"]):
+			if entry["route"] in SkillMenu.STATUS_ROUTES:
+				return true
+	return false
+
+
+# {
+#   責務: [_empty_statuses: 全参加者の状態が空である初期状態の辞書を作ります]
+#   処理: [1: 両陣営の個体idごとに空の配列を割り当てます]
+#   引数: [teams: 再構築済みのallies/enemies（Dictionary）]
+#   戻り値: [result: 陣営と個体idごとの空配列（Dictionary）]
+# }
+func _empty_statuses(teams: Dictionary) -> Dictionary:
+	var statuses := {"allies": {}, "enemies": {}}
+	for side: String in statuses:
+		for member: Dictionary in teams[side]:
+			statuses[side][member["snapshot"]["identity"]["id"]] = []
+	return statuses
 
 
 # {

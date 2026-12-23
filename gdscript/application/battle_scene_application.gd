@@ -3,6 +3,9 @@
 #   フィールド: [
 #     COMMANDS: 味方の手番で出すコマンド名の並び
 #     COMMAND_SKILLS: COMMANDSと同じ並びのスキルid
+#     SKILL_COMMAND: 使える特技がある味方だけに出すコマンド名
+#     NO_MP_LINE: MPが足りない特技を選んだ時の戦闘ログ
+#     ROLL_LIMIT: 1未満の乱数を求める判定へ渡す値の上限
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
 #     BUNDLE_ID: 全体回復の道具「まとめたみかん」のアイテムID。消費にもこのIDを使います
 #     ORANGE_ID: 単体回復の道具「みかん」のアイテムID。味方1体を選んで使います
@@ -17,9 +20,10 @@
 #     _inventory: 道具の消費を保存する所持品。渡されない戦闘ではnull
 #     _fruit_items: 果物の使用に使う検証済みカタログのitems辞書。未設定なら空
 #     _ticket: 入力を待っている味方の行動予約
-#     _menu: 選択画面の段階。空ならコマンド、itemなら道具の一覧、targetなら単体回復の対象の一覧
+#     _menu: 選択画面の段階。空ならコマンド、item/targetは道具と対象の一覧、skill/skill_targetは特技と対象の一覧
 #     _menu_item: 対象を選んでいる道具のID
 #     _menu_targets: 対象の一覧に並べた味方の個体id
+#     _menu_skill: 対象を選んでいる特技の項目
 #     _started: 戦闘の進行を開始したかどうか
 #     _waiting: 味方の入力を受け付けているかどうか
 #     _winner: 決着した戦闘の勝者（allies/enemies）。決着前は空
@@ -47,6 +51,9 @@ const BUNDLE_ID := "orange_bundle"
 # 単体回復の道具「みかん」の定義ID。味方1体を選んで use_fruit で使います。
 const ORANGE_ID := "orange"
 const BACK_COMMAND := "もどる"
+const SKILL_COMMAND := "とくぎ"
+const NO_MP_LINE := "MPが足りません。"
+const ROLL_LIMIT := 0.999999
 const BUNDLE_USED_LINE := "まとめたみかんを分けた。パーティのHPが回復した。"
 const PartyItem = preload("res://engine/party_item_action.gd")
 const ESCAPE_COMMAND := "にげる"
@@ -66,6 +73,7 @@ var _fruit_items: Dictionary = {}
 var _menu := ""
 var _menu_item := ""
 var _menu_targets: Array = []
+var _menu_skill: Dictionary = {}
 var _ticket: Dictionary = {}
 var _started := false
 var _waiting := false
@@ -251,12 +259,14 @@ func _on_command_selected(index: int) -> void:
 
 # {
 #   責務: [_commands: 今の戦闘で味方へ出すコマンド名の並びを返します]
-#   処理: [1: 所持品がある場合だけ「どうぐ」を足し、最後に必ず「にげる」を足します]
+#   処理: [1: 使える特技がある場合だけ「とくぎ」を、所持品がある場合だけ「どうぐ」を足し、最後に必ず「にげる」を足します]
 #   引数: []
 #   戻り値: [result: コマンド名の並び（Array）]
 # }
 func _commands() -> Array:
 	var names: Array = COMMANDS.duplicate()
+	if not _skills().is_empty():
+		names.append(SKILL_COMMAND)
 	if _inventory != null:
 		names.append(ITEM_COMMAND)
 	names.append(ESCAPE_COMMAND)
@@ -269,14 +279,21 @@ func _commands() -> Array:
 #     1: コマンドの段階では _commands を返します
 #     2: 道具の段階では、みかんとまとめたみかんの名前と「もどる」を返します
 #     3: 対象の段階では、生存している味方の名前と「もどる」を返します
+#     4: 特技の段階では、「名前（MP 消費量）」の並びと「もどる」を返します
 #   ]
 #   引数: []
 #   戻り値: [result: 項目名の並び（Array）]
 # }
 func _entries() -> Array:
+	if _menu == "skill":
+		var labels: Array = _skills().map(
+			func(entry: Dictionary) -> String: return "%s（MP %d）" % [entry["name"], entry["mp_cost"]]
+		)
+		labels.append(BACK_COMMAND)
+		return labels
 	if _menu == "item":
 		return [_item_label(ORANGE_ID), _item_label(BUNDLE_ID), BACK_COMMAND]
-	if _menu == "target":
+	if _menu == "target" or _menu == "skill_target":
 		var names: Array = []
 		for id: String in _menu_targets:
 			names.append(_name_of(_member(_session.snapshot(), "allies", id)))
@@ -297,11 +314,12 @@ func _item_label(item_id: String) -> String:
 
 
 # {
-#   責務: [_apply_menu: 道具の一覧と対象の一覧で選ばれた項目を処理します]
+#   責務: [_apply_menu: 道具・特技の一覧と対象の一覧で選ばれた項目を処理します]
 #   処理: [
 #     1: 「もどる」なら一段戻って入力を待ち直します
 #     2: 道具の一覧でみかんなら対象の一覧へ進み、まとめたみかんなら確認なしで全体回復を使います
 #     3: 対象の一覧では、選ばれた味方1体へ use_fruit でみかんを使います
+#     4: 特技の一覧と特技の対象の一覧は _apply_skill_menu へ回します
 #   ]
 #   引数: [index: 現在の項目の並びの番号]
 #   戻り値: [result: なし（void）]
@@ -310,10 +328,13 @@ func _apply_menu(index: int) -> void:
 	var entries: Array = _entries()
 	# 末尾は常に「もどる」なので、名前ではなく位置で判定します。
 	if index == entries.size() - 1:
-		# 対象の一覧からは道具の一覧へ、道具の一覧からはコマンドへ戻ります。
-		_menu = "item" if _menu == "target" else ""
+		# 対象の一覧からは道具か特技の一覧へ、一覧からはコマンドへ戻ります。
+		_menu = {"target": "item", "skill_target": "skill"}.get(_menu, "")
 		_waiting = true
 		_show(_entries())
+		return
+	if _menu == "skill" or _menu == "skill_target":
+		_apply_skill_menu(index)
 		return
 	if _menu == "item":
 		if index == 0:
@@ -335,6 +356,219 @@ func _apply_menu(index: int) -> void:
 
 
 # {
+#   責務: [_skills: 入力を待っている味方が使える特技の一覧を返します]
+#   処理: [1: 現在の行動予約の行動者をSessionへ渡します]
+#   引数: []
+#   戻り値: [result: 覚えた順の特技の項目（Array）]
+# }
+func _skills() -> Array:
+	return _session.battle_skills(_ticket["actor"])
+
+
+# {
+#   責務: [_apply_skill_menu: 特技の一覧と対象の一覧で選ばれた項目を処理します]
+#   処理: [
+#     1: 対象の一覧なら、選ばれた味方へ特技を使います
+#     2: 特技の一覧では、対象を選ぶ前と乱数を使う前にMPを確認し、不足なら同じ手番の入力へ戻します
+#     3: 回復は対象の一覧を開き、それ以外はすぐに使います
+#   ]
+#   引数: [index: 現在の項目の並びの番号。「もどる」は呼出し元で処理済みです]
+#   戻り値: [result: なし（void）]
+# }
+func _apply_skill_menu(index: int) -> void:
+	if _menu == "skill_target":
+		_menu = ""
+		_use_skill(_menu_skill, str(_menu_targets[index]))
+		return
+	_menu_skill = _skills()[index]
+	var actor: Dictionary = _ticket["actor"]
+	# 速度強化の期間の抽選は行動予約に結び付くため、不足の検査は行動処理を呼ぶ前に行います。
+	if int(_member(_session.snapshot(), actor["side"], actor["id"])["mp"]) < int(_menu_skill["mp_cost"]):
+		_menu = ""
+		_wait_again(NO_MP_LINE, "insufficient_mp")
+		return
+	if _menu_skill["target"] == "ally":
+		_menu_targets = _standing_ally_ids()
+		_menu = "skill_target"
+		_waiting = true
+		_show(_entries())
+		return
+	_menu = ""
+	_use_skill(_menu_skill, "")
+
+
+# {
+#   責務: [_use_skill: 特技を一回実行し、結果をログに残して手番を進めます]
+#   処理: [
+#     1: 振り分け先に合わせた要求を作り、Sessionの入口へ渡します
+#     2: 拒否なら理由をログに残し、同じ手番の入力を待ちます
+#     3: 実行できたら結果の行を足し、次の行動者へ進めます
+#   ]
+#   引数: [
+#     entry: 特技の項目（Dictionary）
+#     target_id: 回復する味方の個体id。回復以外は使いません（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _use_skill(entry: Dictionary, target_id: String) -> void:
+	var before: Dictionary = _session.snapshot()
+	var speeds: Dictionary = _session.speeds()
+	var result := _resolve_skill(entry, target_id, before)
+	if not result["ok"]:
+		var reason := _reason_of(result)
+		var line := NO_MP_LINE if reason == "insufficient_mp" else "こうどうできません（%s）" % reason
+		_wait_again(line, reason)
+		return
+	var actor: Dictionary = _ticket["actor"]
+	var actor_name := _name_of(_member(before, actor["side"], actor["id"]))
+	if not result["executed"]:
+		log_lines.append("%sは行動できなかった。" % actor_name)
+	else:
+		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, before, speeds)])
+	_advance()
+
+
+# {
+#   責務: [_resolve_skill: 特技の振り分け先に合わせた要求を作り、Sessionの入口を一回呼びます]
+#   処理: [
+#     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します
+#     2: 回復は指定の味方を対象にし、治療の判定値は1未満に抑えます
+#     3: 速度強化は対象を指定せず、期間が範囲の場合だけ範囲内の整数を渡します
+#   ]
+#   引数: [
+#     entry: 特技の項目（Dictionary）
+#     target_id: 回復する味方の個体id（String）
+#     state: 行動前のsnapshot（Dictionary）
+#   ]
+#   戻り値: [result: Sessionの結果（Dictionary）]
+# }
+func _resolve_skill(entry: Dictionary, target_id: String, state: Dictionary) -> Dictionary:
+	var request := {"ticket": _ticket, "skill_id": entry["id"]}
+	var side: String = _ticket["actor"]["side"]
+	if entry["target"] == "enemy":
+		request["target"] = _first_opponent(state, side)
+	elif entry["target"] == "ally":
+		request["target"] = {"side": side, "id": target_id}
+	match entry["route"]:
+		"physical", "status_physical":
+			request["critical_roll"] = float(_roll.call())
+			request["variance"] = _variance()
+			if entry["route"] == "physical":
+				return _session.resolve_physical_skill(request)
+			request["status_roll"] = _chance_roll()
+			return _session.resolve_status_physical_skill(request)
+		"magic":
+			request["variance"] = _variance()
+			return _session.resolve_magic_skill(request)
+		"self_damage_magic":
+			request["variance"] = _variance()
+			return _session.resolve_self_damage_magic_skill(request)
+		"drain_mp":
+			request["variance"] = _variance()
+			return _session.resolve_drain_mp_skill(request)
+		"heal":
+			return _session.resolve_heal_skill(request)
+		"cure_heal":
+			request["roll"] = _chance_roll()
+			return _session.resolve_cure_heal_skill(request)
+		"speed":
+			var duration: Dictionary = entry["duration"]
+			if duration["mode"] == "range":
+				var width := int(duration["maximum"]) - int(duration["minimum"]) + 1
+				request["duration_roll"] = int(duration["minimum"]) + clampi(int(float(_roll.call()) * width), 0, width - 1)
+			return _session.resolve_speed_skill(request)
+	return {"ok": false, "reason": "unsupported_action"}
+
+
+# {
+#   責務: [_variance: ダメージの揺らぎを戦闘の乱数から作ります]
+#   処理: [1: 乱数を一回呼び、揺らぎの範囲へ変換します]
+#   引数: []
+#   戻り値: [result: 揺らぎの倍率（float）]
+# }
+func _variance() -> float:
+	return lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, float(_roll.call()))
+
+
+# {
+#   責務: [_chance_roll: 状態の付与や治療の判定値を戦闘の乱数から作ります]
+#   処理: [1: 乱数を一回呼び、0以上1未満に収めます]
+#   引数: []
+#   戻り値: [result: 判定値（float）]
+# }
+func _chance_roll() -> float:
+	return clampf(float(_roll.call()), 0.0, ROLL_LIMIT)
+
+
+# {
+#   責務: [_outcome: 実行した特技の結果を日本語の文にします]
+#   処理: [
+#     1: 攻撃は与えたダメージ、吸収、反動、吸ったMP、状態の付与を示します
+#     2: 回復は回復量と治療した状態を示し、速度強化は素早さの変化を示します
+#     3: 効果が無い場合は、無いことが分かる文にします
+#   ]
+#   引数: [
+#     entry: 特技の項目（Dictionary）
+#     result: 実行に成功したSessionの結果（Dictionary）
+#     before: 行動前のsnapshot（Dictionary）
+#     speeds: 行動前の速度の状態（Dictionary）
+#   ]
+#   戻り値: [result: 結果の文（String）]
+# }
+func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds: Dictionary) -> String:
+	var target: Dictionary = result["target"]
+	var target_name := _name_of(_member(before, target["side"], target["id"]))
+	if entry["route"] == "speed":
+		var previous: float = speeds["teams"][target["side"]][target["id"]]["speed_multiplier"]
+		if float(result["speed"]["speed_multiplier"]) <= previous:
+			return "%sの素早さはこれ以上上がらなかった。" % target_name
+		return "%sの素早さが上がった。" % target_name
+	if entry["target"] == "ally":
+		var healed := int(result["healed"])
+		var text := "%sのHPが%d回復した。" % [target_name, healed]
+		if healed <= 0:
+			text = "%sのHPは満タンで、回復しなかった。" % target_name
+		if entry["route"] == "cure_heal":
+			var cure: Dictionary = result["cure"]
+			text += "%sが治った。" % cure["cured_name"] if cure["cured"] else "状態は治らなかった。"
+		return text
+	if entry["route"] == "status_physical":
+		var applied: Dictionary = result["applied_status"]
+		var dealt := _damage_text(target_name, int(result["dealt"]))
+		if applied.get("applied", false):
+			return "%s%sは%sになった。" % [dealt, target_name, applied["applied_name"]]
+		return dealt + "状態は変わらなかった。"
+	var numbers: Dictionary = result["numbers"]
+	if numbers.get("resistance_kind", "") == "absorb":
+		var absorbed := "%sは吸収し、HPが%d回復した。" % [target_name, int(numbers["healed"])]
+		if entry["route"] == "self_damage_magic":
+			absorbed += "反動で%dのダメージ。" % int(numbers["self_dealt"])
+		return absorbed + ("MPは吸えなかった。" if entry["route"] == "drain_mp" else "")
+	var line := _damage_text(target_name, int(numbers["dealt"]))
+	if entry["route"] == "self_damage_magic":
+		line += "反動で%dのダメージ。" % int(numbers["self_dealt"])
+	if entry["route"] == "drain_mp":
+		var drained := int(result["drained_mp"])
+		line += "MPを%d吸った。" % drained if drained > 0 else "MPは吸えなかった。"
+	return line
+
+
+# {
+#   責務: [_damage_text: 与えたダメージの文を作ります]
+#   処理: [1: 0以下なら効かなかった文、それ以外はダメージ量の文を返します]
+#   引数: [
+#     target_name: 対象の表示名（String）
+#     dealt: 実際に減らしたHP（int）
+#   ]
+#   戻り値: [result: ダメージの文（String）]
+# }
+func _damage_text(target_name: String, dealt: int) -> String:
+	if dealt <= 0:
+		return "%sには効かなかった。" % target_name
+	return "%sに%dのダメージ。" % [target_name, dealt]
+
+
+# {
 #   責務: [_standing_ally_ids: 単体回復の対象にできる、生存している味方の個体idを返します]
 #   処理: [1: snapshotの味方から、戦闘に残っている個体のidを並び順に集めます]
 #   引数: []
@@ -351,7 +585,7 @@ func _standing_ally_ids() -> Array:
 # {
 #   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
 #   処理: [
-#     1: 道具・対象の一覧の最中ならその処理へ回します。コマンドは番号ではなく並びの名前を引き、どうぐは一覧を開き、逃走は専用の処理へ分けます
+#     1: 一覧の最中ならその処理へ回します。コマンドは番号ではなく並びの名前を引き、とくぎとどうぐは一覧を開き、逃走は専用の処理へ分けます
 #     2: それ以外は選ばれたスキルを解決します
 #     3: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
 #   ]
@@ -363,9 +597,9 @@ func _apply_command(index: int) -> void:
 		_apply_menu(index)
 		return
 	var name: String = str(_commands()[index])
-	if name == ITEM_COMMAND:
-		# 道具は一覧から選ばせます。使う処理は一覧の選択後に呼びます。
-		_menu = "item"
+	if name == ITEM_COMMAND or name == SKILL_COMMAND:
+		# 道具と特技は一覧から選ばせます。使う処理は一覧の選択後に呼びます。
+		_menu = "item" if name == ITEM_COMMAND else "skill"
 		_waiting = true
 		_show(_entries())
 		return
