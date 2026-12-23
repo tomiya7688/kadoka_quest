@@ -37,6 +37,8 @@ func _initialize() -> void:
 			ok = await _unsaved(field, result)
 		"broken":
 			ok = _broken(field, result)
+		"quiet":
+			ok = await _quiet(field, result)
 		"newer":
 			ok = await _newer(field, result)
 		"unknown":
@@ -95,6 +97,7 @@ func _flow(field: Control, result: Dictionary) -> bool:
 	if not npc.is_empty():
 		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
 	result["after_talk"] = _book(field)
+	result["file_after_talk"] = _file_text()
 	result["saved"] = field.save_current_position()
 	result["file_after_save"] = _file_text()
 	return result["battle_first"] and result["battle_second"] and result["talked"] and result["saved"]
@@ -144,9 +147,60 @@ func _broken(field: Control, result: Dictionary) -> bool:
 	field.open_monster_book()
 	result["visible"] = field.monster_book_view.visible
 	result["book"] = _book(field)
+	# 開いただけでは、壊れたファイルを動かさず、そのまま残すことを確かめます。
+	result["broken_before_save"] = FileAccess.file_exists(_profile_path(BOOK_FILE + ".broken"))
+	result["book_file_before_save"] = _file_text()
+	field.monster_book_view.hide()
+	result["saved"] = field.save_current_position()
 	result["broken_exists"] = FileAccess.file_exists(_profile_path(BOOK_FILE + ".broken"))
 	result["book_file_after"] = _file_text()
-	return result["visible"] and result["broken_exists"]
+	return result["visible"] and result["saved"] and result["broken_exists"]
+
+
+# {
+#   責務: [_quiet: 仲間の一覧・図鑑を開いて閉じ、話しかけても、プロファイルの中のファイルが一つも変わらないことを確かめます]
+#   処理: [
+#     1: 保存の前のプロファイルの全ファイルを、バイト列で記録します
+#     2: 仲間の一覧を開いて閉じ、図鑑を開いて閉じ、固定キャラクターに話しかけます
+#     3: 同じ全ファイルを記録し直し、前と同じかを結果へ入れます
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果の辞書（Dictionary）
+#   ]
+#   戻り値: [result: 操作の全てが通ったかどうか（bool）]
+# }
+func _quiet(field: Control, result: Dictionary) -> bool:
+	result["files_before"] = _snapshot()
+	field.open_owned_roster()
+	field.roster_view.hide()
+	field.open_monster_book()
+	field.monster_book_view.hide()
+	await process_frame
+	field.open_map("ghost_home")
+	await process_frame
+	var npc := _npc(field, "kadoka")
+	result["talked"] = not npc.is_empty()
+	if not npc.is_empty():
+		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
+	result["files_after"] = _snapshot()
+	return result["talked"]
+
+
+# {
+#   責務: [_snapshot: プロファイルのフォルダにある全ファイルの中身を、16進の文字列で集めます]
+#   処理: [
+#     1: フォルダのファイル名を取り、中身のバイト列を16進に直して辞書へ入れます
+#   ]
+#   引数: []
+#   戻り値: [result: ファイル名から中身の16進文字列への辞書（Dictionary）]
+# }
+func _snapshot() -> Dictionary:
+	var files := {}
+	var folder := _profile_path("")
+	for file_name in DirAccess.get_files_at(folder):
+		files[file_name] = FileAccess.get_file_as_bytes(folder.path_join(file_name)).hex_encode()
+	return files
 
 
 # {

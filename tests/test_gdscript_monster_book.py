@@ -151,6 +151,10 @@ class MonsterBookTests(unittest.TestCase):
         self.assertTrue(slime["detail"]["resistances"], "戦った種族は属性の強さと弱さが出る")
         self.assertEqual(sum(1 for row in battled["rows"] if row["label"] == slime["label"]), 1)
         self.assertEqual(battled["found"], 2)
+        # 戦闘の開始で図鑑ファイルへ書かれ、話しかけただけでは書かれないことを確かめます。
+        after_battle = json.loads(payload["file_after_battle"])
+        self.assertTrue(after_battle["species"]["slime"]["battled"])
+        self.assertEqual(payload["file_after_talk"], payload["file_after_battle"], "話しかけただけでは書かない")
         ghost = [row for row in battled["rows"] if row.get("id") == "ghost"]
         self.assertEqual(ghost, [], "見ていない種族はIDも名前も出さない")
         unseen = [row for row in battled["rows"] if not row["seen"]]
@@ -220,6 +224,42 @@ class MonsterBookTests(unittest.TestCase):
         self.assertEqual((self.profile / (BOOK + ".broken")).read_text(encoding="utf-8"), broken_text)
         self.assertEqual(payload["book"]["found"], 1)
         self.assertTrue(json.loads(payload["book_file_after"])["species"]["maru"]["acquired"])
+
+    # {
+    #   責務: [test_broken_book_is_untouched_until_the_next_save: 壊れた図鑑は、開いただけでは元のまま残り、保存の時に退避されることを確かめます]
+    #   処理: [
+    #     1: 壊れたJSONの図鑑を置いて画面を開き、ファイルと退避先の有無を記録します
+    #     2: 保存し、退避先が出来て、元の内容が退避先へ移ったことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_broken_book_is_untouched_until_the_next_save(self):
+        self.seed_party()
+        broken_text = "{ broken"
+        (self.profile / BOOK).write_text(broken_text, encoding="utf-8")
+        payload = self.run_probe("broken")
+        self.assertFalse(payload["broken_before_save"], "開いただけでは退避しない")
+        self.assertEqual(payload["book_file_before_save"], broken_text)
+        self.assertTrue(payload["saved"])
+        self.assertTrue(payload["broken_exists"])
+        self.assertEqual((self.profile / (BOOK + ".broken")).read_text(encoding="utf-8"), broken_text)
+
+    # {
+    #   責務: [test_opening_lists_and_talking_do_not_write: 仲間の一覧と図鑑を開いて閉じ、話しかけても、プロファイルの全ファイルのバイト列が変わらないことを確かめます]
+    #   処理: [
+    #     1: 操作の前後で、プロファイルのフォルダの全ファイルの中身を比べます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_opening_lists_and_talking_do_not_write(self):
+        self.seed_party()
+        payload = self.run_probe("quiet")
+        self.assertTrue(payload["talked"])
+        self.assertTrue(payload["files_before"], "比べる元のファイルがある")
+        self.assertEqual(payload["files_after"], payload["files_before"])
+        self.assertNotIn(BOOK, payload["files_after"], "図鑑ファイルはまだ作られない")
 
     # {
     #   責務: [test_newer_version_is_not_read_or_written: 今より新しい版の図鑑を読まず、戦っても保存してもファイルを変えないことを確かめます]

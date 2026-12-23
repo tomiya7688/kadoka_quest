@@ -43,7 +43,8 @@ func _init(content: RefCounted) -> void:
 #   責務: [attach: 保存先のプロファイルに接続し、そこの図鑑を読みます。読めない時は書かない状態にして理由を残します]
 #   処理: [
 #     1: セーブ名からプロファイルのフォルダを求めます。求められなければ保存先なしとして理由を残します
-#     2: monster_book.json を読みます。壊れていた時は退避の知らせを残し、新しい版や読めない時は書かない状態にします
+#     2: 前の冒険の記録と理由を消してから、monster_book.json を読みます（読むだけで、ファイルは変えません）
+#     3: 壊れていた時は空の図鑑として扱い、退避は次に書く時に行うと知らせを残します。新しい版や読めない時は書かない状態にします
 #   ]
 #   引数: [
 #     save_store: field_save_storeの保存先（RefCounted）
@@ -53,7 +54,12 @@ func _init(content: RefCounted) -> void:
 # }
 func attach(save_store: RefCounted, profile_name: String) -> void:
 	store = MonsterBookStore.new(save_store)
+	# 前の冒険の記録や理由を残さないよう、読む前に全て初期値へ戻します。失敗して戻る時も同じです。
+	_profile_path = ""
+	_state = Book.empty_state()
 	_writable = false
+	_unsaved = false
+	_notice = ""
 	var resolved: Dictionary = store.resolve_profile(profile_name)
 	if not resolved["ok"]:
 		_notice = str(resolved.get("message", "図鑑の保存先を開けません。"))
@@ -61,21 +67,20 @@ func attach(save_store: RefCounted, profile_name: String) -> void:
 	_profile_path = str(resolved["path"])
 	var loaded: Dictionary = store.read(_profile_path)
 	if not loaded["ok"]:
-		_state = Book.empty_state()
 		_notice = str(loaded.get("message", "図鑑を読めません。"))
 		return
 	_state = loaded["state"]
 	_writable = true
-	if loaded.has("broken_path"):
-		_notice = "壊れた図鑑を退避しました。記録は仲間の台帳から取り直します。"
+	if loaded.get("broken", false):
+		_notice = "壊れた図鑑があります。次に保存する時に退避し、記録は仲間の台帳から取り直します。"
 
 
 # {
 #   責務: [record: 種族の見た・戦った・仲間にしたを一つ記録し、変わった時だけ保存を試みます]
 #   処理: [
 #     1: 種族定義が読めない種族IDは記録しません
-#     2: 記録を足し、増えた時だけ未保存の印を付けます
-#     3: flushで、state.jsonがあり書いてよい時にだけ書きます。失敗しても呼出し元の処理は止めません
+#     2: 記録を足し、増えた時だけ未保存の印を付けます。ファイルへはまだ書きません
+#     3: 書くのは呼出し元が flush を呼んだ時だけです（保存の成功時と、戦闘の開始時）
 #   ]
 #   引数: [
 #     species_id: 種族ID（String）
@@ -91,15 +96,13 @@ func record(species_id: String, kind: String) -> bool:
 		return false
 	_state = result["state"]
 	_unsaved = true
-	flush()
 	return true
 
 
 # {
 #   責務: [sync_ledger: 所有個体の台帳にある種族を、仲間にした記録へ統合します]
 #   処理: [
-#     1: 台帳の種族IDを統合し、増えた時だけ未保存の印を付けます
-#     2: flushで保存を試みます
+#     1: 台帳の種族IDを統合し、増えた時だけ未保存の印を付けます。ファイルへはまだ書きません
 #   ]
 #   引数: [species_ids: 台帳にある種族IDの配列（Array）]
 #   戻り値: [result: なし（void）]
@@ -110,7 +113,6 @@ func sync_ledger(species_ids: Array) -> void:
 		return
 	_state = result["state"]
 	_unsaved = true
-	flush()
 
 
 # {
@@ -119,7 +121,7 @@ func sync_ledger(species_ids: Array) -> void:
 #     1: 未保存が無ければ成功として返します
 #     2: 書いてよい状態でなければ、書かずに偽を返します
 #     3: state.jsonが無ければ、書かずに偽を返します（最初の保存の成功時に、この関数が呼ばれます）
-#     4: 書けたら未保存の印を消します。失敗時は理由を残して偽を返します
+#     4: 書けたら未保存の印を消します。壊れた図鑑を退避した時は、その知らせに変えます。失敗時は理由を残して偽を返します
 #   ]
 #   引数: []
 #   戻り値: [result: 書けた、または未保存が無い時はtrue（bool）]
@@ -136,6 +138,8 @@ func flush() -> bool:
 		_notice = "図鑑を保存できませんでした。冒険は続けられます: " + str(result.get("message", ""))
 		return false
 	_unsaved = false
+	if result.has("broken_path"):
+		_notice = "壊れた図鑑を退避しました。記録は仲間の台帳から取り直します。"
 	return true
 
 

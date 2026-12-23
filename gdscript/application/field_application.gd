@@ -372,9 +372,9 @@ func save_current_position() -> bool:
 	var result: Dictionary = persistence.save_position(session)
 	status.text = "保存しました: " + profile_name if result["ok"] else "保存失敗: " + str(result["message"])
 	if result["ok"]:
-		# 探索位置が保存できた時だけ、未保存の図鑑の記録を書きます。
-		monster_book_session.flush()
+		# 探索位置が保存できた時だけ、未保存の図鑑の記録を書きます。台帳の統合も先に済ませ、その分も書きます。
 		_refresh_owned_snapshot()
+		monster_book_session.flush()
 	return result["ok"]
 
 
@@ -1476,7 +1476,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
 #     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
 #     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡してから開始します（読めなければ空）
-#     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足します
+#     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足して、図鑑ファイルへ書きます
 #   ]
 #   引数: [
 #     pick_roll: 出現種族を選ぶ0以上1未満の乱数値
@@ -1555,8 +1555,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		_close_battle_scene()
 		status.text = previous_status
 		return false
-	# 戦闘が始まった時点で、野生の種族を図鑑の戦った記録にします。
+	# 戦闘が始まった時点で、野生の種族を図鑑の戦った記録にします。書くのはこの時と保存の成功時だけです。
 	monster_book_session.record(str(picked["spawn"]["species_id"]), MonsterBook.BATTLED)
+	monster_book_session.flush()
 	return true
 
 
