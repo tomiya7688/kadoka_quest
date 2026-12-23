@@ -506,6 +506,69 @@ class GdscriptBalanceAnalysisTest(unittest.TestCase):
             self.assertIsNotNone(row["recovery_item_id"])
             self.assertAlmostEqual(row["net_gold"], row["gold"] + row["expected_drop_value"] - row["recovery_cost"], places=2)
 
+    # {
+    #   責務: [test_entry_rejects_invalid_drop_table: ドロップ表に不正な部分があると、分析が戦闘の前に終了コード2で拒否され、場所を理由に出すことを確かめます]
+    #   処理: [
+    #     1: data/を一時ディレクトリへ複製し、drops.jsonを不正な文書へ差し替えて入口を実行する
+    #     2: 終了コード2と、不正な場所を列挙した理由が出ること、report.jsonが作られないことを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_entry_rejects_invalid_drop_table(self) -> None:
+        # 分析を小さな条件で実行する共通の引数です。ドロップ表の不正だけが結果を変えるように、条件は固定します。
+        common = ["--levels=1", "--battles=1", "--max-rounds=5", "--species=slime,hero"]
+        # 不正な場所ごとに、入口が拒否する理由の文字列を並べます。gold・tables・fixedのそれぞれを確かめます。
+        cases = [
+            ('{"tables": {}, "fixed": [], "gold": []}', "invalid_drops: gold"),
+            ('{"tables": {}, "fixed": [], "gold": {"slime": "5"}}', "invalid_drops: gold.slime"),
+            ('{"tables": {}, "fixed": [], "gold": {"slime": 1.5}}', "invalid_drops: gold.slime"),
+            ('{"tables": {}, "fixed": [], "gold": {"hero": 0}}', "invalid_drops: gold.hero"),
+            (
+                '{"tables": {"slime": [{"item_id": "apple", "chance": 0.5}, "x"]}, "fixed": [], "gold": {}}',
+                "invalid_drops: tables.slime[1]",
+            ),
+            ('{"tables": {}, "fixed": [{"item_id": "apple", "amount": 1.5}], "gold": {}}', "invalid_drops: fixed[0]"),
+        ]
+        # 1件ごとに、data/を一時ディレクトリへ複製してdrops.jsonだけを差し替え、本物のファイルを変えません。
+        for content, reason in cases:
+            with tempfile.TemporaryDirectory(prefix="kadoka-balance-drops-") as directory:
+                root = Path(directory)
+                shutil.copytree(ROOT / "data", root / "data")
+                (root / "data" / "items" / "drops.json").write_text(content, encoding="utf-8")
+                # 分析の入口をGodotで実行します。出力先も一時ディレクトリに置きます。
+                process = _godot(
+                    "res://tests/run_balance_analysis.gd", [*common, f"--output={root / 'report.json'}"], content_root=root
+                )
+                # 終了コード2と理由の文字列で拒否されたことを確かめ、拒否時に報告書が作られないことを確かめます。
+                self.assertEqual(process.returncode, 2, content + process.stderr + process.stdout)
+                self.assertIn("balance analysis rejected: " + reason, process.stderr)
+                self.assertFalse((root / "report.json").exists())
+
+    # {
+    #   責務: [test_economy_cheapest_tie_keeps_lower_id: 浮動小数の誤差だけで費用が違う2つの果物で、道具IDの昇順で先の果物が選ばれることを確かめます]
+    #   処理: [
+    #     1: 減り1.0-0.7と、回復率0.3・買値12の道具a、回復率0.2・買値8の道具bを probe へ渡す
+    #     2: 費用の差が1e-9以下なので、道具IDの昇順で先のaが選ばれることを確かめる
+    #   ]
+    #   引数: [self: テストケース（TestCase）]
+    #   戻り値: [result: なし（None）。不一致はアサーションで失敗します]
+    # }
+    def test_economy_cheapest_tie_keeps_lower_id(self) -> None:
+        # 道具aと道具bの回復率と買値を並べます。どちらの費用も12で、差は浮動小数の誤差だけになるよう組みます。
+        fruits = {
+            "schema_version": 1,
+            "items": {
+                "a": {"name": "あ", "heal_rate": 0.3, "favorites": {}},
+                "b": {"name": "び", "heal_rate": 0.2, "favorites": {}},
+            },
+        }
+        # 減りを1.0-0.7で渡し、誤差を含む値で費用を求めさせます。
+        observed = self._economy_probe({"fruits": fruits, "cheapest": [["slime", 1.0 - 0.7, {"a": 12, "b": 8}]]})
+        # 同額とみなされるので、道具IDの昇順で先のaが残ることを確かめます。費用の値は12に近いことも確かめます。
+        self.assertEqual(observed["cheapest"][0]["item_id"], "a")
+        self.assertAlmostEqual(observed["cheapest"][0]["cost"], 12.0, places=9)
+
 
 if __name__ == "__main__":
     unittest.main()

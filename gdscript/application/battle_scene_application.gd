@@ -76,6 +76,8 @@ var _fixed_rewards: Array = []
 var _drop_roll: Callable = Callable()
 var _gold_table: Dictionary = {}
 var _rewarded := false
+# 敵の絵の取得元。未設定なら敵の絵は描きません（戦闘は続きます）。
+var _portrait_source := Callable()
 
 
 # {
@@ -99,6 +101,22 @@ func _ready() -> void:
 	add_child(view)
 	view.command_selected.connect(_on_command_selected)
 	view.return_selected.connect(_on_return_selected)
+	# 取得元は画面を作る前に渡されることもあるため、作成後に画面へ渡します。
+	view.set_portrait_source(_portrait_source)
+
+
+# {
+#   責務: [set_portrait_source: 敵の絵の取得元を保持し、戦闘画面へ渡します。画像の読込はしません。]
+#   処理: [1: 取得元を保持し、画面が作成済みなら画面へ渡します。]
+#   引数: [
+#     source: 種族idを受け取り、絵のTexture2D（無ければnull）を返す関数
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func set_portrait_source(source: Callable) -> void:
+	_portrait_source = source
+	if view != null:
+		view.set_portrait_source(source)
 
 
 # {
