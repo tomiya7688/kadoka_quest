@@ -10,17 +10,30 @@
 #     save_button: 設定を保存してタイトルへ戻る要求のボタン（Button）
 #     cancel_button: 開いた時の設定へ戻してタイトルへ戻る要求のボタン（Button）
 #     screen: 表示中の画面。window（ウィンドウ）またはfullscreen（全画面）です（String）
+#     keys_enabled: キー設定の入口を出すかどうか。タイトルの設定だけが真にし、ゲーム中の設定は偽のままです（bool）
+#     heading: 「せってい」の見出しLabel（Label）
+#     keys_button: キー設定の一覧を開くボタン。keys_enabledが真の時だけ表示します（Button）
+#     keys_row: キー設定のボタンを入れる行。keys_enabledが偽の時は隠します（HBoxContainer）
+#     key_view: キー割当の一覧と、キー待ちの部品（KeySettingsView）。開いている間は設定の行を隠します
+#     main_rows: 一覧を開いている間に隠す、設定の行の一覧（Array）
+#     bindings: 表示中のキー割当。一覧の表示と結果の反映に使います（Dictionary）
 #   ]
 # }
 extends VBoxContainer
 
 const Style = preload("res://ui/pixel_theme.gd")
+const KeyBindings = preload("res://engine/key_bindings.gd")
+const KeySettingsView = preload("res://ui/key_settings_view.gd")
 const KEY_STEP := 5
 signal volume_changed(volume: int)
 signal screen_changed(screen: String)
 signal reset_requested
 signal save_requested
 signal cancel_requested
+signal key_assign_requested(action: String, keycode: int)
+signal keys_reset_requested
+var keys_enabled := false
+var heading: Label
 var notice: Label
 var status: Label
 var volume_slider: HSlider
@@ -29,6 +42,11 @@ var screen_button: Button
 var reset_button: Button
 var save_button: Button
 var cancel_button: Button
+var keys_button: Button
+var keys_row: HBoxContainer
+var key_view: KeySettingsView
+var main_rows: Array[Control] = []
+var bindings: Dictionary = {}
 var screen := "window"
 
 
@@ -37,19 +55,32 @@ var screen := "window"
 #   処理: [
 #     1: 見出し・知らせ・結果欄を縦に並べ、知らせと結果欄は空の時に隠します
 #     2: 音量の行（見出し・スライダー・数値）と画面の行を作ります
-#     3: 既定値へ戻す・保存してもどる・やめるのボタンを一列に並べ、フォーカスの循環を作ります
+#     3: キー設定の入口を、keys_enabledが真の時だけ作ります（ゲーム中の設定には出しません）
+#     4: 既定値へ戻す・保存してもどる・やめるのボタンを一列に並べ、フォーカスの循環を作ります
+#     5: キー割当の一覧を、設定の行の下に隠して置きます。一覧の要求を、この部品の要求へ中継します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
 # }
 func _ready() -> void:
-	var heading := Label.new()
+	heading = Label.new()
 	heading.text = "せってい"
 	add_child(heading)
 	notice = _message_label()
 	add_child(notice)
-	add_child(_volume_row())
-	add_child(_screen_row())
+	var volume_row := _volume_row()
+	add_child(volume_row)
+	var screen_row := _screen_row()
+	add_child(screen_row)
+	for control in [heading, notice, volume_row, screen_row]:
+		main_rows.append(control)
+	# 行は常に作って木へ入れ、入口が無い時は隠します。木へ入らないボタンは解放されず残るため、行ごと扱います。
+	keys_button = Style.button("キー設定")
+	keys_button.pressed.connect(open_keys)
+	keys_row = HBoxContainer.new()
+	keys_row.add_child(keys_button)
+	keys_row.visible = keys_enabled
+	add_child(keys_row)
 	var row := HBoxContainer.new()
 	add_child(row)
 	reset_button = Style.button("はじめの設定に戻す")
@@ -61,9 +92,19 @@ func _ready() -> void:
 	for button in [reset_button, save_button, cancel_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(button)
+	main_rows.append(row)
+	key_view = KeySettingsView.new()
+	key_view.assign_requested.connect(key_assign_requested.emit)
+	key_view.reset_requested.connect(keys_reset_requested.emit)
+	key_view.back_requested.connect(close_keys)
+	add_child(key_view)
 	status = _message_label()
 	add_child(status)
-	var controls: Array[Control] = [volume_slider, screen_button, reset_button, save_button, cancel_button]
+	main_rows.append(status)
+	var controls: Array[Control] = [volume_slider, screen_button]
+	if keys_enabled:
+		controls.append(keys_button)
+	controls.append_array([reset_button, save_button, cancel_button])
 	Style.cycle_focus(controls)
 
 
@@ -152,6 +193,8 @@ func show_settings(settings: Dictionary) -> void:
 	volume_value.text = str(volume)
 	screen = str(settings.get("screen", "window"))
 	_refresh_screen_text()
+	bindings = settings.get("keys", KeyBindings.defaults())
+	key_view.show_bindings(bindings)
 
 
 # {
@@ -187,15 +230,18 @@ func focus_first() -> void:
 
 
 # {
-#   責務: [handle_key: スライダーにフォーカスがある時の左右キーを、音量の変更として処理します]
+#   責務: [handle_key: キー設定の一覧を開いている時は一覧へ渡し、それ以外ではスライダーにフォーカスがある時の左右キーを、音量の変更として処理します]
 #   処理: [
-#     1: スライダーにフォーカスが無い時や左右以外のキーは処理しません
-#     2: 左は音量を下げ、右は上げます。0〜100の範囲に収め、変更をスライダーへ反映します（通知はvalue_changedから出ます）
+#     1: 一覧を開いている時は、一覧のキー待ち・Escの処理へ渡し、その結果を返します
+#     2: スライダーにフォーカスが無い時や左右以外のキーは処理しません
+#     3: 左は音量を下げ、右は上げます。0〜100の範囲に収め、変更をスライダーへ反映します（通知はvalue_changedから出ます）
 #   ]
 #   引数: [event: 設定画面へ届いたキー入力（InputEventKey）]
 #   戻り値: [result: このキーを処理した場合はtrue（bool）]
 # }
 func handle_key(event: InputEventKey) -> bool:
+	if key_view.visible:
+		return key_view.handle_key(event)
 	if not event.pressed or not volume_slider.has_focus():
 		return false
 	var step := 0
@@ -208,6 +254,63 @@ func handle_key(event: InputEventKey) -> bool:
 	# 押し続けによる繰り返しも、範囲の端で止まるように収めます。
 	volume_slider.value = clampf(volume_slider.value + step, volume_slider.min_value, volume_slider.max_value)
 	return true
+
+
+# {
+#   責務: [open_keys: キー設定の一覧を開き、設定の行を隠して今の割当を表示します。キーの入口を持つ設定画面だけで使います]
+#   処理: [
+#     1: 設定の行を隠します
+#     2: 今の割当を一覧へ反映し、一覧を表示して先頭の操作へフォーカスを置きます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func open_keys() -> void:
+	for row in main_rows:
+		row.visible = false
+	keys_row.visible = false
+	key_view.show_bindings(bindings)
+	key_view.visible = true
+	key_view.focus_first()
+
+
+# {
+#   責務: [close_keys: キー設定の一覧を閉じて、設定の行を元に戻します。キー待ちがあれば終えますが、割当は変えません]
+#   処理: [
+#     1: 一覧を隠し、待ちを終えます
+#     2: 設定の行を表示し、知らせと結果欄は中身がある時だけ出します
+#     3: キー設定のボタンへフォーカスを戻します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func close_keys() -> void:
+	key_view.cancel_wait()
+	key_view.visible = false
+	for row in main_rows:
+		row.visible = true
+	keys_row.visible = keys_enabled
+	notice.visible = not notice.text.is_empty()
+	status.visible = not status.text.is_empty()
+	keys_button.grab_focus.call_deferred()
+
+
+# {
+#   責務: [show_keys_result: キーの割当を変えた後に、一覧の表示と結果の文を更新します]
+#   処理: [
+#     1: 受け取った割当を保持し、一覧の文字へ反映します
+#     2: 結果の文（入れ替え・拒否の理由など）を一覧の結果欄に出します
+#   ]
+#   引数: [
+#     new_bindings: 変更後の割当（Dictionary）
+#     message: 利用者へ見せる結果の文（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func show_keys_result(new_bindings: Dictionary, message: String) -> void:
+	bindings = new_bindings
+	key_view.show_bindings(bindings)
+	key_view.show_result(message)
 
 
 # {

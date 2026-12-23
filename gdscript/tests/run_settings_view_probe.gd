@@ -9,6 +9,7 @@
 # }
 extends SceneTree
 
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
 const Contract = preload("res://engine/settings_contract.gd")
 const TitleScene = preload("res://scenes/title.tscn")
@@ -83,6 +84,12 @@ func _run() -> void:
 			await _read()
 		"switch":
 			await _switch()
+		"keys_journey":
+			await _keys_journey()
+		"keys_cancel":
+			await _keys_cancel()
+		"keys_reset":
+			await _keys_reset()
 		_:
 			failures.append("検査区分が不明: " + mode)
 	_finish()
@@ -294,11 +301,12 @@ func _journey() -> void:
 	_mark("キーボードで保存してもどる")
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
+	await _key(KEY_TAB)
 	_check(view.settings_view.save_button.has_focus(), "Tabで保存へ移る")
 	await _key(KEY_ENTER)
 	await _frames(2)
 	_check(view.page == "home", "保存するとタイトルのホームへ戻る")
-	_check(_read_json(path) == {"volume": 60, "screen": "fullscreen"}, "保存された内容が音量60と全画面")
+	_check(_read_json(path) == {"volume": 60, "screen": "fullscreen", "keys": KeyBindings.defaults()}, "保存された内容が音量60と全画面")
 	_mark("作り直した画面で同じ値になる")
 	var saved_bytes := FileAccess.get_file_as_bytes(path)
 	title.queue_free()
@@ -325,7 +333,7 @@ func _journey() -> void:
 	await _frames(2)
 	_check(view.page == "home", "Escでタイトルのホームへ戻る")
 	_check_volume(title, 60, "Escで開いた時の音量60へ戻る")
-	_check(title.settings == {"volume": 60, "screen": "fullscreen"}, "Escで画面も開いた時の全画面へ戻る")
+	_check(title.settings == {"volume": 60, "screen": "fullscreen", "keys": KeyBindings.defaults()}, "Escで画面も開いた時の全画面へ戻る")
 	_check(title.last_screen_result.get("requested") == DisplayServer.WINDOW_MODE_FULLSCREEN, "Escで全画面の反映を頼み直す")
 	_check(view.settings_view.screen_button.text == "全画面", "Escで設定画面の表示も全画面へ戻る")
 	_check(FileAccess.get_file_as_bytes(path) == saved_bytes, "やめてもファイルが変わらない")
@@ -366,7 +374,7 @@ func _cancel() -> void:
 	await _frames(2)
 	_check(view.page == "home", "Escでホームへ戻る")
 	_check_volume(title, 30, "Escで音量30へ戻る")
-	_check(title.settings == {"volume": 30, "screen": "window"}, "Escで画面もウィンドウへ戻る")
+	_check(title.settings == {"volume": 30, "screen": "window", "keys": KeyBindings.defaults()}, "Escで画面もウィンドウへ戻る")
 	_check(title.last_screen_result.get("requested") == DisplayServer.WINDOW_MODE_WINDOWED, "Escでウィンドウの反映を頼み直す")
 	_check(view.settings_view.screen_button.text == "ウィンドウ", "Escで設定画面の表示もウィンドウへ戻る")
 	_check(FileAccess.get_file_as_bytes(path) == before, "Escでやめてもファイルが変わらない")
@@ -384,7 +392,7 @@ func _cancel() -> void:
 	await _frames(2)
 	_check(view.page == "home", "やめるボタンでホームへ戻る")
 	_check_volume(title, 30, "やめるボタンで音量30へ戻る")
-	_check(title.settings == {"volume": 30, "screen": "window"}, "やめるボタンで画面もウィンドウへ戻る")
+	_check(title.settings == {"volume": 30, "screen": "window", "keys": KeyBindings.defaults()}, "やめるボタンで画面もウィンドウへ戻る")
 	_check(title.last_screen_result.get("requested") == DisplayServer.WINDOW_MODE_WINDOWED, "やめるボタンでウィンドウの反映を頼み直す")
 	_check(FileAccess.get_file_as_bytes(path) == before, "やめるボタンでもファイルが変わらない")
 	title.queue_free()
@@ -407,10 +415,11 @@ func _reset() -> void:
 	_mark("はじめの設定に戻す")
 	var title = await _start_title()
 	var view = title.view
-	_check(title.settings == {"volume": 30, "screen": "fullscreen"}, "保存済みの設定で起動する")
+	_check(title.settings == {"volume": 30, "screen": "fullscreen", "keys": KeyBindings.defaults()}, "保存済みの設定で起動する")
 	await _key(KEY_TAB)
 	await _key(KEY_ENTER)
 	await _frames(3)
+	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	_check(view.settings_view.reset_button.has_focus(), "Tabではじめの設定に戻すへ移る")
@@ -464,11 +473,12 @@ func _broken() -> void:
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
+	await _key(KEY_TAB)
 	_check(view.settings_view.save_button.has_focus(), "Tabで保存へ移る")
 	await _key(KEY_ENTER)
 	await _frames(2)
 	_check(view.page == "home", "保存できたらホームへ戻る")
-	_check(_read_json(path) == {"volume": 100, "screen": "window"}, "壊れていたファイルが正しい内容で置き換わる")
+	_check(_read_json(path) == {"volume": 100, "screen": "window", "keys": KeyBindings.defaults()}, "壊れていたファイルが正しい内容で置き換わる")
 	_check(title.settings_load_error == "", "保存後は読込失敗の理由を消す")
 	title.queue_free()
 	await _frames(2)
@@ -495,6 +505,7 @@ func _save_fail() -> void:
 	await _frames(3)
 	await _key(KEY_LEFT)
 	_check_volume(title, 95, "左キーで音量95")
+	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
 	await _key(KEY_TAB)
@@ -532,7 +543,10 @@ func _read() -> void:
 	_mark("次の起動で保存した設定を読む")
 	var title = await _start_title()
 	var view = title.view
-	_check(title.settings == {"volume": 60, "screen": "fullscreen"}, "次の起動で保存した設定を読む: %s" % str(title.settings))
+	_check(
+		title.settings == {"volume": 60, "screen": "fullscreen", "keys": KeyBindings.defaults()},
+		"次の起動で保存した設定を読む: %s" % str(title.settings)
+	)
 	_check_volume(title, 60, "次の起動で音量60を反映する")
 	_check(title.settings_load_error == "", "正しいファイルは知らせを出さない")
 	await _key(KEY_TAB)
@@ -564,3 +578,272 @@ func _switch() -> void:
 			break
 	_check(not is_instance_valid(title), "セーブ名の指定でタイトルからフィールドへ切り替わる")
 	_check(is_equal_approx(_bus_db(), Contract.volume_db(30)), "切替の前に保存済みの音量30を反映する（%.2fdB）" % _bus_db())
+
+
+# {
+#   責務: [_write_settings_file: 検査用の設定ファイルを、指定した内容のJSONで書きます]
+#   処理: [
+#     1: 設定ファイルを書き込み用に開き、JSONの文字列を書いて閉じます
+#   ]
+#   引数: [value: 書く設定（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _write_settings_file(value: Dictionary) -> void:
+	var handle := FileAccess.open(SettingsStore.configured_path(), FileAccess.WRITE)
+	handle.store_string(JSON.stringify(value))
+	handle.close()
+
+
+# {
+#   責務: [_key_echo: 押しっぱなしの繰り返し（echo）のキー入力を送ります。割り当てに使われないことを確かめるためです]
+#   処理: [
+#     1: echoを真にした押下のInputEventKeyを送ります
+#     2: 二フレーム待って処理させます
+#   ]
+#   引数: [keycode: 送るキー（Key）]
+#   戻り値: [result: なし（void）]
+# }
+func _key_echo(keycode: int) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	event.echo = true
+	Input.parse_input_event(event)
+	await _frames(2)
+
+
+# {
+#   責務: [_open_key_list: タイトルの「はじめから」の画面から、キーボードだけで設定を開き、キー設定の一覧を表示します]
+#   処理: [
+#     1: Tabで「せってい」へ移り、Enterで設定を開きます
+#     2: Tabで画面とキー設定へ移り、Enterで一覧を開きます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _open_key_list() -> void:
+	await _key(KEY_TAB)
+	await _key(KEY_ENTER)
+	await _frames(2)
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	await _key(KEY_ENTER)
+	await _frames(3)
+
+
+# {
+#   責務: [_focused_action: キー設定の一覧のうち、フォーカスのある操作のIDを返します]
+#   処理: [
+#     1: 操作の並びを順にたどり、フォーカスのあるボタンのIDを返します
+#   ]
+#   引数: [view: タイトル画面の表示部品（Variant）]
+#   戻り値: [result: 操作ID。フォーカスが無ければ空文字（String）]
+# }
+func _focused_action(view) -> String:
+	for id in KeyBindings.ids():
+		if view.settings_view.key_view.action_buttons[id].has_focus():
+			return id
+	return ""
+
+
+# {
+#   責務: [_keys_journey: キーボードだけでキーを割り当て、入れ替え・使えないキー・キー待ちのEsc・繰り返しを確かめ、保存して作り直した画面で同じキーで動くことを検証します]
+#   処理: [
+#     1: 一覧を開き、待ちの間の矢印は拒否としてフォーカスを動かさないことを確認します
+#     2: 割り当て・入れ替え・Tabの拒否・Escの待ちやめ・繰り返しの無視を確認します
+#     3: 一覧のEscで設定へ戻り、保存してから作り直した画面で同じキーになることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _keys_journey() -> void:
+	var path := SettingsStore.configured_path()
+	_mark("キーボードでキーを割り当てる")
+	var title = await _start_title()
+	var view = title.view
+	await _open_key_list()
+	var key_view = view.settings_view.key_view
+	_check(key_view.visible, "Enterでキー設定の一覧を開く")
+	_check(_focused_action(view) == "move_up", "一覧を開くと先頭の操作へフォーカス")
+	_check_layout(view)
+	await _key(KEY_ENTER)
+	_check(key_view.is_waiting() and key_view.prompt.visible, "Enterで上へ動くのキー待ちになる")
+	_check_layout(view)
+	await _key(KEY_DOWN)
+	_check(_focused_action(view) == "move_up", "待ちの間の矢印はフォーカスを動かさない")
+	_check(not key_view.is_waiting() and "使えません" in key_view.status.text, "使えない矢印は理由を出して待ちを終える: %s" % key_view.status.text)
+	_check(title.settings["keys"]["move_up"] == "W", "使えないキーでは割り当てない")
+	await _key(KEY_ENTER)
+	await _key(KEY_I)
+	_check(title.settings["keys"]["move_up"] == "I", "次に押したキーを割り当てる")
+	_check(key_view.action_buttons["move_up"].text == "上へ動く  I", "一覧の表示もIへ変わる")
+	_check_layout(view)
+	_check(not FileAccess.file_exists(path), "割り当てただけでは保存しない")
+	_mark("重なるキーは入れ替える")
+	await _key(KEY_TAB)
+	_check(_focused_action(view) == "move_down", "Tabで下へ動くへ移る")
+	await _key(KEY_ENTER)
+	await _key(KEY_I)
+	_check(title.settings["keys"]["move_up"] == "S" and title.settings["keys"]["move_down"] == "I", "重なったIは下へ動くへ入り、上へ動くは元のSへ")
+	_check("入れ替えました" in key_view.status.text, "入れ替えを文で知らせる: %s" % key_view.status.text)
+	_mark("使えないキーは割り当てず、Tabを化けさせない")
+	await _key(KEY_TAB)
+	_check(_focused_action(view) == "move_left", "Tabで左へ動くへ移る")
+	await _key(KEY_ENTER)
+	await _key(KEY_TAB)
+	_check(_focused_action(view) == "move_left", "キー待ちのTabはフォーカスを動かさない")
+	_check(title.settings["keys"]["move_left"] == "A" and not key_view.is_waiting(), "Tabは割り当てず、待ちを終える")
+	_mark("キー待ちのEscは待ちをやめるだけ")
+	await _key(KEY_TAB)
+	await _key(KEY_ENTER)
+	await _key(KEY_ESCAPE)
+	_check(not key_view.is_waiting() and key_view.visible and view.page == "settings", "Escは待ちだけをやめ、一覧に残る")
+	_check(title.settings["keys"]["move_right"] == "D", "Escでは割り当てない")
+	_mark("長押しの繰り返しは割り当てない")
+	await _key(KEY_ENTER)
+	await _key_echo(KEY_K)
+	_check(key_view.is_waiting() and title.settings["keys"]["move_right"] == "D", "繰り返しのキーでは待ちを続け、割り当てない")
+	await _key(KEY_K)
+	_check(title.settings["keys"]["move_right"] == "K", "押し直したKを割り当てる")
+	_mark("一覧のEscで設定へ戻る")
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	_check(not key_view.visible and view.page == "settings", "一覧のEscは設定へ戻るだけ")
+	_check(view.settings_view.volume_slider.visible and title.settings["volume"] == 100, "設定の行が戻り、音量は変わらない")
+	_check_layout(view)
+	_mark("キーを保存し、作り直した画面でも同じキーで動く")
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	_check(view.settings_view.save_button.has_focus(), "一覧を閉じた後のTabで保存へ移る")
+	await _key(KEY_ENTER)
+	await _frames(2)
+	_check(view.page == "home", "保存するとホームへ戻る")
+	var expected := {
+		"move_up": "S",
+		"move_down": "I",
+		"move_left": "A",
+		"move_right": "K",
+		"interact": "E",
+		"save": "F5",
+		"load": "F9",
+		"roster": "F6",
+	}
+	_check(
+		_read_json(path) == {"volume": 100, "screen": "window", "keys": expected},
+		"保存されたファイルに割り当てが入る: %s" % str(_read_json(path))
+	)
+	title.queue_free()
+	await _frames(3)
+	title = await _start_title()
+	_check(title.settings["keys"] == expected, "作り直した画面も保存したキーで始まる")
+	_check(KeyBindings.action_for(title.settings["keys"], KEY_S) == "move_up", "保存したSで上へ動く")
+	_check(KeyBindings.action_for(title.settings["keys"], KEY_W) == "", "古いWは外れている")
+
+
+# {
+#   責務: [_keys_cancel: キーを変えてEscで一覧を閉じ、Escでやめると割り当てもファイルも元に戻ることと、やめるボタンともどるボタンの押下でも戻ることを検証します]
+#   処理: [
+#     1: 音量30の保存済み設定を用意し、キーを変えてEscで一覧とやめるを使い、元の割り当てとファイルを確かめます
+#     2: 一覧を開き直し、待ちの最中にもどるボタンを押すと待ちが終わり、やめるボタンで元へ戻ることを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _keys_cancel() -> void:
+	var path := SettingsStore.configured_path()
+	_write_settings_file({"volume": 30, "screen": "window"})
+	var before := FileAccess.get_file_as_bytes(path)
+	_mark("キーを変えてEscで一覧を閉じ、Escでやめると元へ戻る")
+	var title = await _start_title()
+	var view = title.view
+	await _open_key_list()
+	var key_view = view.settings_view.key_view
+	await _key(KEY_ENTER)
+	await _key(KEY_I)
+	_check(title.settings["keys"]["move_up"] == "I", "割り当てた内容は画面に反映される")
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	_check(view.page == "settings" and not key_view.visible, "一覧のEscは設定へ戻るだけ")
+	_check(title.settings["keys"]["move_up"] == "I", "設定へ戻っても割り当ては残る（保存前）")
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	_check(view.page == "home", "設定のEscでホームへ戻る")
+	_check(title.settings["keys"] == KeyBindings.defaults(), "やめると割り当てが開いた時の既定へ戻る")
+	_check(title.settings["volume"] == 30, "やめると音量も開いた時の30へ戻る")
+	_check(FileAccess.get_file_as_bytes(path) == before, "やめてもファイルは変わらない")
+	_mark("やめるボタンとマウス相当の「もどる」でも戻る")
+	await _open_key_list()
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	_check(_focused_action(view) == "move_right", "Tabで右へ動くへ移る")
+	await _key(KEY_ENTER)
+	_check(key_view.is_waiting(), "右へ動くのキー待ちに入る")
+	# マウスでもどるを押した時と同じ要求を、ボタンの押下として送ります。
+	key_view.back_button.pressed.emit()
+	await _frames(2)
+	_check(not key_view.is_waiting() and not key_view.visible, "もどるボタンで待ちも一覧も終わる")
+	_check(title.settings["keys"]["move_right"] == "D", "もどるでは割り当てない")
+	await _frames(2)
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	await _key(KEY_TAB)
+	_check(view.settings_view.cancel_button.has_focus(), "Tabでやめるへ移る")
+	await _key(KEY_ENTER)
+	await _frames(2)
+	_check(view.page == "home" and title.settings["keys"] == KeyBindings.defaults(), "やめるボタンで割り当てが元へ戻る")
+	_check(FileAccess.get_file_as_bytes(path) == before, "やめるボタンでもファイルは変わらない")
+
+
+# {
+#   責務: [_keys_reset: はじめの設定に戻すはキーを残し、キーをはじめに戻すは保存せずに既定へ戻すことを検証し、やめると開いた時の設定へ戻ることを確かめます]
+#   処理: [
+#     1: 音量30の保存済み設定でキーを変え、はじめの設定に戻すを押してキーが残ることを確かめます
+#     2: キーをはじめに戻すで既定へ戻り、音量は変わらず、ファイルも変わらないことを確かめます
+#     3: やめると音量とキーが開いた時の値へ戻ることを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _keys_reset() -> void:
+	var path := SettingsStore.configured_path()
+	_write_settings_file({"volume": 30, "screen": "window"})
+	var before := FileAccess.get_file_as_bytes(path)
+	_mark("はじめの設定に戻すは、キーを残す")
+	var title = await _start_title()
+	var view = title.view
+	await _open_key_list()
+	await _key(KEY_ENTER)
+	await _key(KEY_I)
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	await _key(KEY_TAB)
+	_check(view.settings_view.reset_button.has_focus(), "Tabではじめの設定に戻すへ移る")
+	await _key(KEY_ENTER)
+	await _frames(2)
+	_check(title.settings["volume"] == 100 and title.settings["screen"] == "window", "はじめの設定に戻すは音量と画面を既定へ戻す")
+	_check(title.settings["keys"]["move_up"] == "I", "はじめの設定に戻すはキーを残す")
+	_check(FileAccess.get_file_as_bytes(path) == before, "はじめの設定に戻すはファイルを変えない")
+	_mark("キーをはじめに戻す")
+	for index in 5:
+		await _key(KEY_TAB)
+	_check(view.settings_view.keys_button.has_focus(), "Tabでキー設定へ戻る")
+	await _key(KEY_ENTER)
+	await _frames(2)
+	for index in 8:
+		await _key(KEY_TAB)
+	_check(view.settings_view.key_view.reset_button.has_focus(), "一覧の中でキーをはじめに戻すへ移る")
+	await _key(KEY_ENTER)
+	await _frames(2)
+	_check(title.settings["keys"] == KeyBindings.defaults(), "キーをはじめに戻すと既定の割り当てになる")
+	_check(title.settings["volume"] == 100, "キーをはじめに戻しても音量は変わらない")
+	_check(FileAccess.get_file_as_bytes(path) == before, "キーをはじめに戻すだけではファイルを変えない")
+	_mark("やめると、開いた時の設定へ戻る")
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	await _key(KEY_ESCAPE)
+	await _frames(2)
+	_check(view.page == "home", "やめるでホームへ戻る")
+	_check(title.settings["volume"] == 30 and title.settings["keys"] == KeyBindings.defaults(), "やめると開いた時の音量30と既定のキーへ戻る")
+	_check(FileAccess.get_file_as_bytes(path) == before, "やめてもファイルは変わらない")

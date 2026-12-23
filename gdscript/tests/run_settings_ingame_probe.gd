@@ -10,6 +10,7 @@
 # }
 extends SceneTree
 
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
 const SettingsSession = preload("res://application/settings_session.gd")
 const Contract = preload("res://engine/settings_contract.gd")
@@ -387,7 +388,10 @@ func _journey() -> void:
 	await _tap(KEY_ENTER)
 	await _frames(3)
 	_check(not field.settings_panel.visible, "保存に成功すると設定画面を閉じる")
-	_check(_read_settings() == {"volume": 95, "screen": "fullscreen"}, "保存した内容がファイルに入る: %s" % str(_read_settings()))
+	_check(
+		_read_settings() == {"volume": 95, "screen": "fullscreen", "keys": KeyBindings.defaults()},
+		"保存した内容がファイルに入る: %s" % str(_read_settings())
+	)
 	_check(field.status.text == SENTINEL, "閉じた直後のEnterで調べるが動かない（結果欄: %s）" % field.status.text)
 	_check(not field.chrome.dialogue.visible, "閉じた直後のEnterで会話が出ない")
 	await _tap(KEY_E)
@@ -397,7 +401,10 @@ func _journey() -> void:
 	await _frames(2)
 	await _start_field()
 	await _open_settings()
-	_check(field.settings_session.settings == {"volume": 95, "screen": "fullscreen"}, "作り直した画面も保存した値で開く")
+	_check(
+		field.settings_session.settings == {"volume": 95, "screen": "fullscreen", "keys": KeyBindings.defaults()},
+		"作り直した画面も保存した値で開く"
+	)
 	_check(field.settings_view.volume_value.text == "95", "設定画面の音量の表示も95")
 	_check(not field.settings_view.notice.visible, "正しく保存したファイルでは知らせを出さない")
 	_mark("Escで開いた時の値へ戻し、ファイルは変えない")
@@ -407,7 +414,10 @@ func _journey() -> void:
 	await _tap(KEY_ESCAPE)
 	await _frames(3)
 	_check(not field.settings_panel.visible, "Escで設定画面を閉じる")
-	_check(field.settings_session.settings == {"volume": 95, "screen": "fullscreen"}, "Escで開いた時の値へ戻る")
+	_check(
+		field.settings_session.settings == {"volume": 95, "screen": "fullscreen", "keys": KeyBindings.defaults()},
+		"Escで開いた時の値へ戻る"
+	)
 	_check_volume(95, "Escで音量95へ戻る")
 	_check(_settings_file_bytes() == before_bytes, "Escではファイルを変えない")
 	_send_key(KEY_ESCAPE, true, true)
@@ -573,7 +583,7 @@ func _broken() -> void:
 	await _tap(KEY_ENTER)
 	await _frames(3)
 	_check(not field.settings_panel.visible, "保存に成功したら閉じる")
-	_check(_read_settings() == {"volume": 100, "screen": "window"}, "壊れていたファイルが正しい内容で置き換わる")
+	_check(_read_settings() == {"volume": 100, "screen": "window", "keys": KeyBindings.defaults()}, "壊れていたファイルが正しい内容で置き換わる")
 	field.queue_free()
 	await _frames(2)
 	await _start_field()

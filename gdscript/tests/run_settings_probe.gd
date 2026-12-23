@@ -4,6 +4,7 @@
 # }
 extends SceneTree
 
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const Contract = preload("res://engine/settings_contract.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
 var failures: PackedStringArray = []
@@ -74,7 +75,7 @@ func _check(condition: bool, message: String) -> void:
 # }
 func _check_defaults_and_normalize() -> void:
 	var defaults := Contract.defaults()
-	_check(defaults == {"volume": 100, "screen": "window"}, "既定値は音量100と窓表示: " + str(defaults))
+	_check(defaults == {"volume": 100, "screen": "window", "keys": KeyBindings.defaults()}, "既定値は音量100と窓表示: " + str(defaults))
 	_check(Contract.normalize([1, 2]) == defaults, "配列は既定値へ戻る")
 	_check(Contract.normalize(null) == defaults, "nullは既定値へ戻る")
 	_check(Contract.normalize({"volume": 101, "screen": "window"})["volume"] == 100, "101は既定値100へ戻る")
@@ -88,8 +89,20 @@ func _check_defaults_and_normalize() -> void:
 	_check(Contract.normalize({"volume": 1e300, "screen": "window"})["volume"] == 100, "巨大な音量は既定値へ戻る")
 	_check(Contract.normalize({"volume": 30, "screen": "borderless"})["screen"] == "window", "未知の画面は窓表示へ戻る")
 	_check(Contract.normalize({"volume": 30, "screen": 1})["screen"] == "window", "型違いの画面は窓表示へ戻る")
-	_check(Contract.normalize({"volume": 30, "screen": "fullscreen"}) == {"volume": 30, "screen": "fullscreen"}, "正しい値は変わらない")
-	_check(Contract.normalize({"screen": "fullscreen"}) == {"volume": 100, "screen": "fullscreen"}, "欠けた音量は既定値になる")
+	_check(
+		(
+			Contract.normalize({"volume": 30, "screen": "fullscreen"})
+			== {"volume": 30, "screen": "fullscreen", "keys": KeyBindings.defaults()}
+		),
+		"正しい値は変わらない"
+	)
+	_check(
+		(
+			Contract.normalize({"screen": "fullscreen"})
+			== {"volume": 100, "screen": "fullscreen", "keys": KeyBindings.defaults()}
+		),
+		"欠けた音量は既定値になる"
+	)
 
 
 # {
@@ -146,7 +159,10 @@ func _check_round_trip(directory: String) -> void:
 	var saved := SettingsStore.save_settings({"volume": 30, "screen": "fullscreen"}, path)
 	_check(saved["ok"], "正しい設定を保存できる: " + str(saved))
 	var loaded := SettingsStore.load_settings(path)
-	_check(loaded["ok"] and loaded["settings"] == {"volume": 30, "screen": "fullscreen"}, "保存と読込の往復で値が変わらない")
+	_check(
+		loaded["ok"] and loaded["settings"] == {"volume": 30, "screen": "fullscreen", "keys": KeyBindings.defaults()},
+		"保存と読込の往復で値が変わらない"
+	)
 	var clamped_path := directory.path_join("clamped_settings.json")
 	SettingsStore.save_settings({"volume": 999, "screen": "bad"}, clamped_path)
 	var clamped := SettingsStore.load_settings(clamped_path)

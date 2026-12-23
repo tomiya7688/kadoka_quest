@@ -18,7 +18,17 @@ from test_gdscript_bootstrap import GODOT, ROOT
 
 SETTINGS_VIEW_SOURCE = ROOT / "gdscript" / "ui" / "settings_view.gd"
 SETTINGS_STORE_SOURCE = ROOT / "gdscript" / "data" / "settings_store.gd"
-DEFAULTS = {"volume": 100, "screen": "window"}
+DEFAULT_KEYS = {
+    "move_up": "W",
+    "move_down": "S",
+    "move_left": "A",
+    "move_right": "D",
+    "interact": "E",
+    "save": "F5",
+    "load": "F9",
+    "roster": "F6",
+}
+DEFAULTS = {"volume": 100, "screen": "window", "keys": DEFAULT_KEYS}
 JOURNEY_STEPS = [
     "起動: 設定ファイルが無い",
     "キーボードで設定を開く",
@@ -157,7 +167,11 @@ def test_settings_saved_by_keyboard_survives_a_second_process(tmp_path):
     settings_path.parent.mkdir()
     code, payload = run_probe("journey", tmp_path, settings_path)
     assert_completed(code, payload, JOURNEY_STEPS)
-    assert json.loads(settings_path.read_text(encoding="utf-8")) == {"volume": 60, "screen": "fullscreen"}
+    assert json.loads(settings_path.read_text(encoding="utf-8")) == {
+        "volume": 60,
+        "screen": "fullscreen",
+        "keys": DEFAULT_KEYS,
+    }
     saved = file_state(settings_path)
     code, payload = run_probe("read", tmp_path, settings_path)
     assert_completed(code, payload, ["次の起動で保存した設定を読む"])

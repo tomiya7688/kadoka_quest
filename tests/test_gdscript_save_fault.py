@@ -27,6 +27,17 @@ PROBE = "res://tests/run_save_fault_probe.gd"
 RESULT_PREFIX = "KADOKA_FAULT_RESULT="
 # 一時ファイル名に使うトークンです。実装と同じ形式（24桁の16進数）の固定値を使います。
 TOKEN = "0123456789abcdef01234567"
+# 設定の既定のキー割当（設計書の表と同じ）。設定を読んだ後の完全一致の比較に使います。
+DEFAULT_KEYS = {
+    "move_up": "W",
+    "move_down": "S",
+    "move_left": "A",
+    "move_right": "D",
+    "interact": "E",
+    "save": "F5",
+    "load": "F9",
+    "roster": "F6",
+}
 SKIP_REASON = "KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。"
 
 
@@ -372,13 +383,21 @@ def test_items_and_settings_recover_from_complete_temp_file(tmp_path: Path) -> N
     assert result["ok"], result
     complete, partial = result["results"]
     assert complete["items_ok"] is True and complete["items"] == items_doc, complete
-    assert complete["settings_ok"] is True and complete["settings"] == {"volume": 40, "screen": "fullscreen"}, complete
+    assert complete["settings_ok"] is True and complete["settings"] == {
+        "volume": 40,
+        "screen": "fullscreen",
+        "keys": DEFAULT_KEYS,
+    }, complete
     assert (save_root / "complete" / "items" / "items.json").exists()
     assert not (save_root / "complete" / "items" / f".items.json.{TOKEN}.tmp").exists()
     assert (tmp_path / "complete" / "settings.json").exists()
     assert not (tmp_path / "complete" / f".settings.json.{TOKEN}.tmp").exists()
     assert partial["items_ok"] is False and partial["items_error"] == "missing_items", partial
-    assert partial["settings_ok"] is False and partial["settings"] == {"volume": 100, "screen": "window"}, partial
+    assert partial["settings_ok"] is False and partial["settings"] == {
+        "volume": 100,
+        "screen": "window",
+        "keys": DEFAULT_KEYS,
+    }, partial
     assert not (save_root / "partial" / "items" / "items.json").exists()
     assert (save_root / "partial" / "items" / f".items.json.{TOKEN}.tmp").exists()
     assert (tmp_path / "partial" / f".settings.json.{TOKEN}.tmp").exists()
