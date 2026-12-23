@@ -40,6 +40,7 @@ func _run() -> void:
 	await _check_not_owned()
 	await _check_menu_single()
 	await _check_menu_bundle()
+	await _check_medicine_menu()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_BATTLE_FRUIT_SCENE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -100,7 +101,17 @@ func _catalog() -> Dictionary:
 			"orange_bundle": {"name": "まとめたみかん", "heal_rate": 0.2, "favorites": {}},
 		}
 	}
-	return Catalog.validate(document)["items"]
+	# 薬は果物と同じカタログに合わせて読みます。HPだけの薬とMPだけの薬を1つずつ用意します。
+	var medicines := {
+		"schema_version": 1,
+		"items":
+		{
+			"herb": {"name": "やくそう", "hp_rate": 0.35, "mp_rate": 0.0},
+			"magic_drop": {"name": "まほうのしずく", "hp_rate": 0.0, "mp_rate": 0.3},
+		}
+	}
+	var fruits: Dictionary = Catalog.validate(document)["items"]
+	return Catalog.merge_medicines(fruits, Catalog.validate_medicines(medicines)["items"])["items"]
 
 
 # {
@@ -292,13 +303,13 @@ func _check_menu_single() -> void:
 	var session: RefCounted = opened["session"]
 	var inventory: RefCounted = opened["inventory"]
 	await _press(scene, 3)
-	_check(_labels(scene) == ["みかん", "まとめたみかん", "もどる"], "どうぐで道具の一覧を出す: " + str(_labels(scene)))
+	_check(_labels(scene) == ["みかん x3", "まとめたみかん x2", "もどる"], "どうぐで道具の一覧を出す: " + str(_labels(scene)))
 	await _press(scene, 0)
 	_check(_labels(scene) == ["a1", "a2", "もどる"], "みかんで対象の一覧を出す: " + str(_labels(scene)))
 	_check(_count(inventory, "orange") == 3, "対象を選ぶ前は消費しない")
 	# もどるで道具の一覧へ戻り、もう一度みかんを選び直せることを確認します。
 	await _press(scene, 2)
-	_check(_labels(scene) == ["みかん", "まとめたみかん", "もどる"], "もどるで道具の一覧へ戻る")
+	_check(_labels(scene) == ["みかん x3", "まとめたみかん x2", "もどる"], "もどるで道具の一覧へ戻る")
 	await _press(scene, 0)
 	var a1_before := _ally_hp(session, "a1")
 	var a2_before := _ally_hp(session, "a2")
@@ -307,6 +318,58 @@ func _check_menu_single() -> void:
 	_check(_ally_hp(session, "a1") == a1_before, "選ばなかったa1は変わらない")
 	_check(_count(inventory, "orange") == 2, "みかんが1個減る: " + str(_count(inventory, "orange")))
 	_check(_count(inventory, "orange_bundle") == 2, "まとめたみかんは減らない")
+	scene.queue_free()
+	await process_frame
+
+
+# {
+#   責務: [_check_medicine_menu: どうぐの一覧が所持している薬だけを出し、満タンへの薬は消費せず、HPの薬は選んだ味方を回復することを検査します]
+#   処理: [
+#     1: 所持している薬だけが「名前 x個数」で定義の順に並ぶことを確認します
+#     2: MPが満タンの味方へまほうのしずくを使うと、拒否されて所持数が変わらないことを確認します
+#     3: やくそうを選んだ味方へ使うと、その味方のHPだけが増え、やくそうが1個減ることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_medicine_menu() -> void:
+	var opened: Dictionary = await _open("medicine", false)
+	var scene: Control = opened["scene"]
+	var inventory: RefCounted = opened["inventory"]
+	await _press(scene, 3)
+	_check(_labels(scene) == ["やくそう x2", "まほうのしずく x1", "もどる"], "所持している薬だけを定義の順に出す: " + str(_labels(scene)))
+	# まほうのしずくはMPを戻す薬です。MPが満タンのa1へは効果が無いので、所持数を変えずに拒否されます。
+	await _press(scene, 1)
+	await _press(scene, 0)
+	_check(_count(inventory, "magic_drop") == 1, "MPが満タンの味方には、まほうのしずくを消費しない: " + str(_count(inventory, "magic_drop")))
+	# 満タンの理由は、道具が回復する側だけを書きます。まほうのしずくはMPだけを戻します。
+	_check(str(scene.log_lines[-1]) == "まほうのしずくは使えません。MPが満タンです。", "MPの薬はMPの満タンだけを書く: " + str(scene.log_lines))
+	scene.queue_free()
+	await process_frame
+	# HPが満タンの味方へやくそうを使うと、HPの満タンだけを書いて所持数を変えずに拒否されます。
+	opened = await _open("medicine", false)
+	scene = opened["scene"]
+	var full_session: RefCounted = opened["session"]
+	inventory = opened["inventory"]
+	full_session._session.heal({"side": "allies", "id": "a1"}, 99999)
+	await _press(scene, 3)
+	await _press(scene, 0)
+	await _press(scene, 0)
+	_check(str(scene.log_lines[-1]) == "やくそうは使えません。HPが満タンです。", "HPの薬はHPの満タンだけを書く: " + str(scene.log_lines))
+	_check(_count(inventory, "herb") == 2, "HPが満タンの味方には、やくそうを消費しない: " + str(_count(inventory, "herb")))
+	scene.queue_free()
+	await process_frame
+	opened = await _open("medicine", false)
+	scene = opened["scene"]
+	var session: RefCounted = opened["session"]
+	inventory = opened["inventory"]
+	var a1_before := _ally_hp(session, "a1")
+	await _press(scene, 3)
+	await _press(scene, 0)
+	await _press(scene, 0)
+	_check(_ally_hp(session, "a1") > a1_before, "やくそうを選んだa1のHPが増える")
+	_check(_count(inventory, "herb") == 1, "やくそうが1個減る: " + str(_count(inventory, "herb")))
+	_check(str(scene.log_lines[-1]).contains("HPが"), "HPの回復をログに残す: " + str(scene.log_lines))
 	scene.queue_free()
 	await process_frame
 

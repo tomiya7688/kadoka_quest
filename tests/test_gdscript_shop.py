@@ -38,12 +38,39 @@ class ShopDataTests(unittest.TestCase):
         greenwood = shops["shops"]["greenwood"]
         self.assertEqual(greenwood["name"], "グリーンウッドの店")
         rows = {row["item_id"]: row for row in greenwood["items"]}
-        self.assertEqual(list(rows), ["apple", "pear", "orange", "persimmon", "orange_bundle", "kago"])
+        self.assertEqual(
+            list(rows),
+            [
+                "apple",
+                "pear",
+                "orange",
+                "persimmon",
+                "orange_bundle",
+                "kago",
+                "herb",
+                "herb_plus",
+                "herb_special",
+                "magic_drop",
+                "magic_water",
+                "miracle_water",
+            ],
+        )
         for item_id in ("apple", "pear", "orange", "persimmon"):
             self.assertEqual((rows[item_id]["buy"], rows[item_id]["sell"]), (8, 4), item_id)
         self.assertNotIn("buy", rows["orange_bundle"], "まとめたみかんは売るだけ")
         self.assertEqual(rows["orange_bundle"]["sell"], 12)
         self.assertEqual((rows["kago"]["buy"], rows["kago"]["sell"]), (30, 15))
+        # 薬の値段は設計書の表どおりです。きせきの水は売るだけで、買えません。
+        for item_id, buy, sell in (
+            ("herb", 15, 7),
+            ("herb_plus", 28, 14),
+            ("herb_special", 50, 25),
+            ("magic_drop", 20, 10),
+            ("magic_water", 42, 21),
+        ):
+            self.assertEqual((rows[item_id]["buy"], rows[item_id]["sell"]), (buy, sell), item_id)
+        self.assertNotIn("buy", rows["miracle_water"], "きせきの水は売るだけ")
+        self.assertEqual(rows["miracle_water"]["sell"], 60)
         # 買って売ると減る。まとめたみかんは、みかん3個の売値を超えて売れない。
         for row in rows.values():
             if "buy" in row:
@@ -51,7 +78,7 @@ class ShopDataTests(unittest.TestCase):
         self.assertLessEqual(rows["orange_bundle"]["sell"], 3 * rows["orange"]["sell"])
         # 道具IDは果物か道具の定義に実在する。
         known = set()
-        for name in ("fruits.json", "tools.json"):
+        for name in ("fruits.json", "medicines.json", "tools.json"):
             known |= set(json.loads((ROOT / "data/items" / name).read_text(encoding="utf-8"))["items"])
         self.assertTrue(set(rows) <= known, set(rows) - known)
 
@@ -234,6 +261,9 @@ class ShopProbeTests(unittest.TestCase):
         if fruits_ok:
             fruits = json.loads((self.content / "data/items/fruits.json").read_text(encoding="utf-8"))["items"]
             expected.update({key: value["name"] for key, value in fruits.items()})
+            # 薬は同じフォルダのmedicines.jsonから果物と一緒に読まれるため、名前も果物と同じ扱いです。
+            medicines = json.loads((self.content / "data/items/medicines.json").read_text(encoding="utf-8"))["items"]
+            expected.update({key: value["name"] for key, value in medicines.items()})
         if tools_ok:
             tools = json.loads((self.content / "data/items/tools.json").read_text(encoding="utf-8"))["items"]
             expected.update({key: value["name"] for key, value in tools.items()})

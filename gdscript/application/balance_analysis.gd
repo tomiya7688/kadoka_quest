@@ -146,6 +146,16 @@ func _load_market() -> Dictionary:
 	var fruit_table := Economy.fruits(fruits["value"])
 	if not fruit_table["ok"]:
 		return fruit_table
+	# 薬は果物と同じ市場に並べます。薬の文書が無い・壊れている時は分析を止めます。
+	var medicines := _read_object(FruitData.FRUITS_PATH.get_base_dir().path_join(FruitData.MEDICINES_FILE))
+	if not medicines["ok"]:
+		return medicines
+	var medicine_table := Economy.medicines(medicines["value"])
+	if not medicine_table["ok"]:
+		return medicine_table
+	var merged := FruitData.merge_medicines(fruit_table["items"], medicine_table["items"])
+	if not merged["ok"]:
+		return {"ok": false, "reason": "medicines_invalid:" + str(merged.get("error", "unknown"))}
 	var drops := _read_object(DropTable.DROPS_PATH)
 	if not drops["ok"]:
 		return drops
@@ -157,7 +167,7 @@ func _load_market() -> Dictionary:
 	return {
 		"ok": true,
 		"prices": prices,
-		"fruits": fruit_table["items"],
+		"fruits": merged["items"],
 		"drops": Economy.drop_summary(parsed, prices["sell"]),
 	}
 

@@ -142,7 +142,7 @@ func _ready() -> void:
 #   責務: [configure: 所持品の読込先と、道具の名前・説明の定義を設定します]
 #   処理: [
 #     1: 所持品を保持します
-#     2: fruits.jsonとtools.jsonを読み、道具IDごとの名前と説明にまとめます。読めないファイルは無視し、IDをそのまま表示します
+#     2: fruits.json（同じフォルダのmedicines.jsonを含む）とtools.jsonを読み、道具IDごとの名前と説明にまとめます。読めないファイルは無視し、IDをそのまま表示します
 #   ]
 #   引数: [
 #     target: Inventory（RefCounted）
@@ -157,14 +157,35 @@ func configure(target: RefCounted, content_root: String) -> void:
 	if fruits.get("ok", false):
 		for id: String in fruits["items"]:
 			var entry: Dictionary = fruits["items"][id]
-			var percent := int(round(float(entry["heal_rate"]) * 100.0))
-			catalog[id] = {"name": entry["name"], "description": "食べると、最大HPの%d%%ほどを回復します（戦闘と探索で使えます）。" % percent}
+			catalog[id] = {"name": entry["name"], "description": _description_of(entry)}
 	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(content_root.path_join(TOOLS_PATH)))
 	if tools is Dictionary and tools.get("items") is Dictionary:
 		for id: Variant in tools["items"]:
 			var entry: Variant = tools["items"][id]
 			if id is String and entry is Dictionary and entry.get("name") is String:
 				catalog[id] = {"name": entry["name"], "description": str(entry.get("description", ""))}
+
+
+# {
+#   責務: [_description_of: 果物または薬の定義から、回復する側だけを書いた説明文を作ります]
+#   処理: [
+#     1: mp_rateを持つ定義は薬です。HPとMPのうち割合が正の側だけを書きます
+#     2: mp_rateを持たない定義は果物として、従来どおりHPの説明を書きます
+#   ]
+#   引数: [entry: 検証済みの果物・薬の定義（Dictionary）]
+#   戻り値: [result: 説明文（String）]
+# }
+func _description_of(entry: Dictionary) -> String:
+	var hp_percent := int(round(float(entry["heal_rate"]) * 100.0))
+	if not entry.has("mp_rate"):
+		return "食べると、最大HPの%d%%ほどを回復します（戦闘と探索で使えます）。" % hp_percent
+	var mp_percent := int(round(float(entry["mp_rate"]) * 100.0))
+	var parts: Array[String] = []
+	if hp_percent > 0:
+		parts.append("HPを最大HPの%d%%" % hp_percent)
+	if mp_percent > 0:
+		parts.append("MPを最大MPの%d%%" % mp_percent)
+	return "使うと、%sほど回復します（戦闘と探索で使えます）。" % "と".join(PackedStringArray(parts))
 
 
 # {
@@ -308,7 +329,9 @@ func _on_use_pressed() -> void:
 	member_list.clear()
 	for member: Dictionary in roster["members"]:
 		_member_ids.append(member["id"])
-		member_list.add_item("%s  HP %d / %d" % [member["name"], member["hp"], member["max_hp"]])
+		member_list.add_item(
+			"%s  HP %d / %d  MP %d / %d" % [member["name"], member["hp"], member["max_hp"], member["mp"], member["max_mp"]]
+		)
 	if _member_ids.is_empty():
 		use_note.text = "使えません: 仲間がいません。"
 		return

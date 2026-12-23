@@ -63,6 +63,19 @@ static func fruits(document: Dictionary) -> Dictionary:
 
 
 # {
+#   責務: [medicines: 薬カタログの文書を検査し、回復に使える薬の定義を返します]
+#   処理: [1: FruitCatalogのvalidate_medicinesで検査し、失敗なら理由を返し、成功なら道具IDごとの定義を返します]
+#   引数: [document: data/items/medicines.jsonの内容（Dictionary）]
+#   戻り値: [result: ok=trueと道具IDごとのitems、失敗時はok=falseとreason（Dictionary）]
+# }
+static func medicines(document: Dictionary) -> Dictionary:
+	var checked: Dictionary = Fruits.validate_medicines(document)
+	if not checked["ok"]:
+		return {"ok": false, "reason": "medicines_invalid:" + str(checked.get("error", "unknown"))}
+	return {"ok": true, "items": checked["items"]}
+
+
+# {
 #   責務: [drop_summary: ドロップ表から、種族ごとの敵1体のお金と、落とす道具の確率×売値の合計を求めます]
 #   処理: [
 #     1: 表の各行について、確率（1を超える時は1）×売値（売値が無い道具は0）を種族ごとに合計します
@@ -89,7 +102,7 @@ static func drop_summary(parsed: Dictionary, sell: Dictionary) -> Dictionary:
 # {
 #   責務: [cheapest_recovery: 減った割合を戻す費用が最も安い果物を、道具IDの昇順で最初のものから選びます]
 #   処理: [
-#     1: 道具IDを昇順に並べ、買値がある果物だけを候補にします
+#     1: 道具IDを昇順に並べ、買値があり、HPを戻す割合が正の道具だけを候補にします
 #     2: 種族の回復率（好物なら好物の率）で、減った割合÷回復率×買値の費用を求めます
 #     3: 費用が現在の最安より1e-9を超えて小さい時だけ入れ替えるので、同額（差が1e-9以下）なら道具IDの昇順で先のものが残ります
 #   ]
@@ -110,6 +123,9 @@ static func cheapest_recovery(species_id: String, loss_rate: float, items: Dicti
 		if not buy.has(item_id):
 			continue
 		var rate := float(Fruits.heal_rate_for(items, item_id, species_id)["rate"])
+		# HPを戻さない道具（MPだけの薬）は、割合0で0除算になるため候補から外します。
+		if rate <= 0.0:
+			continue
 		var cost := loss_rate / rate * float(buy[item_id])
 		# 浮動小数の誤差で同額の道具が入れ替わらないよう、許容幅COST_TIE_TOLERANCEを超えて小さい時だけ入れ替えます。
 		if best_id.is_empty() or cost < best_cost - COST_TIE_TOLERANCE:

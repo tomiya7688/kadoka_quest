@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "items": {
+    "herb": {"name": "やくそう", "hp_rate": 0.35, "mp_rate": 0.0},
+    "herb_plus": {"name": "上やくそう", "hp_rate": 0.6, "mp_rate": 0.0},
+    "herb_special": {"name": "特やくそう", "hp_rate": 1.0, "mp_rate": 0.0},
+    "magic_drop": {"name": "まほうのしずく", "hp_rate": 0.0, "mp_rate": 0.3},
+    "magic_water": {"name": "まほうの水", "hp_rate": 0.0, "mp_rate": 0.6},
+    "miracle_water": {"name": "きせきの水", "hp_rate": 1.0, "mp_rate": 1.0}
+  }
+}
