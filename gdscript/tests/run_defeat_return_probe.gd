@@ -48,6 +48,9 @@ func _initialize() -> void:
 			return
 		var battle = field.battle_scene
 		result["start_hp"] = _allies_hp(battle)
+		if scenario == "defeat_broken_save":
+			# 戦闘を始めた後にセーブを壊し、読めない復活地点を再現します。
+			_break_state_file()
 		if scenario == "defeat_battle":
 			# 本物の戦闘を、味方がぼうぎょを選び続けて敵に全滅させます。決着後は画面の戻るボタンで戻ります。
 			result["winner"] = await _fight_by_defending(field)
@@ -75,6 +78,19 @@ func _initialize() -> void:
 		_record_reload(field, result)
 	print(RESULT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0)
+
+
+# {
+#   責務: [_break_state_file: 一時セーブのstate.jsonを壊れたJSONに置き換えます]
+#   処理: [1: 保存先のdefaultフォルダのstate.jsonを、閉じていない不正な文字列で上書きします]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _break_state_file() -> void:
+	var path := OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT").path_join("default").path_join("state.json")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("{ broken")
+	file.close()
 
 
 # {

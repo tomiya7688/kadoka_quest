@@ -235,6 +235,22 @@ class DefeatReturnTests(unittest.TestCase):
         self.assertEqual(payload["reloaded_resources"], {}, "全滅の後は保存HPを残さず全快扱いにする")
         self.assertEqual(payload["reloaded_revive"], VILLAGE)
 
+    # {
+    #   責務: [test_unreadable_revive_point_stays_on_the_field: 戦闘の後でセーブが壊れて復活地点を読めない時、移動せず理由つきの敗北を出すことを確認します]
+    #   処理: [1: 戦闘を始めた後にstate.jsonを壊してから全滅させ、位置・文言・戦闘画面・教会への移動を照合します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_unreadable_revive_point_stays_on_the_field(self):
+        self.seed()
+        payload = self.run_probe("defeat_broken_save")
+        self.assertNotIn("error", payload, payload)
+        self.assertEqual(payload["after"], payload["before"], "読めない時は移動しない")
+        self.assertEqual(payload["after"]["map_id"], "fresh_forest")
+        self.assertTrue(payload["status"].startswith("戦闘に敗北しました。（復活地点を読めませんでした: "), payload["status"])
+        self.assertNotIn("全滅しました", payload["status"])
+        self.assertTrue(payload["battle_closed"], payload)
+
 
 if __name__ == "__main__":
     unittest.main()
