@@ -27,11 +27,7 @@ func _initialize() -> void:
 #     1: 引数の mode が load なら、root の果物カタログの読込結果（ok・error・件数）だけを出します
 #     2: mode が full なら、実データの定義・回復量・検証・購入から保存までを検査します
 #   ]
-#   引数: [
-#     0: コンテンツのroot（String）
-#     1: mode（load か full）
-#     2: 保存先のディレクトリ（full の時だけ必要）
-#   ]
+#   引数: []
 #   戻り値: [result: なし（void）]
 # }
 func _run() -> void:

@@ -62,6 +62,7 @@ class MedicineGodotTests(unittest.TestCase):
     #     2: 結果行をBase64から復号し、終了コードと一緒に返します
     #   ]
     #   引数: [
+    #     self: 処理対象インスタンス
     #     root: コンテンツのroot（Path）
     #     mode: load または full（String）
     #   ]
