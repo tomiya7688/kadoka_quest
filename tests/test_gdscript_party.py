@@ -1,4 +1,5 @@
 """Current-party drafts, real Godot controls and failure-safe state-only persistence."""
+
 # {
 #   責務: [test_gdscript_party: Current-party drafts, real Godot controls and failure-safe state-only persistence.]
 #   フィールド: []
@@ -112,13 +113,32 @@ class GDScriptPartyTests(unittest.TestCase):
     def probe(self, actions=(), **contracts):
         fixture = self.content / "probe.json"
         fixture.write_text(json.dumps({"actions": list(actions), **contracts}, ensure_ascii=False), encoding="utf-8")
-        environment = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content), KADOKA_SAVE_DIR=str(self.legacy),
-                           KADOKA_GDSCRIPT_SAVE_ROOT=str(self.saves), KADOKA_GDSCRIPT_SAVE_NAME="default")
+        environment = dict(
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_SAVE_DIR=str(self.legacy),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.saves),
+            KADOKA_GDSCRIPT_SAVE_NAME="default",
+        )
         result = subprocess.run(
-            [str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
-             "res://tests/run_party_probe.gd", "--", str(fixture)],
-            cwd=self.content, env=environment, text=True, encoding="utf-8", errors="replace",
-            capture_output=True, timeout=30, check=False,
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_party_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=environment,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            timeout=30,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1200:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
@@ -159,8 +179,16 @@ class GDScriptPartyTests(unittest.TestCase):
         state.update(current_party=["a", "b"] if members is None else members)
         state.update(changes)
         for index, identifier in enumerate(("a", "b", "c")):
-            monster = {"schema_version": 1, "id": identifier, "species_id": "slime", "name": f"仲間{identifier}",
-                       "level": index + 1, "experience": 17, "plus_choices": [], "equipment_id": None}
+            monster = {
+                "schema_version": 1,
+                "id": identifier,
+                "species_id": "slime",
+                "name": f"仲間{identifier}",
+                "level": index + 1,
+                "experience": 17,
+                "plus_choices": [],
+                "equipment_id": None,
+            }
             self.write(f"monsters/{identifier}/monster.json", monster)
             self.write(f"monsters/{identifier}/ai.json", {**default_ai(), "battles": 77, "mod_ai": [1, 2, 3]})
         self.write("items/items.json", {"schema_version": 1, "items": {"orange": 27}, "mod_item": True})
@@ -205,9 +233,12 @@ class GDScriptPartyTests(unittest.TestCase):
         state["player"]["custom"] = 123
         self.write("state.json", state)
         before = self.files(omit_state=True)
-        content_before = {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
-                          for folder in ("data", "assets", "python-saves")
-                          for path in (self.content / folder).rglob("*") if path.is_file()}
+        content_before = {
+            str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+            for folder in ("data", "assets", "python-saves")
+            for path in (self.content / folder).rglob("*")
+            if path.is_file()
+        }
         observations = self.probe(self.add_c_keyboard() + [key("S", ctrl=True)])["observations"]
         self.assertEqual([item["id"] for item in observations[-2]["draft"]["party"]], ["a", "b", "c", None])
         self.assertTrue(observations[-2]["draft"]["dirty"])
@@ -224,9 +255,12 @@ class GDScriptPartyTests(unittest.TestCase):
         restarted = self.probe()["observations"][0]
         self.assertEqual(restarted["state"], expected)
         self.assertEqual(StateStore(self.profile / "state.json").load()["current_party"], expected["current_party"])
-        content_after = {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
-                         for folder in ("data", "assets", "python-saves")
-                         for path in (self.content / folder).rglob("*") if path.is_file()}
+        content_after = {
+            str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+            for folder in ("data", "assets", "python-saves")
+            for path in (self.content / folder).rglob("*")
+            if path.is_file()
+        }
         self.assertEqual(content_before, content_after)
 
     # {
@@ -237,8 +271,18 @@ class GDScriptPartyTests(unittest.TestCase):
     # }
     def test_mouse_editor_entry_slot_assignment_clear_and_save(self):
         self.seed()
-        actual = self.probe([key("F6"), click("edit"), click("slots", 2), click("owned", 2), click("assign"),
-                             click("slots", 0), click("clear"), click("save")])["observations"][-1]
+        actual = self.probe(
+            [
+                key("F6"),
+                click("edit"),
+                click("slots", 2),
+                click("owned", 2),
+                click("assign"),
+                click("slots", 0),
+                click("clear"),
+                click("save"),
+            ]
+        )["observations"][-1]
         self.assertFalse(actual["editing"])
         self.assertEqual(actual["state"]["current_party"], [None, "b", "c", None])
 
@@ -294,8 +338,9 @@ class GDScriptPartyTests(unittest.TestCase):
     # }
     def test_delete_and_reassign_to_change_order_with_empty_slots(self):
         self.seed(["a", "b", "c", None])
-        actual = self.probe([key("F6"), key("E"), key("DELETE"), key("END"), key("TAB"), key("HOME"),
-                             key("ENTER"), key("S", ctrl=True)])["observations"][-1]
+        actual = self.probe(
+            [key("F6"), key("E"), key("DELETE"), key("END"), key("TAB"), key("HOME"), key("ENTER"), key("S", ctrl=True)]
+        )["observations"][-1]
         self.assertEqual(actual["state"]["current_party"], [None, "b", "c", "a"])
 
     # {
@@ -367,8 +412,7 @@ class GDScriptPartyTests(unittest.TestCase):
     def test_tab_focus_cycles_and_shift_tab_returns_within_editor(self):
         # プリセットボタンを含む全操作対象が、画面外へ抜けずに巡回できることを確認します。
         self.seed()
-        actual = self.probe([key("F6"), key("E")] + [key("TAB")] * 7 +
-                            [key("TAB", shift=True), key("ENTER")])["observations"]
+        actual = self.probe([key("F6"), key("E")] + [key("TAB")] * 7 + [key("TAB", shift=True), key("ENTER")])["observations"]
         initial = actual[2]["focus"]
         self.assertEqual(actual[-3]["focus"], initial)
         self.assertNotEqual(actual[-2]["focus"], initial)
@@ -385,13 +429,30 @@ class GDScriptPartyTests(unittest.TestCase):
         self.seed([])
         for index in range(120):
             identifier = f"m{index:03}"
-            self.write(f"monsters/{identifier}/monster.json", {
-                "id": identifier, "species_id": "slime", "name": f"長い名前のスライム{index}", "level": 1,
-            })
+            self.write(
+                f"monsters/{identifier}/monster.json",
+                {
+                    "id": identifier,
+                    "species_id": "slime",
+                    "name": f"長い名前のスライム{index}",
+                    "level": 1,
+                },
+            )
             self.write(f"monsters/{identifier}/ai.json", default_ai())
-        actual = self.probe([key("F6"), key("E"), key("TAB"), key("END"), key("PAGEUP"), key("HOME"),
-                             key("PAGEDOWN"), key("END"), key("ENTER"),
-                             key("S", ctrl=True)])["observations"]
+        actual = self.probe(
+            [
+                key("F6"),
+                key("E"),
+                key("TAB"),
+                key("END"),
+                key("PAGEUP"),
+                key("HOME"),
+                key("PAGEDOWN"),
+                key("END"),
+                key("ENTER"),
+                key("S", ctrl=True),
+            ]
+        )["observations"]
         self.assertGreater(actual[4]["owned_scroll"], 0)
         self.assertLess(actual[5]["owned_selection"][0], actual[4]["owned_selection"][0])
         self.assertEqual(actual[6]["owned_selection"], [0])
@@ -407,9 +468,13 @@ class GDScriptPartyTests(unittest.TestCase):
     def test_external_state_update_refuses_save_and_retains_draft(self):
         self.seed()
         protected = self.files(omit_state=True)
-        actual = self.probe(self.add_c_keyboard() + [
-            {"kind": "external_state", "changes": {"mod_external": "keep", "current_party": ["b"]}}, key("S", ctrl=True),
-        ])["observations"][-1]
+        actual = self.probe(
+            self.add_c_keyboard()
+            + [
+                {"kind": "external_state", "changes": {"mod_external": "keep", "current_party": ["b"]}},
+                key("S", ctrl=True),
+            ]
+        )["observations"][-1]
         self.assertTrue(actual["editing"])
         self.assertTrue(actual["draft"]["dirty"])
         self.assertIn("外部で変更", actual["message"])
@@ -425,9 +490,13 @@ class GDScriptPartyTests(unittest.TestCase):
     # }
     def test_external_corruption_refuses_save_and_preserves_corrupt_bytes(self):
         self.seed()
-        actual = self.probe(self.add_c_keyboard() + [
-            {"kind": "external_state", "raw": "{broken"}, key("S", ctrl=True),
-        ])["observations"][-1]
+        actual = self.probe(
+            self.add_c_keyboard()
+            + [
+                {"kind": "external_state", "raw": "{broken"},
+                key("S", ctrl=True),
+            ]
+        )["observations"][-1]
         self.assertTrue(actual["editing"])
         self.assertIn("保存失敗", actual["message"])
         self.assertEqual((self.profile / "state.json.broken").read_text(encoding="utf-8"), "{broken")
@@ -471,8 +540,9 @@ class GDScriptPartyTests(unittest.TestCase):
     # }
     def test_duplicate_legacy_member_must_be_explicitly_removed(self):
         self.seed(["a", "a"])
-        actual = self.probe([key("F6"), key("E"), key("S", ctrl=True), key("DOWN"), key("DELETE"),
-                             key("S", ctrl=True)])["observations"]
+        actual = self.probe([key("F6"), key("E"), key("S", ctrl=True), key("DOWN"), key("DELETE"), key("S", ctrl=True)])[
+            "observations"
+        ]
         self.assertTrue(actual[3]["editing"])
         self.assertIn("重複", actual[3]["message"])
         self.assertEqual(actual[-1]["state"]["current_party"], ["a", None, None, None])
@@ -517,8 +587,9 @@ class GDScriptPartyTests(unittest.TestCase):
     def test_all_empty_party_is_allowed_and_individuals_remain_owned(self):
         self.seed()
         before = self.files(omit_state=True)
-        actual = self.probe([key("F6"), key("E"), key("DELETE"), key("DOWN"), key("DELETE"),
-                             key("S", ctrl=True)])["observations"][-1]
+        actual = self.probe([key("F6"), key("E"), key("DELETE"), key("DOWN"), key("DELETE"), key("S", ctrl=True)])[
+            "observations"
+        ][-1]
         self.assertEqual(actual["state"]["current_party"], [None] * 4)
         self.assertEqual(self.files(omit_state=True), before)
 
@@ -532,8 +603,9 @@ class GDScriptPartyTests(unittest.TestCase):
         self.seed([])
         self.write("monsters/まる一号/monster.json", {"id": "まる一号", "species_id": "maru", "name": "まる一号", "level": 42})
         self.write("monsters/まる一号/ai.json", default_ai("maru"))
-        actual = self.probe([key("F6"), key("E"), key("TAB"), key("END"), key("ENTER"),
-                             key("S", ctrl=True)])["observations"][-1]
+        actual = self.probe([key("F6"), key("E"), key("TAB"), key("END"), key("ENTER"), key("S", ctrl=True)])["observations"][
+            -1
+        ]
         self.assertEqual(actual["state"]["current_party"], ["まる一号", None, None, None])
 
     # {
@@ -547,8 +619,7 @@ class GDScriptPartyTests(unittest.TestCase):
         self.seed([])
         self.write("monsters/z_legacy/monster.json", {"id": "z_legacy", "species_id": "slime", "name": "旧形式"})
         self.write("monsters/z_legacy/ai.json", default_ai())
-        actual = self.probe([key("F6"), key("E"), key("TAB"), key("END"), key("ENTER"),
-                             key("S", ctrl=True)])["observations"]
+        actual = self.probe([key("F6"), key("E"), key("TAB"), key("END"), key("ENTER"), key("S", ctrl=True)])["observations"]
         self.assertIn("Lv.1", actual[-2]["slots"][0])
         self.assertEqual(actual[-1]["state"]["current_party"], ["z_legacy", None, None, None])
 
@@ -591,8 +662,15 @@ class GDScriptPartyTests(unittest.TestCase):
         path = self.profile / "state.json"
         before = self.files()
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-                                       ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+        kernel.CreateFileW.argtypes = [
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+        ]
         kernel.CreateFileW.restype = ctypes.c_void_p
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
         handle = kernel.CreateFileW(str(path), 0x80000000, 3, None, 3, 0, None)
@@ -606,6 +684,35 @@ class GDScriptPartyTests(unittest.TestCase):
             kernel.CloseHandle(handle)
         self.assertEqual(self.files(), before)
         self.assertEqual(list(self.profile.glob("*.tmp")), [])
+
+    # {
+    #   責務: [test_future_schema_party_is_refused_and_files_are_kept: 新しい版（3）のセーブでは編成の保存が拒否され、ファイルが変わらないことを確かめます]
+    #   処理: [
+    #     1: 版3の本体を書き、保存前のファイルを記録します
+    #     2: 編成で3人目を入れて保存し、ファイルが変わらないことを確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_future_schema_party_is_refused_and_files_are_kept(self):
+        self.seed(schema_version=3)
+        before = self.files()
+        self.probe(self.add_c_keyboard() + [key("S", ctrl=True)])
+        self.assertEqual(self.files(), before)
+
+    # {
+    #   責務: [test_version2_party_save_keeps_version_and_flags: 版2のセーブでは編成の保存が移行なしに行われ、版と印が変わらないことを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編の印を含む）を書き、編成で3人目を入れて保存します
+    #     2: 保存後の状態が版2のまま、編成だけが変わっていることを比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_version2_party_save_keeps_version_and_flags(self):
+        state = self.seed(schema_version=2, flags={"custom_flag": True, "story.main_complete": False})
+        observations = self.probe(self.add_c_keyboard() + [key("S", ctrl=True)])["observations"]
+        self.assertEqual(observations[-1]["state"], {**state, "current_party": ["a", "b", "c", None]})
 
 
 if __name__ == "__main__":

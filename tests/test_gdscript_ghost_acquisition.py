@@ -549,3 +549,26 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["created"], [])
         self.assertEqual(self.files(), before)
+
+    # {
+    #   責務: [test_version2_state_acquires_ghosts_and_keeps_version: 版2のセーブでは幽霊の入手が移行なしに保存され、版と本編の印が変わらないことを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編の印を含む）を書き、入手の扉の合言葉を入力します
+    #     2: 入手が成功し、保存後も版2のまま、本編の印が偽のままであることを比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_version2_state_acquires_ghosts_and_keeps_version(self) -> None:
+        self.seed(
+            map_id="starting_town",
+            player={"x": 18, "y": 14, "direction": "left"},
+            schema_version=2,
+            flags={"story_complete": False, "ghost_entrance_open": False, "story.main_complete": False, "mod_flag": "keep"},
+        )
+        acquired = self.probe(OPEN + MATCH)[-1]["acquisition"]
+        self.assertTrue(acquired["ok"], acquired)
+        state = self.state()
+        self.assertEqual(state["schema_version"], 2)
+        self.assertFalse(state["flags"]["story.main_complete"])
+        self.assertTrue(state["flags"]["ghost_entrance_open"])

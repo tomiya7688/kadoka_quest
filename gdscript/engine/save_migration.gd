@@ -55,7 +55,7 @@ static func check_version(state: Dictionary) -> Dictionary:
 #   処理: [
 #     1: 版を確かめ、範囲外なら理由付きで拒否します
 #     2: 入力の写しを作り、版が今の版に届くまで変換表の一段を順に当てます
-#     3: 最後に版を今の版にそろえ、変換の前後で中身が変わったかを返します
+#     3: 最後に版を今の版にそろえ、一段以上変換したかを返します
 #   ]
 #   引数: [state: セーブ状態（Dictionary）]
 #   戻り値: [result: 成功時はok・value（変換後の写し）・from（元の版）・changed（変わったか）。失敗時はok=false・error・message（Dictionary）]
@@ -74,7 +74,8 @@ static func migrate(state: Dictionary) -> Dictionary:
 		value = step["value"]
 		version += 1
 	value["schema_version"] = CURRENT
-	return {"ok": true, "value": value, "from": from, "changed": value != state}
+	# 変換の前後の比較は、整数と小数の型の違いで誤って変わったと判定されるため、段を進めたかで決めます。
+	return {"ok": true, "value": value, "from": from, "changed": from != CURRENT}
 
 
 # {

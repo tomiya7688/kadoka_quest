@@ -327,6 +327,28 @@ class GDScriptSaveInspectorTests(unittest.TestCase):
         self.check(cut, [("state.json", CORRUPT, ERROR)], 1)
 
     # {
+    #   責務: [test_state_version0_is_unsupported: 版0のstate.jsonは未対応として、破損（error）になることを確かめます]
+    #   処理: [1: schema_versionを0にして検査します]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_state_version0_is_unsupported(self) -> None:
+        # {
+        #   責務: [version0: schema_versionを0にしたstate.jsonを書きます（arrange関数）]
+        #   処理: [
+        #     1: 正しい内容を作り、schema_versionを0にして書きます
+        #   ]
+        #   引数: [save: セーブのフォルダ（Path）]
+        #   戻り値: [result: なし（None）]
+        # }
+        def version0(save: Path) -> None:
+            state = normal_state()
+            state["schema_version"] = 0
+            write_json(save / "state.json", state)
+
+        self.check(version0, [("state.json", CORRUPT, ERROR)], 1)
+
+    # {
     #   責務: [test_state_wrong_shape: 形が違うstate.jsonがcorrupt（error）になり、参照の検査をしないことを確かめます]
     #   処理: [1: schema_versionを今より新しい版（3）にして検査します。版2は今の版として読めるため対象外です]
     #   引数: [self: 処理対象インスタンス]

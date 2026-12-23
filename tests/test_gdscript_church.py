@@ -611,3 +611,34 @@ class GDScriptChurchTests(unittest.TestCase):
         # Both the real target and its private alias must remain unchanged.
         self.name = "default"
         self.assert_files_kept(before)
+
+    # {
+    #   責務: [test_version2_church_saves_without_migration: 版2のセーブでは教会の登録が移行なしに保存され、復活地点だけが変わることを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編の印を含む）を書き、教会で登録します
+    #     2: 保存後の状態が版2のまま、復活地点だけが変わっていることを比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_version2_church_saves_without_migration(self) -> None:
+        baseline = self.seed(schema_version=2, flags={"mod_flag": "keep", "story.main_complete": False})
+        result = self.probe([OPEN, KEY])
+        self.assertTrue(result[-1]["result"]["ok"], result[-1])
+        self.assertEqual(self.state(), dict(baseline, revive_point=TOWN))
+
+    # {
+    #   責務: [test_future_schema_church_is_refused_and_files_are_kept: 新しい版（3）のセーブでは教会の登録が拒否され、ファイルが変わらないことを確かめます]
+    #   処理: [
+    #     1: 版3の本体を書き、保存前のファイルを記録します
+    #     2: 教会で登録を試し、拒否されることと、ファイルが変わらないことを確かめます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_future_schema_church_is_refused_and_files_are_kept(self) -> None:
+        self.seed(schema_version=3)
+        before = self.files()
+        result = self.probe([OPEN, KEY])[-1]["result"]
+        self.assertFalse(result["ok"], result)
+        self.assert_files_kept(before)

@@ -324,7 +324,7 @@ func _recover_from_generations(path: String, loaded: Dictionary) -> Dictionary:
 
 # {
 #   責務: [_recovery_result: 破損の理由と最も新しい正常なバックアップ候補を返します]
-#   処理: [1: 世代を新しい順に調べ、正常な最初の候補を破損結果へ追加します]
+#   処理: [1: 世代を新しい順に調べ、正常で今の版へ移行できる最初の候補を破損結果へ追加します]
 #   引数: [
 #     path: プロファイルのフォルダ（String）
 #     reason: 破損理由（String）
@@ -341,7 +341,9 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 	}
 	for index in range(1, MAX_GENERATIONS + 1):
 		var candidate := Documents.read_object(_generation_path(path, index))
-		if candidate["ok"] and _is_valid_state(candidate["value"]):
+		# 移行できない世代（新しい版や壊れた版）は、復旧で書き戻しても読めないため候補にせず、次の世代を調べます。
+		# 候補の値は元の版のまま残します。書き戻した後の読込で移行されるためです。
+		if candidate["ok"] and _is_valid_state(candidate["value"]) and Migration.migrate(candidate["value"])["ok"]:
 			candidate["generation"] = index
 			# 世代ファイルは保存時に直前の本体をコピーして作るため、更新時刻は中身を保存した時刻ではなく、次の保存で置き換わった時刻です。
 			# 中身はその時刻より前に保存されたものなので、確認画面にはこの時刻を「より前に保存した記録」として出します。

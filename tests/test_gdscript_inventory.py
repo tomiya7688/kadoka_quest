@@ -164,6 +164,8 @@ class GDScriptInventoryTests(unittest.TestCase):
             "broken": ('{"items": ', "invalid_json"),
             "not_object": ("[]", "invalid_json"),
             "schema": ('{"schema_version": 99, "items": {}}', "unsupported_schema"),
+            "schema_zero": ('{"schema_version": 0, "items": {}}', "unsupported_schema"),
+            "schema_string": ('{"schema_version": "1", "items": {}}', "unsupported_schema"),
             "missing_key": ('{"schema_version": 1}', "invalid_items"),
             "list": ('{"schema_version": 1, "items": []}', "invalid_items"),
             "empty_id": ('{"schema_version": 1, "items": {"": 1}}', "invalid_item_id"),

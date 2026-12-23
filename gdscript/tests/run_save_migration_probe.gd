@@ -53,6 +53,7 @@ func _run() -> void:
 	_check_pure_migration()
 	_check_validate_document()
 	_check_restore(store)
+	_check_recovery_skips_unmigratable(store)
 	_check_bad_flags(store)
 	print(RESULT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(_results)))
 	quit(0)
@@ -176,7 +177,7 @@ func _check_version_profile(store: RefCounted, content: RefCounted, blocks: Dict
 	var path: String = store.resolve_profile(name)["path"]
 	var text := JSON.stringify(_state(version))
 	_write(path.path_join("state.json"), text)
-	_write(path.path_join("items/items.json"), JSON.stringify({"schema_version": 1, "items": {"orange": 2}}))
+	_write(path.path_join("items/items.json"), JSON.stringify({"schema_version": 1, "items": {"orange": 2}, "gold": 100}))
 	_write(path.path_join("meta.json"), JSON.stringify({"schema_version": 1, "name": name}))
 	var digest := text.sha256_text()
 	var before := _snapshot(path)
@@ -222,6 +223,16 @@ func _check_version_profile(store: RefCounted, content: RefCounted, blocks: Dict
 		var persistence_refused: Dictionary = persistence.save_party_resources({})
 		_check("%s_party_save_refused_future" % name, persistence_refused.get("error", "") == "future_schema")
 		_check("%s_refusals_unchanged" % name, _snapshot(path) == before)
+	# 店の購入は所持品の変更と同じ経路で、版を読んでから書きます。版1・版2は購入でき、版3は拒否されます。
+	var shop := {"items": {"orange": {"buy": 5}}}
+	var bought: Dictionary = Inventory.new(store, name).buy(shop, "orange")
+	if version <= 2:
+		_check("%s_shop_buy_ok" % name, bought.get("ok", false))
+		var stored_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("items/items.json")))
+		_check("%s_shop_buy_applied" % name, stored_items["items"].get("orange", 0) == 3 and stored_items.get("gold", 0) == 95)
+	else:
+		_check("%s_shop_buy_refused_future" % name, bought.get("error", "") == "future_schema")
+		_check("%s_shop_refusal_unchanged" % name, _snapshot(path) == before)
 
 
 # {
@@ -260,6 +271,11 @@ func _check_pure_migration() -> void:
 	no_version.erase("schema_version")
 	var missing: Dictionary = Migration.migrate(no_version)
 	_check("migrate_missing_version_is_1", missing["ok"] and missing["from"] == 1)
+	# 読んだ直後の版2は、写しを作っても中身が変わらないため、changedはfalseです（数値の型の違いに影響されないことを確かめます）。
+	var from_file: Dictionary = JSON.parse_string(JSON.stringify(_state(2)))
+	_check("migrate_file_v2_unchanged", Migration.migrate(from_file)["changed"] == false)
+	var from_file_1: Dictionary = JSON.parse_string(JSON.stringify(_state(1)))
+	_check("migrate_file_v1_changed", Migration.migrate(from_file_1)["changed"] == true)
 	var current := _state(2)
 	var current_before := current.duplicate(true)
 	var same: Dictionary = Migration.migrate(current)
@@ -333,6 +349,42 @@ func _check_restore(store: RefCounted) -> void:
 	var refused: Dictionary = store.restore_profile(future, "")
 	_check("restore_future_refused", refused.get("error", "") == "future_schema")
 	_check("restore_future_unchanged", _snapshot(future_path) == future_before)
+
+
+# {
+#   責務: [_check_recovery_skips_unmigratable: 復旧の候補は今の版へ移行できる世代だけにし、読めない世代は飛ばすことを確かめます]
+#   処理: [
+#     1: 本体を壊し、世代1を版3、世代2を版1にして、候補が世代2になり、復旧後に版2として読めることを確かめます
+#     2: 本体を壊し、読める世代が1つも無い時は候補が無く、世代ファイルが変わらないことを確かめます
+#   ]
+#   引数: [store: 保存先（RefCounted）]
+#   戻り値: [result: なし（void）]
+# }
+func _check_recovery_skips_unmigratable(store: RefCounted) -> void:
+	# 世代1が新しい版で、世代2が版1の場合は、世代2を候補にします。
+	var skip_name := "recovery_skip"
+	var skip_path: String = store.resolve_profile(skip_name)["path"]
+	_write(skip_path.path_join("state.json"), "{broken")
+	_write(skip_path.path_join("backups/state.1.json"), JSON.stringify(_state(3)))
+	_write(skip_path.path_join("backups/state.2.json"), JSON.stringify(_state(1)))
+	var skipped: Dictionary = store.load_profile(skip_name)
+	_check("recovery_skip_candidate_is_generation_2", skipped.get("candidate", {}).get("generation", 0) == 2)
+	_check("recovery_skip_candidate_is_v1", skipped.get("candidate", {}).get("value", {}).get("schema_version", 0) == 1)
+	var skip_restored: Dictionary = store.restore_profile(skip_name, skipped.get("candidate", {}).get("digest", ""))
+	_check("recovery_skip_restore_ok", skip_restored.get("ok", false))
+	var skip_reloaded: Dictionary = store.load_profile(skip_name)
+	_check("recovery_skip_reload_is_2", skip_reloaded.get("value", {}).get("schema_version", 0) == 2)
+
+	# 読める世代が1つも無い場合は、候補が無く、世代ファイルも変わりません。
+	var none_name := "recovery_none"
+	var none_path: String = store.resolve_profile(none_name)["path"]
+	_write(none_path.path_join("state.json"), "{broken")
+	_write(none_path.path_join("backups/state.1.json"), JSON.stringify(_state(3)))
+	_write(none_path.path_join("backups/state.2.json"), JSON.stringify(_state(3)))
+	var generations_before := _snapshot(none_path.path_join("backups"))
+	var none: Dictionary = store.load_profile(none_name)
+	_check("recovery_none_no_candidate", not none.has("candidate"))
+	_check("recovery_none_generations_unchanged", _snapshot(none_path.path_join("backups")) == generations_before)
 
 
 # {
