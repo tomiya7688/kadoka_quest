@@ -234,7 +234,7 @@ static func status_hint(bindings: Dictionary) -> String:
 # }
 static func help_text(bindings: Dictionary) -> String:
 	return (
-		"フィールドでは矢印 / %s で移動し、Enter / Space / %s で正面を調べてください。\nメニューではTab / 矢印で選び、Enterで決定、Escで戻ってください。\nショートカット: %s 保存 / %s 読込 / %s なかま\nGodot版の戦闘画面・個体編集・AI編集はまだ利用できません。"
+		"フィールドでは矢印 / %s で移動し、Enter / Space / %s で正面を調べてください。\nメニューではTab / 矢印で選び、Enterで決定、Escで戻ってください。\nショートカット: %s 保存 / %s 読込 / %s なかま"
 		% [
 			_joined_keys(bindings, MOVE_ACTIONS),
 			KeyBindings.label(bindings, "interact"),

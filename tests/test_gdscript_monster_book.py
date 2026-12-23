@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import subprocess
 import unittest
 
@@ -16,6 +17,7 @@ import test_gdscript_roster as fixture
 
 ROOT = fixture.ROOT
 BOOK = "monster_book.json"
+ELEMENT_IDS = ["fire", "ice", "wind", "thunder", "light", "dark", "mental", "poison", "paralysis"]
 MENU_LABELS = ["なかま・パーティ", "冒険を保存する", "保存した冒険を読む", "もちもの", "せってい", "図鑑", "探索へ戻る"]
 BEFORE = {"x": 18, "y": 14, "direction": "front"}
 
@@ -286,6 +288,98 @@ class MonsterBookTests(unittest.TestCase):
         self.assertTrue(payload["save_key_blocked_while_open"])
         self.assertTrue(payload["closed_by_escape"])
         self.assertFalse(payload["menu_button_disabled_after"])
+
+    # {
+    #   責務: [test_detail_shows_japanese_names_and_no_ids: 種族の詳細に、属性・系統の表示名が出て、英字のIDが本文に出ないことを確かめます]
+    #   処理: [
+    #     1: メタルスライムを見た・戦った・仲間にしたとして図鑑を書きます
+    #     2: 図鑑の詳細を開き、系統と、種類ごとにまとめた強い・弱いの行が本文にあることを確かめます
+    #     3: 本文に属性・系統・種族のIDが単語として出ないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_detail_shows_japanese_names_and_no_ids(self):
+        self.seed_party()
+        self.write(
+            BOOK,
+            {
+                "schema_version": 1,
+                "species": {"metal_slime": {"seen": True, "battled": True, "acquired": True}},
+            },
+        )
+        payload = self.run_probe("detail")
+        body = payload["body"]
+        lines = body.split("\n")
+        self.assertIn("系統: スライム", lines)
+        strong = [line for line in lines if line.startswith("強い: ")]
+        weak = [line for line in lines if line.startswith("弱い: ")]
+        self.assertEqual(len(strong), 1, body)
+        self.assertEqual(len(weak), 1, body)
+        self.assertIn("火", strong[0])
+        self.assertIn("まひ", weak[0])
+        self.assertNotIn("強い・弱い:", body)
+        self.assertNotIn("特に強い・弱いはありません", body)
+        # 説明文の「HP」のような英字は本文の一部なので、属性・系統・種族のIDが単語として出ないことを確かめます。
+        ids = ["metal_slime", "slime", "ghost", "round_ghost", "human"] + list(ELEMENT_IDS)
+        for identifier in ids:
+            self.assertIsNone(re.search(r"\b" + identifier + r"\b", body), body)
+
+    # {
+    #   責務: [test_detail_fits_screen_and_pages_with_page_keys: メタルスライムの全文が説明欄に収まり、長い本文はPageDownで動き、選び直すと先頭へ戻ることを確かめます]
+    #   処理: [
+    #     1: 本文の高さが説明欄の高さ以下であることを確かめます（スクロール無しで全文が見える）
+    #     2: 長い本文でPageDownを送り、説明欄の位置が増えたことを確かめます
+    #     3: 別の種族を選び直すと、説明欄の位置が0へ戻ることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_detail_fits_screen_and_pages_with_page_keys(self):
+        self.seed_party()
+        self.write(
+            BOOK,
+            {
+                "schema_version": 1,
+                "species": {"metal_slime": {"seen": True, "battled": True, "acquired": True}},
+            },
+        )
+        payload = self.run_probe("detail")
+        self.assertLessEqual(payload["body_height"], payload["scroll_height"], payload)
+        self.assertTrue(payload["portrait_shown"])
+        self.assertEqual(payload["scroll_before_page_down"], 0)
+        self.assertGreater(payload["scroll_after_page_down"], 0, payload)
+        self.assertEqual(payload["scroll_after_reselect"], 0, payload)
+
+    # {
+    #   責務: [test_display_tables_cover_all_species: 属性と系統の表示名の表が、全種族の耐性と系統を覆っていることを確かめます]
+    #   処理: [
+    #     1: data/speciesの各species.jsonから、耐性のキーと系統を集めます
+    #     2: monster_book_view.gdのELEMENT_LABELSとFAMILY_LABELSのキーを読みます
+    #     3: 集めたものが表に全て含まれることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_display_tables_cover_all_species(self):
+        elements: set[str] = set()
+        families: set[str] = set()
+        for path in (ROOT / "data/species").iterdir():
+            species_file = path / "species.json"
+            if not species_file.is_file():
+                continue
+            data = json.loads(species_file.read_text(encoding="utf-8"))
+            elements.update(data.get("resistances", {}).keys())
+            if data.get("family"):
+                families.add(data["family"])
+        source = (ROOT / "gdscript/ui/monster_book_view.gd").read_text(encoding="utf-8")
+        element_table = re.search(r"const ELEMENT_LABELS := \{(.*?)\n\}", source, re.S).group(1)
+        family_table = re.search(r"const FAMILY_LABELS := \{(.*?)\}", source, re.S).group(1)
+        self.assertTrue(elements and families)
+        element_keys = set(re.findall(r'"(\w+)":', element_table))
+        family_keys = set(re.findall(r'"(\w+)":', family_table))
+        self.assertEqual(elements - element_keys, set(), "表示名の無い属性")
+        self.assertEqual(families - family_keys, set(), "表示名の無い系統")
 
     # {
     #   責務: [test_save_inspector_accepts_monster_book: 保存データの検査が図鑑ファイルを異常として報告しないことを確かめます]

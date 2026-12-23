@@ -43,6 +43,8 @@ func _initialize() -> void:
 			ok = await _unknown(field, result)
 		"ui":
 			ok = _ui(field, result)
+		"detail":
+			ok = await _detail(field, result)
 		"inspector":
 			result["inspect"] = _inspect()
 		_:
@@ -232,6 +234,55 @@ func _ui(field: Control, result: Dictionary) -> bool:
 	result["closed_by_escape"] = not field.monster_book_view.visible
 	result["menu_button_disabled_after"] = field.chrome.menu_button.disabled
 	return result["opened"] and result["closed_by_escape"] and labels.size() == 7 and index >= 0
+
+
+# {
+#   責務: [_detail: 図鑑でメタルスライムの説明欄の高さを測り、長い本文をPageDownで動かせるかを確かめます]
+#   処理: [
+#     1: 図鑑を開き、メタルスライムを選んで、本文の高さと説明欄の高さを記録します
+#     2: 一覧にフォーカスを移し、本文を長くしてからPageDownを送り、説明欄の位置を記録します
+#     3: 別の種族を選び直し、説明欄の位置が先頭へ戻ることを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果の辞書（Dictionary）
+#   ]
+#   戻り値: [result: 必要な場面をすべて確かめられたかどうか（bool）]
+# }
+func _detail(field: Control, result: Dictionary) -> bool:
+	field.open_monster_book()
+	var view = field.monster_book_view
+	var index := -1
+	for position in range(view._rows.size()):
+		if str(view._rows[position].get("id", "")) == "metal_slime":
+			index = position
+	if index < 0:
+		return false
+	view._show_row(index)
+	await process_frame
+	await process_frame
+	result["body"] = view.body.text
+	result["portrait_shown"] = view.portrait.texture != null
+	result["body_height"] = view.body.get_combined_minimum_size().y
+	result["scroll_height"] = view.scroll.size.y
+	# 長い本文を作り、一覧にフォーカスを移してPageDownを送ります。
+	var long_text := ""
+	for line in range(40):
+		long_text += "長い説明の行です。\n"
+	view._rows[index]["detail"]["description"] = long_text
+	view._show_row(index)
+	view.list.grab_focus()
+	await process_frame
+	await process_frame
+	result["scroll_before_page_down"] = view.scroll.scroll_vertical
+	view._input(_key(KEY_PAGEDOWN))
+	await process_frame
+	result["scroll_after_page_down"] = view.scroll.scroll_vertical
+	# 別の種族を選び直すと、説明欄は先頭へ戻ります。
+	view._show_row(0)
+	await process_frame
+	result["scroll_after_reselect"] = view.scroll.scroll_vertical
+	return true
 
 
 # {
