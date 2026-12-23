@@ -520,10 +520,14 @@ func _check_equipment_menu() -> void:
 	_gear = ""
 	var plain := _session([["dice_slime", 60]], ["slime", 20], {}, none)
 	var baseline := _skill_ids(plain)
-	for id: String in ["body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora"]:
+	for id: String in [
+		"body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora", "metal_burst", "possess"
+	]:
 		_check(baseline.has(id), "装備なしの一覧に%sがある: %s" % [id, str(baseline)])
 	_check(_unchanged(plain), "一覧の呼出しはSessionを変えない")
-	var unknown_ids := ["body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora"]
+	var unknown_ids := [
+		"body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora", "metal_burst", "possess"
+	]
 	_gear = "probe_unknown"
 	var blocked := _session([["dice_slime", 60]], ["slime", 20], {}, none)
 	var expected: Array = baseline.filter(func(id: String) -> bool: return not unknown_ids.has(id))

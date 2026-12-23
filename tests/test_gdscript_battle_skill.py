@@ -55,7 +55,16 @@ class BattleSkillGodotTests(unittest.TestCase):
         species = ["slime", "metal_slime", "ghost", "hero", "dice_slime"]
         unknown = {
             skill_id: {"unknown": 1}
-            for skill_id in ["body_bash", "fireball", "small_heal", "probe_venom", "spirit_recover", "piora"]
+            for skill_id in [
+                "body_bash",
+                "fireball",
+                "small_heal",
+                "probe_venom",
+                "spirit_recover",
+                "piora",
+                "metal_burst",
+                "possess",
+            ]
         }
         power = {skill["id"]: {"power_multiplier": 1.2} for skill in document["skills"]}
         for gear_id, name, modifiers in [("probe_unknown", "試験の未対応", unknown), ("probe_power", "試験の威力", power)]:
