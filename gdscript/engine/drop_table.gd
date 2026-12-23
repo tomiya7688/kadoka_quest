@@ -64,20 +64,25 @@ static func parse(document: Dictionary) -> Dictionary:
 #   戻り値: [result: 不正な場所を表す文字列の配列（Array）。正しい時は空]
 # }
 static func issues(document: Dictionary) -> Array:
+	# 不正な場所を、tables・fixed・goldの順に集めます。項目ごとに無いことは不正にしません。
 	var found: Array = []
+	# tablesは、項目が無い時は検査しません。値が辞書でなければ、表全体を1つの場所として記録します。
 	if document.has("tables"):
 		var raw_tables: Variant = document["tables"]
 		if not raw_tables is Dictionary:
 			found.append("tables")
 		else:
+			# 種族の値が配列でなければ、その種族の行は読めないため種族の場所を記録し、次の種族へ進みます。
 			for species_id: Variant in raw_tables:
 				var raw_rows: Variant = raw_tables[species_id]
 				if not raw_rows is Array:
 					found.append("tables." + str(species_id))
 					continue
+				# 行は1つずつ_row_acceptedで検査し、parseが除く行の番号を記録します。
 				for index in raw_rows.size():
 					if not _row_accepted(raw_rows[index]):
 						found.append("tables.%s[%d]" % [str(species_id), index])
+	# fixedは、固定の報酬の一覧です。個数の小数は、parseでは切り捨てて残しますが、ここでは不正として記録します。所持品の個数は整数だけを扱うため、切り捨てと実際の個数がずれる値を見せるためです。
 	if document.has("fixed"):
 		var raw_fixed: Variant = document["fixed"]
 		if not raw_fixed is Array:
@@ -86,6 +91,7 @@ static func issues(document: Dictionary) -> Array:
 			for index in raw_fixed.size():
 				if _fixed_invalid(raw_fixed[index]):
 					found.append("fixed[%d]" % index)
+	# goldは、種族ごとの金額の辞書です。金額が_gold_acceptedで不正な種族の場所を記録します。
 	if document.has("gold"):
 		var raw_gold: Variant = document["gold"]
 		if not raw_gold is Dictionary:
@@ -107,10 +113,12 @@ static func issues(document: Dictionary) -> Array:
 #   戻り値: [result: 使える行ならtrue、不正ならfalse（bool）]
 # }
 static func _row_accepted(row: Variant) -> bool:
+	# 辞書でない行は、item_idとchanceを取り出せないため、ここで不正とします。
 	if not row is Dictionary:
 		return false
 	var item_id: Variant = row.get("item_id")
 	var chance: Variant = row.get("chance")
+	# item_idは空でない文字列だけを正しいとします。chanceはintかfloatで、0より大きい値だけを正しいとします。
 	return item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0
 
 
@@ -124,10 +132,12 @@ static func _row_accepted(row: Variant) -> bool:
 #   戻り値: [result: parseで受け入れるならtrue、不正ならfalse（bool）]
 # }
 static func _fixed_accepted(reward: Variant) -> bool:
+	# 辞書でない報酬は、item_idとamountを取り出せないため、ここで不正とします。
 	if not reward is Dictionary:
 		return false
 	var item_id: Variant = reward.get("item_id")
 	var amount: Variant = reward.get("amount")
+	# amountは、intかfloatで、小数を切り捨てたint変換後に1以上の時だけ正しいとします。0.5のような値は0になるため、ここで除かれます。
 	return item_id is String and not item_id.is_empty() and (amount is int or amount is float) and int(amount) > 0
 
 
@@ -141,8 +151,10 @@ static func _fixed_accepted(reward: Variant) -> bool:
 #   戻り値: [result: 不正ならtrue、正しいならfalse（bool）]
 # }
 static func _fixed_invalid(reward: Variant) -> bool:
+	# parseで除かれる報酬は、検査でも必ず不正とします。
 	if not _fixed_accepted(reward):
 		return true
+	# 小数部がある個数は、parseでは切り捨てて残ります。所持品の個数は整数だけを扱うため（docs/GDScript所持品設計.md）、ここでは不正として記録します。
 	var amount: float = float(reward["amount"])
 	return amount != floorf(amount)
 
@@ -160,6 +172,8 @@ static func _fixed_invalid(reward: Variant) -> bool:
 #   戻り値: [result: 正しい金額ならtrue、不正ならfalse（bool）]
 # }
 static func _gold_accepted(species_id: Variant, amount: Variant) -> bool:
+	# 種族idは空でない文字列で、金額はintかfloatの時だけ、後の金額の検査へ進みます。
+	# 非有限値（NaN・無限大）は、小数部と範囲の比較より先に除きます。上限は所持品契約のMAX_GOLDを使い、二重に書きません。
 	return (
 		species_id is String
 		and not species_id.is_empty()

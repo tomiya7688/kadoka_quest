@@ -131,8 +131,11 @@ func _check_malformed_rows() -> void:
 # }
 func _check_issues(root: String) -> void:
 	var real: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(DropTable.DROPS_PATH)))
+	# 同梱の実ファイルに、検査で不正とされる部分が無いことを確かめます。
 	_check(real is Dictionary and DropTable.issues(real).is_empty(), "実ファイルは不正な部分が無い")
+	# 項目が無い文書は、正しい表として扱われることを確かめます。
 	_check(DropTable.issues({}).is_empty(), "項目が無い文書は不正にしない")
+	# 行・報酬・金額のそれぞれに不正を混ぜた文書を作り、場所の列挙とparseの結果を確かめます。
 	var document := {
 		"tables":
 		{
