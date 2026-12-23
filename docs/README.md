@@ -23,6 +23,7 @@
 | Godot版の利用者設定（音量・画面の保存） | [GDScript設定保存設計.md](GDScript設定保存設計.md) |
 | Godot版の設定画面 | [GDScript設定画面設計.md](GDScript設定画面設計.md) |
 | 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |
+| Godot版の頼みごとと報酬 | [GDScript頼みごと設計.md](GDScript頼みごと設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
 | Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |
 | Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |

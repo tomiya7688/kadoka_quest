@@ -48,7 +48,7 @@ static func markers(world: Dictionary, sprite_names: Dictionary, claimed: Dictio
 #   処理: [
 #     1: markerがnoneなら空を返します
 #     2: markerの名前の絵があれば、その名前を返します
-#     3: 種類から絵の名前を決めます。出口の矢印は位置から向きを決めます
+#     3: 種類から絵の名前を決めます。requestは既定でpersonにします。出口の矢印は位置から向きを決めます
 #     4: 決めた絵が無ければ空を返します
 #   ]
 #   引数: [
@@ -75,6 +75,9 @@ static func sprite_for(event: Dictionary, x: int, y: int, width: int, height: in
 			by_kind = "sign"
 		"inn", "shop", "church":
 			by_kind = str(kind)
+		# 頼みごとの人は、markerを省いた時も人の絵にします。
+		"request":
+			by_kind = "person"
 		"password_spring":
 			by_kind = "spring"
 		"open_manager":
@@ -117,8 +120,9 @@ static func _exit_sprite(x: int, y: int, width: int, height: int) -> String:
 #   責務: [_claimed: イベントが一度きりで取得済みかを、取得済みの記録から調べます]
 #   処理: [
 #     1: マップIDかイベントIDが空なら未取得として返します
-#     2: 入手の定義を選びます。typeがgive_itemの単独イベントは自身、それ以外はthenを使います（thenのtypeがgive_itemの時だけ）
-#     3: 入手の定義がgive_itemでonceがtrueで、「マップID/イベントID」が記録にあれば取得済みと返します
+#     2: typeがrequestなら、「マップID/イベントID」が取得済みの記録にあるかだけで決めて返します
+#     3: 入手の定義を選びます。typeがgive_itemの単独イベントは自身、それ以外はthenを使います（thenのtypeがgive_itemの時だけ）
+#     4: 入手の定義がgive_itemでonceがtrueで、「マップID/イベントID」が記録にあれば取得済みと返します
 #   ]
 #   引数: [
 #     world: 読込済みのマップ定義（Dictionary）
@@ -132,6 +136,9 @@ static func _claimed(world: Dictionary, event: Dictionary, claimed: Dictionary) 
 	var event_id := str(event.get("id", ""))
 	if map_id.is_empty() or event_id.is_empty():
 		return false
+	# 頼みごとは、渡した後に書かれる取得済みの記録だけで終わりを判定します。
+	if event.get("type") == "request":
+		return claimed.has("%s/%s" % [map_id, event_id])
 	# 単独のgive_itemは自身が入手の定義です。それ以外はthenを入手の定義として見ます。
 	var grant: Variant = event if event.get("type") == "give_item" else event.get("then")
 	if not grant is Dictionary or grant.get("type") != "give_item" or grant.get("once") != true:

@@ -370,6 +370,17 @@ ai.json
 
 詳細は[GDScript店設計](GDScript店設計.md)です。
 
+## 頼みごと（マップのイベント `request`）
+
+Godot版が、道具を渡すと報酬を1回だけもらえるイベントとして扱います。Python版はこの種類を扱いません。
+
+- `needs` は、渡す道具の配列です。各行は `item_id` と `quantity`（1〜99の整数）を持ちます。
+- `reward` は、`items`（`needs` と同じ形の配列）と `gold`（0以上の整数）を持ちます。両方を空にはできません。
+- `text` は渡す前、`done_text` は渡した時、`claimed_text` は渡した後の文です。
+- `id` は必須です。終わった記録は、所持品の `claimed_events` に `<マップID>/<イベントID>` で残ります。
+
+詳細は[GDScript頼みごと設計](GDScript頼みごと設計.md)です。
+
 ## 地図の目印（data/markers/markers.json）
 
 Godot版が、イベントのマスに描く絵です。Python版は目印を描きません。
