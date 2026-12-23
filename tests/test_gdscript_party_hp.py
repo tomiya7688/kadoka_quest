@@ -105,8 +105,11 @@ class PartyHpTests(unittest.TestCase):
             self.assertEqual(member["mp"], member["max_mp"])
         self.assertEqual(payload["winner"], "allies", payload)
         saved = payload["saved_after_finish"]
-        for key in ("flags", "revive_point", "player", "map_id", "current_party"):
+        for key in ("revive_point", "player", "map_id", "current_party"):
             self.assertEqual(saved[key], seeded[key], "戦闘後の保存で他の項目を変えない: " + key)
+        # 版1の旧セーブは保存で版2へ移り、本編の印（偽）が足されます。ほかの印は残ります。
+        self.assertEqual(saved["schema_version"], 2)
+        self.assertEqual(saved["flags"], {**seeded["flags"], "story.main_complete": False}, "戦闘後の保存で他の印を変えない")
         self.assertEqual(set(saved["party_resources"]), {"m1", "m2"})
         for member_id, member in payload["first_end"].items():
             self.assertEqual(saved["party_resources"][member_id], {"hp": max(1, member["hp"]), "mp": member["mp"]})

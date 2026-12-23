@@ -253,6 +253,9 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
                 self.assert_old_files_kept(before)
                 expected = copy.deepcopy(baseline)
                 expected["flags"]["ghost_entrance_open"] = True
+                # 版1の保存は版2へ移り、本編の印（偽）が足されます。
+                expected["schema_version"] = 2
+                expected["flags"]["story.main_complete"] = False
                 self.assertEqual(self.state(), expected)
                 python_root = self.content / f"reference-{index}"
                 python_monsters = MonsterStore(python_root / "monsters", GameRepository(self.content / "data"))
@@ -273,7 +276,10 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
                     self.assertEqual(actual.monster, value)
                     self.assertEqual(actual.ai, default_ai(created["species_id"]))
                     self.assertEqual(actual.ai, reference.ai)
-                self.assertEqual(StateStore(self.profile / "state.json").load()["flags"], game.state["flags"])
+                saved_flags = StateStore(self.profile / "state.json").load()["flags"]
+                # 版2の本編の印は新しいGDScriptだけが持つ項目です。Python側（凍結）の比較からは外し、偽であることだけ確かめます。
+                self.assertIs(saved_flags.pop("story.main_complete"), False)
+                self.assertEqual(saved_flags, game.state["flags"])
                 again_before = self.files()
                 again = self.probe(OPEN + MATCH)[-1]
                 self.assertTrue(again["acquisition"]["ok"])
@@ -419,15 +425,17 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_invalid_flags_or_existing_individuals_refuse_without_repair_or_duplicates(self) -> None:
-        for index, flags in enumerate((None, [], "bad", True)):
-            with self.subTest(flags=flags):
-                self.name = f"不正{index}"
-                self.seed(flags=flags)
-                before = self.files()
-                result = self.probe(OPEN + MATCH)[-1]["acquisition"]
-                self.assertFalse(result["ok"])
-                self.assertEqual(result["error"], "invalid_flags")
-                self.assertEqual(self.files(), before)
+        # 版1はセーブの読込で変換に失敗し、版2はflagsの検査で拒否されます。どちらも修復せず、ファイルを変えません。
+        for schema_version, error in ((1, "migration_failed"), (2, "invalid_flags")):
+            for index, flags in enumerate((None, [], "bad", True)):
+                with self.subTest(schema_version=schema_version, flags=flags):
+                    self.name = f"不正{schema_version}-{index}"
+                    self.seed(flags=flags, schema_version=schema_version)
+                    before = self.files()
+                    result = self.probe(OPEN + MATCH)[-1]["acquisition"]
+                    self.assertFalse(result["ok"])
+                    self.assertEqual(result["error"], error)
+                    self.assertEqual(self.files(), before)
         self.name = "壊れたAI"
         self.seed()
         self.record("owned_maru", "maru")
@@ -541,3 +549,26 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["created"], [])
         self.assertEqual(self.files(), before)
+
+    # {
+    #   責務: [test_version2_state_acquires_ghosts_and_keeps_version: 版2のセーブでは幽霊の入手が移行なしに保存され、版と本編の印が変わらないことを確かめます]
+    #   処理: [
+    #     1: 版2の本体（本編の印を含む）を書き、入手の扉の合言葉を入力します
+    #     2: 入手が成功し、保存後も版2のまま、本編の印が偽のままであることを比べます
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_version2_state_acquires_ghosts_and_keeps_version(self) -> None:
+        self.seed(
+            map_id="starting_town",
+            player={"x": 18, "y": 14, "direction": "left"},
+            schema_version=2,
+            flags={"story_complete": False, "ghost_entrance_open": False, "story.main_complete": False, "mod_flag": "keep"},
+        )
+        acquired = self.probe(OPEN + MATCH)[-1]["acquisition"]
+        self.assertTrue(acquired["ok"], acquired)
+        state = self.state()
+        self.assertEqual(state["schema_version"], 2)
+        self.assertFalse(state["flags"]["story.main_complete"])
+        self.assertTrue(state["flags"]["ghost_entrance_open"])
