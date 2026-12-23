@@ -25,6 +25,7 @@ const MOVE_ACTIONS := ["move_up", "move_left", "move_down", "move_right"]
 signal roster_requested
 signal inventory_requested
 signal settings_requested
+signal monster_book_requested
 signal save_requested
 signal load_requested
 signal choice_selected(index: int)
@@ -130,6 +131,9 @@ func _build_menu() -> void:
 	menu = PanelContainer.new()
 	add_child(menu)
 	Style.place_modal(menu)
+	# 図鑑の項目を足したため、説明文が960×540に収まるよう、メニューだけ上下の余白を詰めます。
+	menu.offset_top = 12.0
+	menu.offset_bottom = -8.0
 	var column := Style.modal_column(menu)
 	var heading := Label.new()
 	heading.text = "KADOKA QUEST  /  メニュー"
@@ -169,6 +173,14 @@ func _build_menu() -> void:
 		func():
 			close_menu()
 			settings_requested.emit()
+	)
+	# 図鑑は「せってい」の次に置き、既存の項目の並びを変えません。
+	_add_menu_action(
+		column,
+		"図鑑",
+		func():
+			close_menu()
+			monster_book_requested.emit()
 	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
 	key_help = Label.new()

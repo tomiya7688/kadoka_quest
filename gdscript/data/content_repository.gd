@@ -173,6 +173,30 @@ func species_ids() -> Array:
 
 
 # {
+#   責務: [map_ids: data/maps直下で map.json を持つマップIDを昇順で返します]
+#   処理: [
+#     1: data/mapsフォルダを開き、無ければ空配列を返します
+#     2: フォルダ名が valid_id を満たし、かつ map.json を持つものだけを集めて昇順にします
+#   ]
+#   引数: []
+#   戻り値: [result: マップIDの昇順配列（Array）]
+# }
+func map_ids() -> Array:
+	var ids: Array = []
+	var directory := DirAccess.open(root.path_join("data/maps"))
+	if directory == null:
+		return ids
+	for folder_name: String in directory.get_directories():
+		# 安全なID規則（valid_id）に合わないフォルダはマップとして列挙しない
+		if not valid_id(folder_name):
+			continue
+		if FileAccess.file_exists(root.path_join("data/maps/%s/map.json" % folder_name)):
+			ids.append(folder_name)
+	ids.sort()
+	return ids
+
+
+# {
 #   責務: [load_progression: 指定種族のstats.jsonとskills.jsonを読み、基礎再構築用の定義組を返します]
 #   処理: [1: 指定種族のstats.jsonとskills.jsonを読み、基礎再構築用の定義組を返します]
 #   引数: [species_id: 種族・識別子（String）]

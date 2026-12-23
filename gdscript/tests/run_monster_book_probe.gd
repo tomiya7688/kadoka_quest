@@ -1,0 +1,312 @@
+# {
+#   責務: [run_monster_book_probe: キャラクター図鑑の記録・保存・画面・メニュー・Escを、本物のFieldApplicationと一時セーブで確かめます]
+#   フィールド: []
+# }
+extends SceneTree
+## 図鑑の場面ごとの結果を、base64のJSONで1行出力します。セーブは専用の一時フォルダだけを使います。
+
+const FIELD_SCENE := "res://scenes/field.tscn"
+const SaveInspector = preload("res://application/save_inspector.gd")
+const RESULT_PREFIX := "KADOKA_MONSTER_BOOK_RESULT="
+const BOOK_FILE := "monster_book.json"
+
+
+# {
+#   責務: [_initialize: 指定された場面を本物のフィールドで実行し、結果をbase64のJSONで出力します]
+#   処理: [
+#     1: 一時セーブを読み込んだフィールドを作ります
+#     2: 場面ごとの操作（記録・保存・画面・Esc）を行い、結果を集めます
+#     3: 結果を出力し、失敗が無ければ終了コード0で終えます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _initialize() -> void:
+	var scenario := _scenario()
+	var field: Control = load(FIELD_SCENE).instantiate()
+	root.add_child(field)
+	await process_frame
+	var result := {"scenario": scenario}
+	var ok := true
+	match scenario:
+		"flow":
+			ok = await _flow(field, result)
+		"reload":
+			result["book"] = _book(field)
+		"unsaved":
+			ok = await _unsaved(field, result)
+		"broken":
+			ok = _broken(field, result)
+		"newer":
+			ok = await _newer(field, result)
+		"unknown":
+			ok = await _unknown(field, result)
+		"ui":
+			ok = _ui(field, result)
+		"inspector":
+			result["inspect"] = _inspect()
+		_:
+			ok = false
+			result["error"] = "unknown_scenario"
+	print(RESULT_PREFIX + Marshalls.utf8_to_base64(JSON.stringify(result)))
+	quit(0 if ok else 1)
+
+
+# {
+#   責務: [_scenario: 実行する場面の名前を、引数の最後の値から取ります]
+#   処理: [1: ユーザー引数の先頭を返します。無ければ空文字です]
+#   引数: []
+#   戻り値: [result: 場面の名前（String）]
+# }
+func _scenario() -> String:
+	var arguments := OS.get_cmdline_user_args()
+	return str(arguments[0]) if not arguments.is_empty() else ""
+
+
+# {
+#   責務: [_flow: 戦う・話しかける・保存する流れを本物のフィールドで行い、図鑑の段階と同じ項目数を確かめます]
+#   処理: [
+#     1: 出現地点のあるマップで野生と戦い、閉じてもう一度戦います
+#     2: 固定キャラクターに話しかけ、実際のtalkの結果を会話の処理へ渡します
+#     3: 保存を行い、各段階の図鑑と図鑑ファイルを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _flow(field: Control, result: Dictionary) -> bool:
+	result["before"] = _book(field)
+	field.open_map("fresh_forest")
+	await process_frame
+	result["battle_first"] = field.start_wild_battle(0.0, 0.0)
+	field._close_battle_scene()
+	result["battle_second"] = field.start_wild_battle(0.0, 0.0)
+	field._close_battle_scene()
+	result["after_battle"] = _book(field)
+	result["file_after_battle"] = _file_text()
+	field.open_map("ghost_home")
+	await process_frame
+	var npc := _npc(field, "kadoka")
+	result["talked"] = not npc.is_empty()
+	if not npc.is_empty():
+		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
+	result["after_talk"] = _book(field)
+	result["saved"] = field.save_current_position()
+	result["file_after_save"] = _file_text()
+	return result["battle_first"] and result["battle_second"] and result["talked"] and result["saved"]
+
+
+# {
+#   責務: [_unsaved: 一度も保存していない冒険では、話しかけても図鑑ファイルが無く、最初の保存で書かれることを確かめます]
+#   処理: [
+#     1: 保存が無い状態で固定キャラクターに話しかけ、見た記録をメモリに持たせます
+#     2: 話しかけた後に図鑑ファイルが無いことを記録します
+#     3: 保存して、図鑑ファイルが書かれたかを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _unsaved(field: Control, result: Dictionary) -> bool:
+	result["state_before"] = FileAccess.file_exists(_profile_path("state.json"))
+	# 新しい冒険は味方がまだ無く戦えないため、保存なしで記録できる固定キャラクターへの会話で確かめます。
+	field.open_map("ghost_home")
+	await process_frame
+	var npc := _npc(field, "kadoka")
+	result["talked"] = not npc.is_empty()
+	if not npc.is_empty():
+		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
+	result["file_before_save"] = FileAccess.file_exists(_profile_path(BOOK_FILE))
+	result["saved"] = field.save_current_position()
+	result["file_after_save"] = _file_text()
+	result["book"] = _book(field)
+	return result["talked"] and result["saved"]
+
+
+# {
+#   責務: [_broken: 壊れたJSONの図鑑を退避して、空から始めて画面が開くことを確かめます]
+#   処理: [
+#     1: 画面を開き、退避の有無と図鑑の中身を記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _broken(field: Control, result: Dictionary) -> bool:
+	field.open_monster_book()
+	result["visible"] = field.monster_book_view.visible
+	result["book"] = _book(field)
+	result["broken_exists"] = FileAccess.file_exists(_profile_path(BOOK_FILE + ".broken"))
+	result["book_file_after"] = _file_text()
+	return result["visible"] and result["broken_exists"]
+
+
+# {
+#   責務: [_newer: 今より新しい版の図鑑を読まず、書きもしないことを確かめます]
+#   処理: [
+#     1: 画面を開いて理由を記録します
+#     2: 戦って保存し、図鑑ファイルのバイト列が変わらないことを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _newer(field: Control, result: Dictionary) -> bool:
+	field.open_monster_book()
+	result["visible"] = field.monster_book_view.visible
+	result["book"] = _book(field)
+	field.open_map("fresh_forest")
+	await process_frame
+	result["battled"] = field.start_wild_battle(0.0, 0.0)
+	field._close_battle_scene()
+	result["saved"] = field.save_current_position()
+	result["file_after_save"] = _file_text()
+	return result["visible"] and result["battled"] and result["saved"]
+
+
+# {
+#   責務: [_unknown: 知らない種族IDを画面に出さず、ファイルには残すこと、真偽値でない値を偽として読むことを確かめます]
+#   処理: [
+#     1: 画面の一覧を記録します。知らない種族が無いことを確かめるための材料です
+#     2: 別の種族と戦って保存し、知らない種族が図鑑ファイルに残ることを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _unknown(field: Control, result: Dictionary) -> bool:
+	result["book"] = _book(field)
+	field.open_map("fresh_forest")
+	await process_frame
+	result["battled"] = field.start_wild_battle(0.9, 0.0)
+	field._close_battle_scene()
+	result["saved"] = field.save_current_position()
+	result["file_after_save"] = _file_text()
+	return result["battled"] and result["saved"]
+
+
+# {
+#   責務: [_ui: メニューの「図鑑」から開き、F5が効かず、Escで閉じることを確かめます]
+#   処理: [
+#     1: メニューの項目名の順番を記録します
+#     2: 「図鑑」のボタンを押して開き、メニューと探索の操作が止まっていることを記録します
+#     3: F5と移動を押し、図鑑ファイルと保存結果が変わらないことを記録します
+#     4: Escで閉じ、メニューの操作が戻ることを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果を入れる辞書（Dictionary）
+#   ]
+#   戻り値: [result: 成功ならtrue（bool）]
+# }
+func _ui(field: Control, result: Dictionary) -> bool:
+	var labels: Array = []
+	var index := -1
+	for button: Button in field.chrome.menu_actions:
+		labels.append(button.text)
+		if button.text == "図鑑":
+			index = labels.size() - 1
+	result["labels"] = labels
+	field.chrome.toggle_menu()
+	field.chrome.menu_actions[index].pressed.emit()
+	result["opened"] = field.monster_book_view.visible
+	result["menu_visible"] = field.chrome.menu.visible
+	result["menu_button_disabled"] = field.chrome.menu_button.disabled
+	# 保存は成功すると状態欄の文字が変わるため、変わらないことで保存が止まったと判定します。
+	var status_before: String = field.status.text
+	var state_before := _file_text("state.json")
+	field._unhandled_key_input(_key(KEY_F5))
+	field._input(_key(KEY_F5))
+	result["save_key_blocked_while_open"] = field.status.text == status_before and state_before == _file_text("state.json")
+	field._input(_key(KEY_ESCAPE))
+	result["closed_by_escape"] = not field.monster_book_view.visible
+	result["menu_button_disabled_after"] = field.chrome.menu_button.disabled
+	return result["opened"] and result["closed_by_escape"] and labels.size() == 7 and index >= 0
+
+
+# {
+#   責務: [_inspect: 図鑑のあるプロファイルを保存データの検査へ通し、結果を返します]
+#   処理: [1: 保存先とデータの場所を渡して検査し、結果の辞書を返します]
+#   引数: []
+#   戻り値: [result: 検査結果の辞書（Dictionary）]
+# }
+func _inspect() -> Dictionary:
+	var inspector = SaveInspector.new(
+		OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT"), OS.get_environment("KADOKA_CONTENT_ROOT")
+	)
+	return inspector.inspect("default")
+
+
+# {
+#   責務: [_book: 図鑑の一覧を、画面に出すのと同じ項目で作ります]
+#   処理: [
+#     1: 記録の表示用の一覧を作り、見つけた数・全体の数・理由と項目を返します
+#   ]
+#   引数: [field: 本物のフィールド（Control）]
+#   戻り値: [result: 図鑑の一覧（Dictionary）]
+# }
+func _book(field: Control) -> Dictionary:
+	return field.monster_book_session.view_data()
+
+
+# {
+#   責務: [_npc: 指定の種族の固定キャラクターを、表示中のキャラクターから探します]
+#   処理: [1: 表示中のキャラクターの種族IDが一致する最初のものを返します]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     species_id: 種族ID（String）
+#   ]
+#   戻り値: [result: 見つかった固定キャラクター（Dictionary）。無ければ空]
+# }
+func _npc(field: Control, species_id: String) -> Dictionary:
+	for mob: Dictionary in field.session.visible_characters:
+		if str(mob.get("species_id", "")) == species_id:
+			return mob
+	return {}
+
+
+# {
+#   責務: [_key: 押された状態のキーボード入力を作ります]
+#   処理: [1: 指定の物理キーで押下のInputEventKeyを作って返します]
+#   引数: [keycode: 物理キー（int）]
+#   戻り値: [result: 押下のキー入力（InputEventKey）]
+# }
+func _key(keycode: int) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	event.keycode = keycode
+	event.pressed = true
+	return event
+
+
+# {
+#   責務: [_profile_path: 一時セーブの既定プロファイルの中のファイルのパスを返します]
+#   処理: [1: 保存先の環境変数と既定の名前を結合します]
+#   引数: [file_name: ファイル名（String）]
+#   戻り値: [result: パス（String）]
+# }
+func _profile_path(file_name: String) -> String:
+	return OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT").path_join("default").path_join(file_name)
+
+
+# {
+#   責務: [_file_text: 既定プロファイルのファイルの中身を文字列で返します。無ければ空文字です]
+#   処理: [1: ファイルが無い時は空文字、あれば内容を返します]
+#   引数: [file_name: プロファイル内のファイル名（String）]
+#   戻り値: [result: 中身（String）]
+# }
+func _file_text(file_name: String = BOOK_FILE) -> String:
+	var path := _profile_path(file_name)
+	if not FileAccess.file_exists(path):
+		return ""
+	return FileAccess.get_file_as_string(path)
