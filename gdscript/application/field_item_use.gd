@@ -1,0 +1,240 @@
+# {
+#   責務: [field_item_use: フィールドの「使う」で、編成中の仲間の現在HP・最大HPを戦闘と同じ計算で求め、果物またはまとめたみかんの回復を保存の順番どおりに行います]
+#   フィールド: [
+#     persistence: セーブのHP・MPを読み書きするfield_persistence（RefCounted）
+#     inventory: 所持品を読み書きするInventory（RefCounted）
+#     fruit_items: 検証済みの果物カタログのitems辞書（Dictionary）
+#     builder: 戦闘と同じ能力値を作るcombatant_builder（RefCounted）
+#   ]
+# }
+# 設計書: docs/GDScript所持品設計.md
+extends RefCounted
+
+const Builder = preload("res://application/combatant_builder.gd")
+const FruitCatalog = preload("res://engine/fruit_catalog.gd")
+const BUNDLE_ID := "orange_bundle"
+const PARTY_LIMIT := 4
+const UNUSABLE_REASON := "この道具は使えません。"
+const EMPTY_FRUIT_REASON := "果物の定義を読めません。"
+var persistence: RefCounted
+var inventory: RefCounted
+var fruit_items: Dictionary = {}
+var builder: RefCounted
+
+
+# {
+#   責務: [_init: 保存・所持品・果物定義と、戦闘と同じ能力値を作る構築処理を受け取ります]
+#   処理: [
+#     1: 保存先、所持品、果物定義を保持します。果物定義は複製して、呼出し側の変更を受けないようにします
+#     2: 能力値の構築処理を、種族定義を読むデータ取得先から作ります
+#   ]
+#   引数: [
+#     repository: 種族定義を読むデータ取得先（RefCounted）
+#     target_persistence: セーブのHP・MPを読み書きするfield_persistence（RefCounted）
+#     target_inventory: 所持品を読み書きするInventory（RefCounted）
+#     items: 検証済みの果物カタログのitems辞書（Dictionary）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _init(repository: RefCounted, target_persistence: RefCounted, target_inventory: RefCounted, items: Dictionary) -> void:
+	persistence = target_persistence
+	inventory = target_inventory
+	fruit_items = items.duplicate(true)
+	builder = Builder.new(repository)
+
+
+# {
+#   責務: [can_use_kind: 道具の種類として「使う」の対象か（果物かまとめたみかんか）を返します。所持数は見ません]
+#   処理: [
+#     1: まとめたみかんなら対象です
+#     2: 果物カタログにある道具なら対象です
+#   ]
+#   引数: [item_id: 道具ID（String）]
+#   戻り値: [result: 使う対象の種類なら真（bool）]
+# }
+func can_use_kind(item_id: String) -> bool:
+	return item_id == BUNDLE_ID or fruit_items.has(item_id)
+
+
+# {
+#   責務: [reason_for: 道具を使えない理由を返します。使えるなら空文字にします]
+#   処理: [
+#     1: 果物でもまとめたみかんでもない道具は、使えない理由を返します
+#     2: 所持数が1未満なら、持っていない理由を返します
+#   ]
+#   引数: [
+#     item_id: 道具ID（String）
+#     items: 道具IDごとの所持数（Dictionary）
+#   ]
+#   戻り値: [result: 使える時は空文字、使えない時は理由（String）]
+# }
+func reason_for(item_id: String, items: Dictionary) -> String:
+	if not can_use_kind(item_id):
+		return UNUSABLE_REASON
+	if int(items.get(item_id, 0)) < 1:
+		return "持っていません。"
+	return ""
+
+
+# {
+#   責務: [members: 編成中の仲間（先頭4体）の名前・現在HP・最大HP・現在MP・最大MPを、戦闘と同じ計算で求めます]
+#   処理: [
+#     1: 所有個体一覧を読み直し、読めなければ理由を返します
+#     2: 個体ごとに戦闘用の構築処理で最大HP・最大MPを求め、保存値がなければ満タンにします
+#     3: 保存値の元の内容（なければnull）を、後で戻せるように残します
+#   ]
+#   引数: []
+#   戻り値: [result: 成功時はokとmembers（id・name・species_id・hp・max_hp・mp・max_mp・saved）、失敗時はokとmessage（Dictionary）]
+# }
+func members() -> Dictionary:
+	var loaded: Dictionary = persistence.read_owned_roster()
+	if not loaded["ok"]:
+		return _failure("仲間を読めません: " + str(loaded.get("message", "")))
+	var resources: Dictionary = loaded["party_resources"]
+	var rows: Array = []
+	for entry: Dictionary in loaded["party"].slice(0, PARTY_LIMIT):
+		var record: Variant = entry.get("record")
+		if not record is Dictionary:
+			continue
+		var built: Dictionary = builder.build(record)
+		if not built["ok"]:
+			return _failure("仲間の能力を読めません: " + str(entry.get("id", "")))
+		var snapshot: Dictionary = built["snapshot"]
+		var id: String = snapshot["identity"]["id"]
+		var max_hp := int(snapshot["stats"]["hp"])
+		var max_mp := int(snapshot["stats"]["mp"])
+		# 保存値がない仲間は満タンです。保存値があれば、最大値を超えないように収めます。
+		var saved: Variant = resources.get(id)
+		var hp := max_hp
+		var mp := max_mp
+		var original: Variant = null
+		if saved is Dictionary:
+			hp = clampi(int(saved["hp"]), 0, max_hp)
+			mp = clampi(int(saved["mp"]), 0, max_mp)
+			original = saved.duplicate(true)
+		(
+			rows
+			. append(
+				{
+					"id": id,
+					"name": str(record["monster"]["name"]),
+					"species_id": str(record["monster"]["species_id"]),
+					"hp": hp,
+					"max_hp": max_hp,
+					"mp": mp,
+					"max_mp": max_mp,
+					"saved": original,
+				}
+			)
+		)
+	return {"ok": true, "members": rows}
+
+
+# {
+#   責務: [use_on: 編成中の仲間1体に、果物またはまとめたみかんを使います]
+#   処理: [1: 対象を1体に絞って_useへ渡します]
+#   引数: [
+#     item_id: 道具ID（String）
+#     target_id: 仲間の個体ID（String）
+#   ]
+#   戻り値: [result: 成功時はokとmessageとremainingとhealed、失敗時はokとmessage（Dictionary）]
+# }
+func use_on(item_id: String, target_id: String) -> Dictionary:
+	return _use(item_id, target_id, false)
+
+
+# {
+#   責務: [use_all: 編成中の全員に、まとめたみかんを使います]
+#   処理: [1: 全員を対象にして_useへ渡します]
+#   引数: [item_id: 道具ID（String）]
+#   戻り値: [result: 成功時はokとmessageとremainingとhealed、失敗時はokとmessage（Dictionary）]
+# }
+func use_all(item_id: String) -> Dictionary:
+	return _use(item_id, "", true)
+
+
+# {
+#   責務: [_use: 道具を使えるかを確かめ、HPの保存、道具の消費の順に行い、消費が失敗したらHPを元の保存値へ戻します]
+#   処理: [
+#     1: 所持品を読み、道具の使える理由と果物の定義を確かめます
+#     2: 仲間を読み、対象ごとに回復量を求めます。満タンの対象は除きます。対象が無ければ何も書かずに拒否します
+#     3: 回復するHPを、保存値の元の内容（なければnull）と一緒に保存します。失敗したら何も減らさずに拒否します
+#     4: 道具を1個減らします。失敗したら、元の保存値へHPを戻します。戻せなければ、回復したまま残ったことを理由に書きます
+#   ]
+#   引数: [
+#     item_id: 道具ID（String）
+#     target_id: 1体に使う時の個体ID（String）。全員の時は使いません
+#     everyone: 全員に使うかどうか（bool）
+#   ]
+#   戻り値: [result: 成功時はokとmessageとremainingとhealed、失敗時はokとmessage（Dictionary）]
+# }
+func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
+	if fruit_items.is_empty():
+		return _failure(EMPTY_FRUIT_REASON)
+	var loaded: Dictionary = inventory.load_items()
+	if not loaded["ok"]:
+		return _failure("所持品を読めません: " + str(loaded.get("message", "")))
+	var items: Dictionary = loaded["items"]
+	var reason := reason_for(item_id, items)
+	if not reason.is_empty():
+		return _failure(reason)
+	var roster: Dictionary = members()
+	if not roster["ok"]:
+		return roster
+	var targets: Array = []
+	for member: Dictionary in roster["members"]:
+		if everyone or member["id"] == target_id:
+			targets.append(member)
+	if targets.is_empty():
+		return _failure("対象の仲間が見つかりません。")
+	# 戦闘と同じ計算で回復量を求め、最大HPを超えないように、満タンの対象は除きます。
+	var plans: Array = []
+	for member: Dictionary in targets:
+		var found: Dictionary = FruitCatalog.heal_rate_for(fruit_items, item_id, member["species_id"])
+		if not found["ok"]:
+			return _failure(EMPTY_FRUIT_REASON)
+		var amount := FruitCatalog.heal_amount(member["max_hp"], float(found["rate"]))
+		var healed := mini(member["max_hp"] - member["hp"], amount)
+		if healed <= 0:
+			continue
+		plans.append({"member": member, "healed": healed})
+	if plans.is_empty():
+		return _failure("全員が満タンです。" if everyone else "%sは満タンです。" % targets[0]["name"])
+	# 保存の更新と、失敗した時に戻すための元の保存値を、同じ対象の並びから作ります。
+	var updates: Dictionary = {}
+	var restore: Dictionary = {}
+	var healed_rows: Array = []
+	for plan: Dictionary in plans:
+		var member: Dictionary = plan["member"]
+		var id: String = member["id"]
+		updates[id] = {"hp": int(member["hp"]) + int(plan["healed"]), "mp": int(member["mp"])}
+		restore[id] = member["saved"]
+		healed_rows.append({"id": id, "healed": int(plan["healed"])})
+	# HPを先に保存します。ここで失敗すれば、道具はまだ減っていません。
+	var saved: Dictionary = persistence.save_party_resources(updates)
+	if not saved["ok"]:
+		return _failure("HPを保存できませんでした: " + str(saved.get("message", "")))
+	# 道具の消費に失敗したら、保存したHPを元の保存値へ戻します。
+	var consumed: Dictionary = inventory.consume(item_id, 1)
+	if not consumed["ok"]:
+		var back: Dictionary = persistence.save_party_resources(restore)
+		if back["ok"]:
+			return _failure("道具を減らせませんでした。HPは元に戻しました（%s）" % str(consumed.get("message", "")))
+		return _failure("回復したが、道具を減らせなかった。HPも元に戻せませんでした（%s）" % str(consumed.get("message", "")))
+	var remaining := int(consumed["count"])
+	var message := ""
+	if everyone:
+		message = "全員のHPを回復しました。残り%d個です。" % remaining
+	else:
+		message = "%sのHPが%d回復しました。残り%d個です。" % [plans[0]["member"]["name"], int(plans[0]["healed"]), remaining]
+	return {"ok": true, "message": message, "remaining": remaining, "healed": healed_rows}
+
+
+# {
+#   責務: [_failure: 使えなかった理由を、画面へ出せる辞書にします]
+#   処理: [1: ok=falseとmessageを返します]
+#   引数: [message: 利用者へ出す理由（String）]
+#   戻り値: [result: ok=falseとmessageを持つ辞書（Dictionary）]
+# }
+func _failure(message: String) -> Dictionary:
+	return {"ok": false, "message": message}
