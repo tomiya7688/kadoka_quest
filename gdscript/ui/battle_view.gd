@@ -13,6 +13,7 @@ extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
 const LOG_LINES := 3
+const MonsterPortrait = preload("res://ui/monster_portrait.gd")
 signal command_selected(index: int)
 # 決着後に「フィールドへ戻る」が押されたことを通知します。
 signal return_selected
@@ -25,6 +26,8 @@ var return_button: Control
 var _enemy_row: HBoxContainer
 var _ally_column: VBoxContainer
 var _command_column: VBoxContainer
+# 種族idから絵のTexture2D（無ければnull）を返す取得元。未設定なら敵の絵は描きません。
+var _portrait_source := Callable()
 
 
 # {
@@ -66,6 +69,18 @@ func _ready() -> void:
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_label.add_theme_color_override("font_color", Style.MUTED)
 	page.add_child(log_label)
+
+
+# {
+#   責務: [set_portrait_source: 敵の絵を取り出す取得元を受け取ります。画像の読込は呼び出し側の責務で、この画面はファイルを読みません。]
+#   処理: [1: 取得元を保持します。次の show_state から敵の枠に絵を足します。]
+#   引数: [
+#     source: 種族idを受け取り、絵のTexture2D（無ければnull）を返す関数
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func set_portrait_source(source: Callable) -> void:
+	_portrait_source = source
 
 
 # {
@@ -234,7 +249,28 @@ func _member_box(member: Dictionary, statuses: Dictionary, side: String, large: 
 		line.text = " ".join(PackedStringArray(effects.map(_effect_name)))
 		line.add_theme_color_override("font_color", Style.FOCUS)
 		box.add_child(line)
-	return box
+	if not large:
+		return box
+	# 敵は、文字の枠と絵を縦に包んで返します。包み箱の間隔は0にするため、絵を足しても文字の枠の高さが変わりません。
+	# 理由: 同じ箱に絵を足すと区切りの間隔2pxが増え、敵の上段が伸びて下段のコマンドや味方が押し下げられるためです。
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 0)
+	card.custom_minimum_size = Vector2(200, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 敵の枠は上段の高さいっぱいに広げ、文字の枠は上に寄せて、残りを絵に使います。
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_child(box)
+	# 敵の枠の最後に、種族の絵を足します。絵が無い・読めない時は、絵だけを省きます。
+	if _portrait_source.is_valid():
+		var picture: Variant = _portrait_source.call(str(identity.get("species_id", "")))
+		if picture is Texture2D:
+			var portrait := MonsterPortrait.new(picture)
+			# 倒れた敵と逃げた敵の絵は薄く描き、生きている敵と見分けられるようにします。
+			if not state.is_empty():
+				portrait.modulate.a = 0.35
+			card.add_child(portrait)
+	return card
 
 
 # {
