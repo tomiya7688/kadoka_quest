@@ -39,6 +39,7 @@ class MonsterBookTests(unittest.TestCase):
     #   引数: [
     #     self: 専用の内容フォルダを持つテストケース
     #     scenario: 実行する場面の名前（str）
+    #     expect_ok: 終了コード0を期待するかどうか（bool）
     #   ]
     #   戻り値: [result: probeの結果（dict）]
     # }
@@ -114,7 +115,10 @@ class MonsterBookTests(unittest.TestCase):
     # {
     #   責務: [rows_by_id: 一覧の項目を、見ている種族の名前で引けるように並べ直します]
     #   処理: [1: 見ている項目（id付き）だけを、IDから項目への辞書にします]
-    #   引数: [book: 図鑑の一覧（dict）]
+    #   引数: [
+    #     self: テストケース
+    #     book: 図鑑の一覧（dict）
+    #   ]
     #   戻り値: [result: IDから項目への辞書（dict）]
     # }
     def rows_by_id(self, book: dict) -> dict:
