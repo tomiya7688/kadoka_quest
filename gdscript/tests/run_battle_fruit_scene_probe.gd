@@ -291,7 +291,7 @@ func _check_menu_single() -> void:
 	var scene: Control = opened["scene"]
 	var session: RefCounted = opened["session"]
 	var inventory: RefCounted = opened["inventory"]
-	await _press(scene, 2)
+	await _press(scene, 3)
 	_check(_labels(scene) == ["みかん", "まとめたみかん", "もどる"], "どうぐで道具の一覧を出す: " + str(_labels(scene)))
 	await _press(scene, 0)
 	_check(_labels(scene) == ["a1", "a2", "もどる"], "みかんで対象の一覧を出す: " + str(_labels(scene)))
@@ -325,7 +325,7 @@ func _check_menu_bundle() -> void:
 	var orange_before := _count(inventory, "orange")
 	var a1_before := _ally_hp(session, "a1")
 	var a2_before := _ally_hp(session, "a2")
-	await _press(scene, 2)
+	await _press(scene, 3)
 	await _press(scene, 1)
 	_check(_ally_hp(session, "a1") > a1_before, "a1が回復する")
 	_check(_ally_hp(session, "a2") > a2_before, "a2も回復する")

@@ -250,12 +250,12 @@ func _press(scene: Control, index: int) -> void:
 
 # {
 #   責務: [_use_bundle: どうぐからまとめたみかんを選び、全体回復を使います]
-#   処理: [1: どうぐ（番号2）を押し、道具の一覧のまとめたみかん（番号1）を押します]
+#   処理: [1: どうぐ（番号3）を押し、道具の一覧のまとめたみかん（番号1）を押します]
 #   引数: [scene: 戦闘画面（Control）]
 #   戻り値: [result: なし（void）]
 # }
 func _use_bundle(scene: Control) -> void:
-	await _press(scene, 2)
+	await _press(scene, 3)
 	await _press(scene, 1)
 
 
@@ -308,7 +308,7 @@ func _check_buttons() -> void:
 	var scene: Control = opened["scene"]
 	var session: RefCounted = opened["session"]
 	var names: Array = scene.view.command_buttons.map(func(button): return button.text)
-	_check(names == ["こうげき", "ぼうぎょ", "どうぐ", "にげる"], "四つのコマンドを出す: " + str(names))
+	_check(names == ["こうげき", "ぼうぎょ", "とくぎ", "どうぐ", "にげる"], "五つのコマンドを出す: " + str(names))
 	var before: Dictionary = session.snapshot()
 	await _use_bundle(scene)
 	var member: Dictionary = session.snapshot()["teams"]["allies"][0]
@@ -317,7 +317,7 @@ func _check_buttons() -> void:
 	_check(scene.log_lines.has(USED_LINE), "使用のログを出す: " + str(scene.log_lines))
 	_check(int(session.snapshot()["round"]) == int(before["round"]) + 1, "手番を使い、敵の後で次のラウンドへ進む")
 	_check(session.snapshot()["pending"]["ticket"] != before["pending"]["ticket"], "新しい予約になる")
-	_check(scene.view.command_buttons.size() == 4, "次の手番も四つのコマンドを出す")
+	_check(scene.view.command_buttons.size() == 5, "次の手番も五つのコマンドを出す")
 	scene.queue_free()
 	await process_frame
 
@@ -382,7 +382,7 @@ func _check_bundle_rate() -> void:
 
 
 # {
-#   責務: [_check_keyboard: 上下キーとTabが三コマンドを循環し、Enterとゲームパッドの決定でどうぐを使えることを検査します]
+#   責務: [_check_keyboard: 上下キーとTabが全コマンドを循環し、Enterとゲームパッドの決定でどうぐを使えることを検査します]
 #   処理: [
 #     1: Tabと上下キーの循環、左右キーで外へ出ないことを確認します
 #     2: Enterで使い、次の手番ではゲームパッドの十字キーと決定で使います
@@ -395,11 +395,11 @@ func _check_keyboard() -> void:
 	var scene: Control = opened["scene"]
 	var buttons: Array = scene.view.command_buttons
 	_check(buttons[0].has_focus(), "先頭へ初期フォーカスを置く")
-	for index in [1, 2, 3, 0]:
+	for index in [1, 2, 3, 4, 0]:
 		await _key(KEY_TAB)
-		_check(buttons[index].has_focus(), "Tabが四コマンドを循環する: %d" % index)
+		_check(buttons[index].has_focus(), "Tabが五コマンドを循環する: %d" % index)
 	await _key(KEY_UP)
-	_check(buttons[3].has_focus(), "上キーで末尾のにげるへ移る")
+	_check(buttons[4].has_focus(), "上キーで末尾のにげるへ移る")
 	await _key(KEY_DOWN)
 	_check(buttons[0].has_focus(), "下キーで末尾から先頭へ移る")
 	for code: Key in [KEY_LEFT, KEY_RIGHT]:
@@ -416,7 +416,7 @@ func _check_keyboard() -> void:
 	# 次の手番は先頭へフォーカスが戻るため、十字キーの上で末尾へ移して決定します。
 	await _pad(JOY_BUTTON_DPAD_UP)
 	await _pad(JOY_BUTTON_DPAD_UP)
-	_check(scene.view.command_buttons[2].has_focus(), "十字キーでどうぐへ移る")
+	_check(scene.view.command_buttons[3].has_focus(), "十字キーでどうぐへ移る")
 	var used: int = scene.log_lines.count(USED_LINE)
 	await _pad(JOY_BUTTON_A)
 	await _pad(JOY_BUTTON_DPAD_DOWN)
@@ -446,7 +446,7 @@ func _check_refusal(profile: String, line: String) -> void:
 		not scene.log_lines.is_empty() and scene.log_lines[-1].begins_with(line),
 		profile + ": 理由のログを出す: " + str(scene.log_lines)
 	)
-	_check(scene.view.command_buttons.size() == 4, profile + ": 入力を待つ")
+	_check(scene.view.command_buttons.size() == 5, profile + ": 入力を待つ")
 	await _press(scene, 1)
 	_check(session.snapshot()["pending"]["ticket"] != before["pending"]["ticket"], profile + ": 同じ手番で別の行動ができる")
 	scene.queue_free()
@@ -469,7 +469,7 @@ func _check_heal_failure() -> void:
 	_check(
 		scene.log_lines.has("まとめたみかんは減りましたが、回復できませんでした（action_application_failed）"), "消費後の失敗をログに残す: " + str(scene.log_lines)
 	)
-	_check(scene.view.command_buttons.size() == 4, "予約が未使用なら入力を待つ")
+	_check(scene.view.command_buttons.size() == 5, "予約が未使用なら入力を待つ")
 	scene.queue_free()
 	await process_frame
 
@@ -493,8 +493,8 @@ func _check_field() -> void:
 		var scene: Control = field.battle_scene
 		await process_frame
 		await process_frame
-		_check(scene.view.command_buttons.size() == 4, "フィールドの戦闘にどうぐを出す")
-		if scene.view.command_buttons.size() == 4:
+		_check(scene.view.command_buttons.size() == 5, "フィールドの戦闘にどうぐを出す")
+		if scene.view.command_buttons.size() == 5:
 			await _use_bundle(scene)
 			_check(scene.log_lines.has(USED_LINE), "フィールドの戦闘でみかんを使う: " + str(scene.log_lines))
 	field.queue_free()

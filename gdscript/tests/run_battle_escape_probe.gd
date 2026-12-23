@@ -291,7 +291,7 @@ func _check_scene_failure() -> void:
 	_check(events.is_empty(), "失敗は何も通知しない: " + str(events))
 	_check(int(session.snapshot()["round"]) == int(before["round"]) + 1, "手番を使い、敵の後で次のラウンドへ進む")
 	_check(session.snapshot()["pending"]["ticket"] != before["pending"]["ticket"], "新しい予約になる")
-	_check(scene.view.command_buttons.size() == 3, "次の手番も入力を待つ")
+	_check(scene.view.command_buttons.size() == 4, "次の手番も入力を待つ")
 	_check(_roll_calls > calls_before, "乱数を使う")
 	scene.queue_free()
 	await process_frame
@@ -311,17 +311,17 @@ func _check_scene_invalid() -> void:
 	var real_ticket: Dictionary = scene._ticket.duplicate(true)
 	var before: Dictionary = session.snapshot()
 	scene._ticket = {"round": 99, "slot": 0, "actor": real_ticket["actor"]}
-	await _press(scene, 2)
+	await _press(scene, 3)
 	_check(session.snapshot() == before, "不正な予約は戦闘を変えない")
 	_check(_roll_calls == 0, "不正な予約は乱数を使わない")
 	_check(events.is_empty(), "不正な予約は何も通知しない: " + str(events))
 	_check(
 		not scene.log_lines.is_empty() and scene.log_lines[-1].begins_with("こうどうできません"), "理由のログを出す: " + str(scene.log_lines)
 	)
-	_check(scene.view.command_buttons.size() == 3, "入力を待つ")
+	_check(scene.view.command_buttons.size() == 4, "入力を待つ")
 	# 本来の予約へ戻せば、同じ手番で逃げられます。
 	scene._ticket = real_ticket
-	await _press(scene, 2)
+	await _press(scene, 3)
 	_check(events == ["escaped"], "同じ手番で改めて逃げられる: " + str(events))
 	scene.queue_free()
 	await process_frame
@@ -340,20 +340,20 @@ func _check_commands() -> void:
 	var events: Array = []
 	var plain: Dictionary = await _open(0.0, null, events)
 	var names: Array = plain["scene"].view.command_buttons.map(func(button): return button.text)
-	_check(names == ["こうげき", "ぼうぎょ", "にげる"], "所持品がなくてもにげるを出す: " + str(names))
+	_check(names == ["こうげき", "ぼうぎょ", "とくぎ", "にげる"], "所持品がなくてもにげるを出す: " + str(names))
 	plain["scene"].queue_free()
 	await process_frame
 	var inventory = Inventory.new(SaveStore.new(_save_root), "default")
 	var held: Dictionary = await _open(0.0, inventory, events)
 	var held_names: Array = held["scene"].view.command_buttons.map(func(button): return button.text)
-	_check(held_names == ["こうげき", "ぼうぎょ", "どうぐ", "にげる"], "所持品があれば四つ並べる: " + str(held_names))
-	await _press(held["scene"], 2)
+	_check(held_names == ["こうげき", "ぼうぎょ", "とくぎ", "どうぐ", "にげる"], "所持品があれば五つ並べる: " + str(held_names))
+	await _press(held["scene"], 3)
 	# どうぐは道具の一覧を開くため、まとめたみかんを選んで使います。
 	await _press(held["scene"], 1)
 	_check(events.is_empty(), "どうぐは逃走にならない: " + str(events))
 	_check(held["scene"].log_lines.has("まとめたみかんを分けた。パーティのHPが回復した。"), "どうぐを使える")
-	await _press(held["scene"], 3)
-	_check(events == ["escaped"], "四番目のにげるで逃げられる: " + str(events))
+	await _press(held["scene"], 4)
+	_check(events == ["escaped"], "五番目のにげるで逃げられる: " + str(events))
 	held["scene"].queue_free()
 	await process_frame
 
