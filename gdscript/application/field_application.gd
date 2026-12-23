@@ -22,6 +22,7 @@
 #     password_session: 暗号・セッション
 #     password_view: 暗号・表示（PanelContainer）
 #     settings_session: 利用者設定の進行（読込・変更・保存・取消）（RefCounted）
+#     field_keys: 探索で使う今のキー割当。保存した時だけ入れ替えます（Dictionary）
 #     settings_panel: ゲーム中の設定画面を包む枠（PanelContainer）
 #     settings_view: 設定画面の部品（VBoxContainer）
 #     password_outcome: 暗号・結果（Dictionary）
@@ -42,6 +43,7 @@ extends Control
 const Repository = preload("res://data/content_repository.gd")
 const Session = preload("res://application/field_session.gd")
 const Keyboard = preload("res://ui/field_input.gd")
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
@@ -81,6 +83,8 @@ signal password_finished(result: Dictionary)
 var repository: RefCounted
 var session = Session.new()
 var keyboard = Keyboard.new()
+# 探索で使う今のキー割当です。保存した時だけ入れ替え、設定を取り消した時は変えません。
+var field_keys: Dictionary = KeyBindings.defaults()
 var images: RefCounted
 var blocks: Dictionary = {}
 var view: Control
@@ -131,6 +135,9 @@ func _ready() -> void:
 	# 目印の絵は起動時に1回だけ読みます。読めなければ目印なしで地図を出します。
 	marker_textures = MarkerRepository.new(content_root).load_textures()
 	_create_ui()
+	# 探索を始める時に保存済みの割当を読みます。タイトルで保存した割当を、次の探索で使うためです。
+	settings_session.settings = SettingsStore.load_settings(SettingsStore.configured_path())["settings"]
+	_sync_key_bindings()
 	blocks = repository.load_blocks()
 	if blocks.is_empty():
 		status.text = repository.last_error
@@ -220,6 +227,8 @@ func _create_ui() -> void:
 	# 設定画面の部品は縦に長いため、モーダルと同じ縦スクロールの列へ入れます。
 	var settings_column := PixelTheme.modal_column(settings_panel)
 	settings_view = SettingsView.new()
+	# ゲーム中の設定にもキー設定の入口を出します。入口は部品を作る前に決めます。
+	settings_view.keys_enabled = true
 	settings_column.add_child(settings_view)
 	settings_panel.hide()
 	settings_view.volume_changed.connect(settings_session.change_volume)
@@ -227,6 +236,8 @@ func _create_ui() -> void:
 	settings_view.reset_requested.connect(reset_field_settings)
 	settings_view.save_requested.connect(save_field_settings)
 	settings_view.cancel_requested.connect(cancel_field_settings)
+	settings_view.key_assign_requested.connect(change_field_key)
+	settings_view.keys_reset_requested.connect(reset_field_keys)
 	chrome.settings_requested.connect(open_settings)
 	# 頼みごとの選択は会話の共通通知で届くため、待っている頼みごとと結びつけて処理します。
 	chrome.choice_selected.connect(_on_request_choice)
@@ -433,12 +444,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo or session.world.is_empty():
 		return
-	match event.physical_keycode:
-		KEY_F5:
+	# 保存・読込・調べるは、利用者の割り当てたキーで判定します。Enterと Space は調べるとして常に使えます。
+	match KeyBindings.action_for(field_keys, event.physical_keycode):
+		"save":
 			save_current_position()
-		KEY_F9:
+		"load":
 			load_saved_position()
-		KEY_ENTER, KEY_SPACE, KEY_E:
+		"interact":
 			_handle_interaction(session.interact())
 		_:
 			return
@@ -472,7 +484,7 @@ func _input(event: InputEvent) -> void:
 				chrome.close_menu()
 				keyboard.reset()
 				get_viewport().set_input_as_handled()
-			elif event.physical_keycode in [KEY_F5, KEY_F6, KEY_F9]:
+			elif _is_field_shortcut(event):
 				get_viewport().set_input_as_handled()
 		return
 	if password_session.active:
@@ -480,15 +492,18 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if settings_panel.visible:
-		# 設定画面では、Escを「やめる」と同じ取消にし、F5・F6・F9と左右キーの音量変更以外は背面へ渡しません。
+		# 設定画面では、キー待ちとキー設定の一覧を先に処理し、Escは一段ずつ戻します（待ち、一覧、設定の順）。
+		# 設定の取消しはEscの最後の段だけです。保存・読込・仲間一覧の割当キーは背面へ渡しません。
 		# Tab・Enter・Spaceは渡したままにして、枠内のボタンの操作を生かします。
 		if event is InputEventKey and event.pressed:
-			if event.physical_keycode == KEY_ESCAPE:
+			if settings_view.handle_key(event):
+				get_viewport().set_input_as_handled()
+			elif event.physical_keycode == KEY_ESCAPE:
 				# キーリピートのEscでは閉じず、入力だけ処理済みにします（二重に閉じないため）。
 				if not event.echo:
 					cancel_field_settings()
 				get_viewport().set_input_as_handled()
-			elif event.physical_keycode in [KEY_F5, KEY_F6, KEY_F9] or settings_view.handle_key(event):
+			elif _is_field_shortcut(event):
 				get_viewport().set_input_as_handled()
 		return
 	if inventory_view.visible:
@@ -564,8 +579,14 @@ func _input(event: InputEvent) -> void:
 				return  # Native ItemList/Button/Tab keyboard handling.
 		get_viewport().set_input_as_handled()
 		return
-	# 選択肢の表示中は、台帳を開く操作を背面へ渡しません。
-	if event.physical_keycode == KEY_F6 and not event.echo and not chrome.choices_open():
+	# 仲間一覧を開くキーは利用者の割当で決めます。一覧の中のF6は、閉じるキーとして今のまま残します。
+	# 選択肢の表示中は、台帳を開く・閉じる操作を背面へ渡しません。
+	var roster_toggle := false
+	if roster_view.visible:
+		roster_toggle = event.physical_keycode == KEY_F6
+	else:
+		roster_toggle = KeyBindings.action_for(field_keys, event.physical_keycode) == "roster"
+	if roster_toggle and not event.echo and not chrome.choices_open():
 		if roster_view.visible:
 			roster_view.hide()
 		else:
@@ -690,6 +711,8 @@ func save_field_settings() -> bool:
 	if not saved["ok"]:
 		settings_view.show_status(str(saved["message"]))
 		return false
+	# 保存できた時だけ、探索のキーを新しい割当へ入れ替えます。
+	_sync_key_bindings()
 	settings_view.show_notice("")
 	close_settings()
 	return true
@@ -725,6 +748,68 @@ func reset_field_settings() -> void:
 	settings_session.reset()
 	settings_view.show_settings(settings_session.settings)
 	settings_view.show_status("")
+
+
+# {
+#   責務: [_sync_key_bindings: 設定の今のキー割当を、探索の判定と説明文へ反映します。保存した時と探索を始める時に呼びます]
+#   処理: [
+#     1: 設定の今のキー割当を複製して、探索で使う割当として覚えます
+#     2: 移動の判定と、メニューの説明文へ同じ割当を渡します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _sync_key_bindings() -> void:
+	field_keys = settings_session.keys()
+	keyboard.set_bindings(field_keys)
+	chrome.set_key_bindings(field_keys)
+
+
+# {
+#   責務: [change_field_key: 設定画面で選んだ操作に新しいキーを割り当てます。使えないキーは拒否し、重なる時は入れ替えます。探索へは保存するまで反映しません]
+#   処理: [
+#     1: 割り当ての変更を設定の進行へ任せ、結果を一覧へ出します
+#   ]
+#   引数: [
+#     action: 割り当てる操作ID（String）
+#     keycode: 押された物理キー（int）
+#   ]
+#   戻り値: [result: 割り当てられた時はtrue（bool）]
+# }
+func change_field_key(action: String, keycode: int) -> bool:
+	if not settings_panel.visible:
+		return false
+	var changed: Dictionary = settings_session.change_key(action, keycode)
+	settings_view.show_keys_result(settings_session.keys(), str(changed["message"]))
+	return bool(changed["ok"])
+
+
+# {
+#   責務: [reset_field_keys: キー割当を、はじめのキーへ戻します。音量と画面は変えず、保存もしません。探索へは保存するまで反映しません]
+#   処理: [
+#     1: 設定の進行でキー割当を既定へ戻し、一覧へ結果を出します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func reset_field_keys() -> void:
+	if not settings_panel.visible:
+		return
+	settings_session.reset_keys()
+	settings_view.show_keys_result(settings_session.keys(), "キーをはじめの割当に戻しました。保存するまで探索のキーは変わりません。")
+
+
+# {
+#   責務: [_is_field_shortcut: 探索の保存・読込・仲間一覧に割り当てたキーかを判定します。設定やメニューを開いている間に背面へ渡さないために使います]
+#   処理: [
+#     1: 押されたキーの操作を、探索で使う今の割当から調べます
+#     2: 保存・読込・仲間一覧のどれかなら真を返します
+#   ]
+#   引数: [event: 押されたキーの入力（InputEventKey）]
+#   戻り値: [result: 探索のショートカットならtrue（bool）]
+# }
+func _is_field_shortcut(event: InputEventKey) -> bool:
+	return KeyBindings.action_for(field_keys, event.physical_keycode) in ["save", "load", "roster"]
 
 
 # {

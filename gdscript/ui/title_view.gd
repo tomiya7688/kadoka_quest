@@ -38,6 +38,8 @@ signal settings_screen_changed(screen: String)
 signal settings_save_requested
 signal settings_cancel_requested
 signal settings_reset_requested
+signal settings_key_assign_requested(action: String, keycode: int)
+signal settings_keys_reset_requested
 var logo: Label
 var home: PanelContainer
 var profiles: PanelContainer
@@ -253,8 +255,8 @@ func _build_recovery() -> void:
 # {
 #   責務: [_build_settings: 設定画面を中央の枠に作り、設定部品の通知を設定画面の要求シグナルへ中継します]
 #   処理: [
-#     1: 幅520の枠を作り、設定部品を入れます
-#     2: 音量・画面の変更、保存・既定値・やめるの通知を、同じ名前の要求シグナルへ接続します
+#     1: 幅520の枠を作り、キー設定の入口を持つ設定部品を入れます（タイトルだけが入口を出します）
+#     2: 音量・画面の変更、保存・既定値・やめ、キー割当の変更と既定への要求を、同じ名前の要求シグナルへ接続します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
@@ -262,6 +264,8 @@ func _build_recovery() -> void:
 func _build_settings() -> void:
 	settings_panel = _centered_panel(520, 0)
 	settings_view = SettingsView.new()
+	# 入口は部品が作られる前に決めます。ゲーム中の設定は別の接続を後で行うため、ここでは出しません。
+	settings_view.keys_enabled = true
 	settings_panel.add_child(settings_view)
 	# 設定部品の通知はタイトル画面の要求として外へ渡します。部品はファイルや音声に直接触れないためです。
 	settings_view.volume_changed.connect(settings_volume_changed.emit)
@@ -269,6 +273,8 @@ func _build_settings() -> void:
 	settings_view.save_requested.connect(settings_save_requested.emit)
 	settings_view.cancel_requested.connect(settings_cancel_requested.emit)
 	settings_view.reset_requested.connect(settings_reset_requested.emit)
+	settings_view.key_assign_requested.connect(settings_key_assign_requested.emit)
+	settings_view.keys_reset_requested.connect(settings_keys_reset_requested.emit)
 
 
 # {
@@ -421,11 +427,14 @@ func request_new() -> void:
 # }
 func handle_key(event: InputEventKey) -> bool:
 	if page == "settings":
+		# 先に設定部品へ渡します。キー一覧を開いている時やキー待ちの時は、Escもそこで処理されるため、やめるにはなりません。
+		if settings_view.handle_key(event):
+			return true
 		# 設定を元に戻すのは申込み先（アプリケーション）の仕事なので、ここではやめるの要求だけを出します。
 		if event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 			settings_cancel_requested.emit()
 			return true
-		return settings_view.handle_key(event)
+		return false
 	if not event.pressed or event.echo or event.physical_keycode != KEY_ESCAPE or page == "home":
 		return false
 	# 壊れたセーブの確認は一覧から開いたものなので、Escも一覧へ戻します。

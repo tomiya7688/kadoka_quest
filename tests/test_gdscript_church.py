@@ -1,4 +1,5 @@
 """Private real-Scene checkpoint saves, Python compatibility, refusal and readback safety."""
+
 # {
 #   責務: [test_gdscript_church: Private real-Scene checkpoint saves, Python compatibility, refusal and readback safety.]
 #   フィールド: []
@@ -86,17 +87,40 @@ class GDScriptChurchTests(unittest.TestCase):
     #   戻り値: [result: gdscript・教会・testsのseedを求めるための結果（dict）]
     # }
     def seed(self, **changes) -> dict:
-        state = {"schema_version": 1, "map_id": "starting_town",
-                 "player": {"x": 18, "y": 14, "direction": "left", "custom": "keep"},
-                 "current_party": ["old", None, "missing", None], "flags": {"mod_flag": "keep"},
-                 "revive_point": {"map_id": "ghost_home", "x": 17, "y": 8, "name": "以前の場所", "mod": True},
-                 "mod_state": {"unknown": [3, "値", True]}}
+        state = {
+            "schema_version": 1,
+            "map_id": "starting_town",
+            "player": {"x": 18, "y": 14, "direction": "left", "custom": "keep"},
+            "current_party": ["old", None, "missing", None],
+            "flags": {"mod_flag": "keep"},
+            "revive_point": {"map_id": "ghost_home", "x": 17, "y": 8, "name": "以前の場所", "mod": True},
+            "mod_state": {"unknown": [3, "値", True]},
+        }
         state.update(changes)
         self.write("state.json", state)
-        self.write("monsters/old/monster.json", {"schema_version": 1, "id": "old", "species_id": "maru",
-                   "name": "昔からのまる", "level": 77, "plus_choices": ["maru_hp"], "equipment_id": None})
-        self.write("monsters/old/ai.json", {"schema_version": 1, "profile": "normal", "battles": 71,
-                   "actions": 222, "action_preferences": {"attack": 0.72}, "mod_ai": [1, 2]})
+        self.write(
+            "monsters/old/monster.json",
+            {
+                "schema_version": 1,
+                "id": "old",
+                "species_id": "maru",
+                "name": "昔からのまる",
+                "level": 77,
+                "plus_choices": ["maru_hp"],
+                "equipment_id": None,
+            },
+        )
+        self.write(
+            "monsters/old/ai.json",
+            {
+                "schema_version": 1,
+                "profile": "normal",
+                "battles": 71,
+                "actions": 222,
+                "action_preferences": {"attack": 0.72},
+                "mod_ai": [1, 2],
+            },
+        )
         self.write("items/items.json", {"schema_version": 1, "items": {"orange": 9}, "mod_item": "keep"})
         self.write("parties/custom.json", {"schema_version": 1, "name": "保存済み", "members": ["old"]})
         self.write("meta.json", {"schema_version": 1, "name": self.name, "mod_meta": "keep"})
@@ -109,8 +133,11 @@ class GDScriptChurchTests(unittest.TestCase):
     #   戻り値: [result: gdscript・教会・testsのfilesを求めるための結果（dict）]
     # }
     def files(self) -> dict:
-        return {str(path.relative_to(self.content)): path.read_bytes() for path in self.content.rglob("*")
-                if path.is_file() and path.parts[len(self.content.parts)] in {"data", "assets", "saves"}}
+        return {
+            str(path.relative_to(self.content)): path.read_bytes()
+            for path in self.content.rglob("*")
+            if path.is_file() and path.parts[len(self.content.parts)] in {"data", "assets", "saves"}
+        }
 
     # {
     #   責務: [state: gdscript・教会・testsの状態を求める]
@@ -133,15 +160,37 @@ class GDScriptChurchTests(unittest.TestCase):
     # }
     def probe(self, actions: list | None = None, cases: list | None = None) -> list:
         fixture = self.content / "request.json"
-        fixture.write_text(json.dumps({"cases": cases} if cases is not None else {"actions": actions or []},
-                                      ensure_ascii=False), encoding="utf-8")
-        environment = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content),
-                           KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"), KADOKA_GDSCRIPT_SAVE_NAME=self.name,
-                           KADOKA_SAVE_DIR=str(self.content / "python-never"))
-        result = subprocess.run([str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
-                                 "res://tests/run_church_probe.gd", "--", str(fixture)], cwd=self.content,
-                                env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                timeout=60, check=False)
+        fixture.write_text(
+            json.dumps({"cases": cases} if cases is not None else {"actions": actions or []}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        environment = dict(
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"),
+            KADOKA_GDSCRIPT_SAVE_NAME=self.name,
+            KADOKA_SAVE_DIR=str(self.content / "python-never"),
+        )
+        result = subprocess.run(
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_church_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1500:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
         for line in result.stdout.splitlines():
@@ -180,14 +229,27 @@ class GDScriptChurchTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_pure_point_types_one_key_plan_and_input_preservation(self) -> None:
-        cases = [{"point": TOWN, "state": {"unknown": [1], "revive_point": TOWN}},
-                 {"point": dict(VILLAGE, x=14.0, extra={"keep": True}), "state": {"player": {"x": 2}}}]
-        invalid = [None, [], "point", True, {}, *[
-            dict(TOWN, **{key: value}) for key, values in {
-                "map_id": [None, 1, ""], "name": [None, 1, "", "  "],
-                "x": [None, True, "18", 1.5, []], "y": [None, False, "11", 1.5, {}],
-            }.items() for value in values
-        ]]
+        cases = [
+            {"point": TOWN, "state": {"unknown": [1], "revive_point": TOWN}},
+            {"point": dict(VILLAGE, x=14.0, extra={"keep": True}), "state": {"player": {"x": 2}}},
+        ]
+        invalid = [
+            None,
+            [],
+            "point",
+            True,
+            {},
+            *[
+                dict(TOWN, **{key: value})
+                for key, values in {
+                    "map_id": [None, 1, ""],
+                    "name": [None, 1, "", "  "],
+                    "x": [None, True, "18", 1.5, []],
+                    "y": [None, False, "11", 1.5, {}],
+                }.items()
+                for value in values
+            ],
+        ]
         cases.extend({"point": point, "state": {"unknown": [1]}} for point in invalid)
         result = self.probe(cases=cases)
         for index, (case, observation) in enumerate(zip(cases, result)):
@@ -232,9 +294,15 @@ class GDScriptChurchTests(unittest.TestCase):
     # }
     def test_two_canonical_churches_same_noop_and_no_teleport(self) -> None:
         baseline = self.seed()
-        result = self.probe([OPEN, KEY,
-                             {"kind": "open", "map_id": "rokuta_village", "entry": {"x": 14, "y": 9, "direction": "back"}},
-                             KEY, KEY])
+        result = self.probe(
+            [
+                OPEN,
+                KEY,
+                {"kind": "open", "map_id": "rokuta_village", "entry": {"x": 14, "y": 9, "direction": "back"}},
+                KEY,
+                KEY,
+            ]
+        )
         self.assertEqual(result[2]["result"]["point"], TOWN)
         self.assertEqual(result[4]["result"]["point"], VILLAGE)
         self.assertTrue(result[4]["result"]["saved"])
@@ -277,7 +345,7 @@ class GDScriptChurchTests(unittest.TestCase):
         before = self.files()
         result = self.probe([OPEN, KEY])[-1]
         self.assertFalse(result["result"]["ok"])
-        self.assertIn("先にF5", result["status"])
+        self.assertIn("先にメニューの保存", result["status"])
         self.assertFalse(self.profile.exists())
         self.assert_files_kept(before)
 
@@ -289,9 +357,20 @@ class GDScriptChurchTests(unittest.TestCase):
     # }
     def test_missing_malformed_unsafe_out_of_range_or_blocked_revive_refuses(self) -> None:
         self.seed()
-        points = [None, {}, dict(TOWN, map_id="../escape"), dict(TOWN, map_id="missing_map"),
-                  dict(TOWN, x=True), dict(TOWN, y="11"), dict(TOWN, x=1.5), dict(TOWN, name=None),
-                  dict(TOWN, x=-1), dict(TOWN, x=999), dict(TOWN, x=0, y=0), dict(TOWN, x=25, y=14)]
+        points = [
+            None,
+            {},
+            dict(TOWN, map_id="../escape"),
+            dict(TOWN, map_id="missing_map"),
+            dict(TOWN, x=True),
+            dict(TOWN, y="11"),
+            dict(TOWN, x=1.5),
+            dict(TOWN, name=None),
+            dict(TOWN, x=-1),
+            dict(TOWN, x=999),
+            dict(TOWN, x=0, y=0),
+            dict(TOWN, x=25, y=14),
+        ]
         before = self.files()
         result = self.probe([{"kind": "register", "revive": point} for point in points])
         for observation in result[1:]:
@@ -309,8 +388,15 @@ class GDScriptChurchTests(unittest.TestCase):
         self.seed()
         path = self.content / "data/maps/rokuta_village/map.json"
         original = json.loads(path.read_text(encoding="utf-8"))
-        mutations = [{"id": "wrong"}, {"width": True}, {"height": "24"}, {"events": {}},
-                     {"events": ["bad"]}, {"events": [{"x": "14", "y": 10}]}, {"tiles": []}]
+        mutations = [
+            {"id": "wrong"},
+            {"width": True},
+            {"height": "24"},
+            {"events": {}},
+            {"events": ["bad"]},
+            {"events": [{"x": "14", "y": 10}]},
+            {"tiles": []},
+        ]
         broken_tile = copy.deepcopy(original["tiles"])
         broken_tile[10][14] = "missing_block"
         mutations.append({"tiles": broken_tile})
@@ -362,8 +448,13 @@ class GDScriptChurchTests(unittest.TestCase):
     # }
     def test_external_change_after_begin_is_kept_and_retry_uses_latest(self) -> None:
         baseline = self.seed()
-        result = self.probe([{"kind": "begin", "revive": TOWN},
-                             {"kind": "change_state", "changes": {"external_update": "kept"}}, {"kind": "commit"}])
+        result = self.probe(
+            [
+                {"kind": "begin", "revive": TOWN},
+                {"kind": "change_state", "changes": {"external_update": "kept"}},
+                {"kind": "commit"},
+            ]
+        )
         self.assertEqual(result[-1]["outcome"]["error"], "changed")
         self.assertEqual(self.state(), dict(baseline, external_update="kept"))
         result = self.probe([OPEN, KEY])[-1]["result"]
@@ -432,8 +523,13 @@ class GDScriptChurchTests(unittest.TestCase):
         path = self.profile / "state.json"
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateFileW.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-            ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
         ]
         kernel.CreateFileW.restype = ctypes.c_void_p
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -470,8 +566,9 @@ class GDScriptChurchTests(unittest.TestCase):
         self.seed()
         target = self.profile
         self.name = "linked"
-        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(self.profile), str(target)],
-                                capture_output=True, timeout=10, check=False)
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(self.profile), str(target)], capture_output=True, timeout=10, check=False
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         # The setup-created alias is included in the baseline; it is not a game write.
         before = self.files()

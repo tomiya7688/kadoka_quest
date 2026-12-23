@@ -22,6 +22,7 @@
 | Godot版のセーブ整合性の検査（開発者用） | [GDScriptセーブ整合性検査設計.md](GDScriptセーブ整合性検査設計.md) |
 | Godot版の利用者設定（音量・画面の保存） | [GDScript設定保存設計.md](GDScript設定保存設計.md) |
 | Godot版の設定画面 | [GDScript設定画面設計.md](GDScript設定画面設計.md) |
+| Godot版のキー設定 | [GDScriptキー設定設計.md](GDScriptキー設定設計.md) |
 | 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |
 | Godot版の頼みごとと報酬 | [GDScript頼みごと設計.md](GDScript頼みごと設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |

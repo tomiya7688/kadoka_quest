@@ -204,6 +204,44 @@ func reset_settings() -> void:
 
 
 # {
+#   責務: [change_key: 設定画面でキーの割当を変え、結果（入れ替え・拒否の理由）を一覧に出します。保存はしません]
+#   処理: [
+#     1: フィールドへ切替済みなら何もしません
+#     2: キー割当の変更と入れ替えを設定の進行へ任せます
+#     3: 変更後の割当と結果の文を設定画面に出します
+#   ]
+#   引数: [
+#     action: 割り当てる操作ID（String）
+#     keycode: 押された物理キー（int）
+#   ]
+#   戻り値: [result: 割り当てた場合はtrue（bool）]
+# }
+func change_key(action: String, keycode: int) -> bool:
+	if field != null:
+		return false
+	var result: Dictionary = settings_session.change_key(action, keycode)
+	view.settings_view.show_keys_result(settings_session.keys(), str(result["message"]))
+	return result["ok"]
+
+
+# {
+#   責務: [reset_keys: キーの割当を、はじめのキーへ戻して一覧に出します。保存はしません]
+#   処理: [
+#     1: フィールドへ切替済みなら何もしません
+#     2: キー割当を既定へ戻す処理を設定の進行へ任せます
+#     3: 既定の割当を一覧に出し、保存するまでファイルは変わらないことを知らせます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func reset_keys() -> void:
+	if field != null:
+		return
+	settings_session.reset_keys()
+	view.settings_view.show_keys_result(settings_session.keys(), "キーをはじめの割当に戻しました。保存するまでファイルは変わりません。")
+
+
+# {
 #   責務: [_build_view: 共通の白黒テーマでタイトル画面を作り、再開・新規開始・復旧・終了・設定の要求をこのアプリケーションへ接続します]
 #   処理: [
 #     1: ウィンドウの最小寸法と、ピクセルフォント・最近傍補間のテーマを設定します
@@ -230,6 +268,8 @@ func _build_view() -> void:
 	view.settings_save_requested.connect(save_from_view)
 	view.settings_cancel_requested.connect(cancel_settings)
 	view.settings_reset_requested.connect(reset_settings)
+	view.settings_key_assign_requested.connect(change_key)
+	view.settings_keys_reset_requested.connect(reset_keys)
 
 
 # {

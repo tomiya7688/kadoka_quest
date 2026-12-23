@@ -30,7 +30,7 @@ func _init(field_persistence: RefCounted) -> void:
 func begin() -> Dictionary:
 	var loaded: Dictionary = persistence.load_position()
 	if not loaded["ok"] and loaded.get("error") == "not_found":
-		loaded["message"] = "セーブがありません。先にF5で保存してから、あいことばを入力し直してください。"
+		loaded["message"] = "セーブがありません。先にメニューの保存を行ってから、あいことばを入力し直してください。"
 	return loaded
 
 
@@ -90,8 +90,9 @@ func _prepare_records(missing: Array) -> Dictionary:
 		var valid := Policy.validate_species(species, id)
 		if not valid["ok"]:
 			return valid
-		var record := Records.create_record("monster_" + Crypto.new().generate_random_bytes(6).hex_encode(), species,
-			"", 1, "ghost_home_password")
+		var record := Records.create_record(
+			"monster_" + Crypto.new().generate_random_bytes(6).hex_encode(), species, "", 1, "ghost_home_password"
+		)
 		var rebuilt: Dictionary = reconstruction.rebuild(record["monster"])
 		if not rebuilt["ok"]:
 			return rebuilt
@@ -135,8 +136,14 @@ func _commit_flag(request: Dictionary, state: Dictionary, created: Array) -> Dic
 	var names: PackedStringArray = []
 	for record: Dictionary in created:
 		names.append(record["name"])
-	return {"ok": true, "complete": true, "created": created, "flag_saved": saved, "partial": false,
-		"message": "へいわなすみか。" + (" 牧場に " + "・".join(names) + " が増えました。" if not names.is_empty() else " 2匹とも既にいます。")}
+	return {
+		"ok": true,
+		"complete": true,
+		"created": created,
+		"flag_saved": saved,
+		"partial": false,
+		"message": "へいわなすみか。" + (" 牧場に " + "・".join(names) + " が増えました。" if not names.is_empty() else " 2匹とも既にいます。")
+	}
 
 
 # {
@@ -204,5 +211,13 @@ static func _failure(reason: Dictionary, created: Array, saved: bool, stage: Str
 	var message := "取得を完了できません: " + str(reason.get("message", "理由不明"))
 	if partial:
 		message += " 部分保存あり（追加個体%d体、フラグ保存%s）。削除せず保持しました。再入力で不足分だけ再試行します。" % [created.size(), str(saved)]
-	return {"ok": false, "complete": false, "error": reason.get("error", "acquisition_failed"), "stage": stage,
-		"created": created.duplicate(true), "flag_saved": saved, "partial": partial, "message": message}
+	return {
+		"ok": false,
+		"complete": false,
+		"error": reason.get("error", "acquisition_failed"),
+		"stage": stage,
+		"created": created.duplicate(true),
+		"flag_saved": saved,
+		"partial": partial,
+		"message": message
+	}

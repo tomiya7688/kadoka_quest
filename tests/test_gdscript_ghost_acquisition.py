@@ -1,4 +1,5 @@
 """Actual spring Scene acquisition, Python output compatibility and safe partial retry."""
+
 # {
 #   責務: [test_gdscript_ghost_acquisition: Actual spring Scene acquisition, Python output compatibility and safe partial retry.]
 #   フィールド: []
@@ -90,11 +91,15 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     #   戻り値: [result: gdscript・おばけ・acquisition・testsのseedを求めるための結果（dict）]
     # }
     def seed(self, **changes) -> dict:
-        state = {"schema_version": 1, "map_id": "ghost_home", "player": {"x": 17, "y": 8, "direction": "back"},
-                 "flags": {"story_complete": False, "ghost_entrance_open": False, "mod_flag": "keep"},
-                 "current_party": ["hero_01", None, "missing", None],
-                 "revive_point": {"map_id": "starting_town", "x": 18, "y": 11, "custom": "keep"},
-                 "mod_state": {"unknown": [3, "値", True]}}
+        state = {
+            "schema_version": 1,
+            "map_id": "ghost_home",
+            "player": {"x": 17, "y": 8, "direction": "back"},
+            "flags": {"story_complete": False, "ghost_entrance_open": False, "mod_flag": "keep"},
+            "current_party": ["hero_01", None, "missing", None],
+            "revive_point": {"map_id": "starting_town", "x": 18, "y": 11, "custom": "keep"},
+            "mod_state": {"unknown": [3, "値", True]},
+        }
         state.update(changes)
         self.write("state.json", state)
         self.write("items/items.json", {"schema_version": 1, "items": {"orange": 9}, "mod_item": "keep"})
@@ -119,8 +124,9 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
         store = MonsterStore(self.profile / "monsters", repository)
         record = store.create(species, monster_id=id)
         record.monster.update(changes)
-        record.ai.update(battles=71, actions=222, tactic="careful", mod_ai={"keep": [1, 2]},
-                         action_preferences={"attack": 0.72})
+        record.ai.update(
+            battles=71, actions=222, tactic="careful", mod_ai={"keep": [1, 2]}, action_preferences={"attack": 0.72}
+        )
         store.save(record)
 
     # {
@@ -134,8 +140,11 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     # }
     def files(self, parent: Path | None = None) -> dict:
         root = parent or self.content
-        return {str(path.relative_to(root)): path.read_bytes() for path in root.rglob("*") if path.is_file()
-                and (root != self.content or path.parts[len(root.parts)] in {"data", "assets", "saves"})}
+        return {
+            str(path.relative_to(root)): path.read_bytes()
+            for path in root.rglob("*")
+            if path.is_file() and (root != self.content or path.parts[len(root.parts)] in {"data", "assets", "saves"})
+        }
 
     # {
     #   責務: [state: gdscript・おばけ・acquisition・testsの状態を求める]
@@ -158,13 +167,33 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     def probe(self, actions: list) -> list:
         fixture = self.content / "request.json"
         fixture.write_text(json.dumps({"scene": True, "actions": actions}, ensure_ascii=False), encoding="utf-8")
-        environment = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content),
-                           KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"), KADOKA_GDSCRIPT_SAVE_NAME=self.name,
-                           KADOKA_SAVE_DIR=str(self.content / "python-never"))
-        result = subprocess.run([str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
-                                 "res://tests/run_password_probe.gd", "--", str(fixture)], cwd=self.content,
-                                env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                timeout=60, check=False)
+        environment = dict(
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"),
+            KADOKA_GDSCRIPT_SAVE_NAME=self.name,
+            KADOKA_SAVE_DIR=str(self.content / "python-never"),
+        )
+        result = subprocess.run(
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_password_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
         for line in result.stdout.splitlines():
@@ -201,8 +230,14 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
                 self.name = f"組{index}"
                 baseline = self.seed(map_id="starting_town", player={"x": 18, "y": 14, "direction": "left"})
                 for species in existing:
-                    self.record(species + "_old", species, name="昔からの" + species, level=77,
-                                plus_choices=[species + "_hp"], mod_record={"keep": True})
+                    self.record(
+                        species + "_old",
+                        species,
+                        name="昔からの" + species,
+                        level=77,
+                        plus_choices=[species + "_hp"],
+                        mod_record={"keep": True},
+                    )
                 before = self.files()
                 result = self.probe(OPEN + MATCH + [{"kind": "key", "key": "F6"}])
                 acquired = result[3]["acquisition"]
@@ -228,8 +263,7 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
                 game.progress_session = ProgressSession(copy.deepcopy(baseline))
                 game.field_progress = FieldProgressStore(StateStore(python_root / "state.json"))
                 game.reacquire_ghosts()
-                expected_new = {r.species_id: r for r in python_monsters.list_records()
-                                if not r.monster_id.endswith("_old")}
+                expected_new = {r.species_id: r for r in python_monsters.list_records() if not r.monster_id.endswith("_old")}
                 python_read = MonsterStore(self.profile / "monsters", GameRepository(self.content / "data"))
                 self.assertEqual(len(python_read.list_records()), 3)
                 for created in acquired["created"]:
@@ -259,12 +293,13 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     def test_cancel_mismatch_and_missing_save_do_not_write_or_fake_acquisition(self) -> None:
         missing = self.probe(OPEN + MATCH)[-1]
         self.assertFalse(missing["acquisition"]["ok"])
-        self.assertIn("先にF5", missing["status"])
+        self.assertIn("先にメニューの保存", missing["status"])
         self.assertFalse((self.content / "saves").exists())
         self.seed()
         before = self.files()
-        result = self.probe(OPEN + [{"kind": "type", "value": "あ" * 7}, {"kind": "key", "key": "Enter"},
-                                    {"kind": "key", "key": "Escape"}])
+        result = self.probe(
+            OPEN + [{"kind": "type", "value": "あ" * 7}, {"kind": "key", "key": "Enter"}, {"kind": "key", "key": "Escape"}]
+        )
         self.assertEqual(result[-1]["acquisition"], {})
         self.assertEqual(self.files(), before)
         self.assertFalse((self.content / "python-never").exists())
@@ -346,8 +381,13 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
         state_bytes = (self.profile / "state.json").read_bytes()
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateFileW.argtypes = [
-            ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-            ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
         ]
         kernel.CreateFileW.restype = ctypes.c_void_p
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -405,9 +445,15 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_broken_new_species_stats_skills_or_plus_validate_all_before_any_publication(self) -> None:
-        cases = [("species", {"id": "wrong"}), ("species", {"display_name": ""}),
-                 ("species", {"ai_profile": 3}), ("species", {"schema_version": 99}),
-                 ("stats", {"levels": {}}), ("skills", {"learnset": "bad"}), ("plus", {"schema_version": 99})]
+        cases = [
+            ("species", {"id": "wrong"}),
+            ("species", {"display_name": ""}),
+            ("species", {"ai_profile": 3}),
+            ("species", {"schema_version": 99}),
+            ("stats", {"levels": {}}),
+            ("skills", {"learnset": "bad"}),
+            ("plus", {"schema_version": 99}),
+        ]
         for index, (document, changes) in enumerate(cases):
             with self.subTest(document=document, changes=changes):
                 self.name = f"定義{index}"

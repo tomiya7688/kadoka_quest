@@ -16,7 +16,17 @@ import pytest
 
 from test_gdscript_bootstrap import GODOT, ROOT
 
-DEFAULTS = {"volume": 100, "screen": "window"}
+DEFAULT_KEYS = {
+    "move_up": "W",
+    "move_down": "S",
+    "move_left": "A",
+    "move_right": "D",
+    "interact": "E",
+    "save": "F5",
+    "load": "F9",
+    "roster": "F6",
+}
+DEFAULTS = {"volume": 100, "screen": "window", "keys": DEFAULT_KEYS}
 JOURNEY_STEPS = [
     "メニューから開く（設定ファイル無し）",
     "左キーで音量を変え、全画面にする（まだ保存しない）",
@@ -122,7 +132,11 @@ def test_journey_saves_in_game_and_restores_on_cancel(tmp_path):
     settings_path.parent.mkdir(parents=True)
     code, payload = run_probe("journey", tmp_path, settings_path)
     assert_completed(code, payload, JOURNEY_STEPS)
-    assert json.loads(settings_path.read_text(encoding="utf-8")) == {"volume": 95, "screen": "fullscreen"}
+    assert json.loads(settings_path.read_text(encoding="utf-8")) == {
+        "volume": 95,
+        "screen": "fullscreen",
+        "keys": DEFAULT_KEYS,
+    }
 
 
 # {

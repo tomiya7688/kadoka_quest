@@ -13,6 +13,7 @@ extends RefCounted
 
 const SettingsStore = preload("res://data/settings_store.gd")
 const SettingsContract = preload("res://engine/settings_contract.gd")
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const LOAD_NOTICE := "設定を読めなかったため、はじめの設定を使っています"
 var settings: Dictionary = SettingsContract.defaults()
 var snapshot: Dictionary = {}
@@ -163,14 +164,66 @@ func cancel() -> void:
 
 
 # {
-#   責務: [reset: 既定の設定（音量100・ウィンドウ）へ戻して反映します。保存はしません]
+#   責務: [reset: 既定の音量（100）と画面（ウィンドウ）へ戻して反映します。キー割当は変えません（キーは「キーをはじめに戻す」で別に戻すため）。保存はしません]
 #   処理: [
-#     1: 既定値を現在の設定にします
+#     1: 既定の音量と画面を、現在の設定の複製へ入れます。キー割当はそのまま残します
 #     2: 音量と画面を反映します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
 func reset() -> void:
-	settings = SettingsContract.defaults()
+	var defaults := SettingsContract.defaults()
+	settings = settings.duplicate(true)
+	settings["volume"] = defaults["volume"]
+	settings["screen"] = defaults["screen"]
+	apply()
+
+
+# {
+#   責務: [keys: 現在の設定のキー割当を複製して返します。表示や画面の操作へ渡すための窓口です]
+#   処理: [
+#     1: 現在の設定からキー割当を取り出し、複製して返します
+#   ]
+#   引数: []
+#   戻り値: [result: 操作IDからキー名への辞書（Dictionary）]
+# }
+func keys() -> Dictionary:
+	return settings["keys"].duplicate(true)
+
+
+# {
+#   責務: [change_key: 操作に新しいキーを割り当てます。使えないキーは拒否し、重なる時は入れ替えます。保存はしません]
+#   処理: [
+#     1: キー割当の検査と入れ替えを key_bindings.gd へ任せます
+#     2: 成功した時だけ、設定の複製のキー割当を置き換えて反映します
+#     3: 結果（成否・入れ替えた相手・説明の文）を呼出元へ返します
+#   ]
+#   引数: [
+#     action: 割り当てる操作ID（String）
+#     keycode: 押された物理キー（int）
+#   ]
+#   戻り値: [result: ok（成功したか、bool）、swapped（入れ替えた相手の操作ID、String）、message（利用者へ見せる文、String）を持つDictionary]
+# }
+func change_key(action: String, keycode: int) -> Dictionary:
+	var assigned: Dictionary = KeyBindings.assign(settings["keys"], action, keycode)
+	if assigned["ok"]:
+		settings = settings.duplicate(true)
+		settings["keys"] = assigned["bindings"]
+		apply()
+	return {"ok": assigned["ok"], "swapped": assigned["swapped"], "message": assigned["message"]}
+
+
+# {
+#   責務: [reset_keys: キー割当を、はじめのキーへ戻して反映します。音量と画面は変えず、保存もしません]
+#   処理: [
+#     1: 設定の複製のキー割当を既定値にします
+#     2: 反映します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func reset_keys() -> void:
+	settings = settings.duplicate(true)
+	settings["keys"] = KeyBindings.defaults()
 	apply()
