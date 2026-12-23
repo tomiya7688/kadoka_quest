@@ -42,6 +42,7 @@
 | `message` | `sign`（看板） |
 | `inn` / `shop` / `church` | 同じ名前の絵 |
 | `password_spring` | `spring`（泉） |
+| `request` | `person`（人） |
 | `open_manager` | `ledger`（台帳） |
 | `transition` | 出口の矢印 |
 | そのほか | `unknown`（疑問符） |
@@ -54,7 +55,7 @@
 
 ## 取得済みの表示
 
-入手の定義が `type: "give_item"` かつ `once` が真のイベントは、所持品の `claimed_events` に `<マップID>/<イベントID>` があれば取得済みです。入手の定義は、単独の `give_item` イベントなら自身、それ以外は `then` です（`then` の `type` が `give_item` の時だけ）。取得済みで `<名前>_used` の絵があれば、その絵を使います。
+入手の定義が `type: "give_item"` かつ `once` が真のイベントは、所持品の `claimed_events` に `<マップID>/<イベントID>` があれば取得済みです。入手の定義は、単独の `give_item` イベントなら自身、それ以外は `then` です（`then` の `type` が `give_item` の時だけ）。頼みごと（`request`）も、同じ記録があれば取得済みです。取得済みで `<名前>_used` の絵があれば、その絵を使います。
 
 取得済みの記録は、マップを開いた時とイベントを終えた時に読みます。毎フレームは読みません。所持品を読めない時は、取得していない絵のままにします。
 

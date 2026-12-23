@@ -69,6 +69,7 @@ const SettingsSession = preload("res://application/settings_session.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
 const SettingsView = preload("res://ui/settings_view.gd")
 const MapItemEvent = preload("res://application/map_item_event.gd")
+const RequestContract = preload("res://engine/request_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const DropTable = preload("res://engine/drop_table.gd")
 const MarkerRepository = preload("res://data/marker_repository.gd")
@@ -110,6 +111,8 @@ var battle_scene: Control
 var _resource_save_error := ""
 var marker_textures: Dictionary = {}
 var field_markers: Array = []
+# 会話の選択肢で「渡す」を待っている頼みごと。event・claim_key・request（parseの結果）を持ち、一度の選択で必ず消します。
+var pending_request: Dictionary = {}
 
 
 # {
@@ -222,6 +225,9 @@ func _create_ui() -> void:
 	settings_view.save_requested.connect(save_field_settings)
 	settings_view.cancel_requested.connect(cancel_field_settings)
 	chrome.settings_requested.connect(open_settings)
+	# 頼みごとの選択は会話の共通通知で届くため、待っている頼みごとと結びつけて処理します。
+	chrome.choice_selected.connect(_on_request_choice)
+	chrome.dialogue.visibility_changed.connect(_on_dialogue_visibility_changed)
 	for modal in [roster_view, inventory_view, shop_view, party_view, preset_view, password_view, settings_panel]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
@@ -247,6 +253,7 @@ func _sync_modal_controls() -> void:
 		or preset_view.visible
 		or password_view.visible
 		or settings_panel.visible
+		or chrome.choices_open()
 	)
 	# モーダルを閉じるボタンを方向キーで選んでも、探索位置や向きは変更しません。
 	if not chrome.menu_button.disabled and not chrome.menu.visible:
@@ -283,6 +290,8 @@ func open_map(map_id: String, entry: Dictionary = {}) -> bool:
 func _enter_world(world: Dictionary, entry: Dictionary) -> void:
 	# 前のマップの会話を移動先へ残さず、データ側の開始位置だけを採用します。
 	chrome.dialogue.hide()
+	# 前のマップで待っていた頼みごとは、移動先へ残しません。
+	pending_request = {}
 	session.enter_map(world, blocks, entry)
 	session.direction = str(entry.get("direction", session.direction))
 	for mob: Dictionary in session.visible_characters:
@@ -416,6 +425,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or chrome.menu.visible
 	):
 		return
+	# 選択肢の表示中は、調べる・保存・読込を背面で動かしません。
+	if chrome.choices_open():
+		return
 	if not event is InputEventKey or not event.pressed or event.echo or session.world.is_empty():
 		return
 	match event.physical_keycode:
@@ -547,7 +559,8 @@ func _input(event: InputEvent) -> void:
 				return  # Native ItemList/Button/Tab keyboard handling.
 		get_viewport().set_input_as_handled()
 		return
-	if event.physical_keycode == KEY_F6 and not event.echo:
+	# 選択肢の表示中は、台帳を開く操作を背面へ渡しません。
+	if event.physical_keycode == KEY_F6 and not event.echo and not chrome.choices_open():
 		if roster_view.visible:
 			roster_view.hide()
 		else:
@@ -962,6 +975,8 @@ func _handle_event(event: Dictionary) -> void:
 		register_church(event.get("revive"))
 	elif event.get("type") == "inn":
 		_use_inn(event)
+	elif event.get("type") == "request":
+		_handle_request(event)
 	elif event.get("type") == "wild_contact":
 		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
 		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
@@ -971,6 +986,160 @@ func _handle_event(event: Dictionary) -> void:
 	# 道具を受け取った後に取得済みの記録が変わるため、目印を作り直して表示へ反映します。
 	_reload_markers()
 	_refresh_view()
+
+
+# {
+#   責務: [_handle_request: 頼みごとを開きます。終わった時は完了の文だけを出し、足りる時は「渡す」「やめる」を出し、足りない時は文と道具の数だけを出します。読めない時は理由を状態文に出し、何も書きません]
+#   処理: [
+#     1: 待っている頼みごとを消し、保存先と頼みごとの形と識別キーを確かめます
+#     2: 所持品を読み、取得済みなら完了の文だけを出して終わります
+#     3: 足りない時は文と道具の数を出し、選択肢は出しません
+#     4: 足りる時は頼みごとを待たせ、「渡す」「やめる」を出します
+#   ]
+#   引数: [
+#     event: 頼みごとのイベント（Dictionary）
+#   ]
+#   戻り値: [result: なし（void）。画面の文と待っている頼みごとを更新します]
+# }
+func _handle_request(event: Dictionary) -> void:
+	pending_request = {}
+	if persistence == null:
+		status.text = "頼みごとを開けません: 保存先がありません。"
+		return
+	var parsed: Dictionary = RequestContract.parse(event, _item_names())
+	if not parsed["ok"]:
+		status.text = "頼みごとを開けません: " + str(parsed["message"])
+		return
+	var claim_key := _claim_key(event)
+	if claim_key.is_empty():
+		status.text = "頼みごとを開けません: イベントを識別できません。"
+		return
+	var loaded: Dictionary = Inventory.new(persistence.store, persistence.profile_name).load_items()
+	if not loaded["ok"]:
+		status.text = "頼みごとを開けません: 持ち物を読めません。 " + str(loaded.get("message", ""))
+		return
+	var document: Dictionary = loaded["document"]
+	var claimed: Dictionary = document.get("claimed_events", {})
+	# 渡した後は、お礼の文だけを出します。報酬は二度と入りません。
+	if claimed.has(claim_key):
+		_show_request_text(str(event.get("claimed_text", "")))
+		return
+	var body := str(event.get("text", "")) + _progress_text(RequestContract.progress(document, parsed["needs"]))
+	if not RequestContract.satisfied(document, parsed["needs"]):
+		_show_request_text(body)
+		return
+	pending_request = {"event": event, "claim_key": claim_key, "request": parsed}
+	# 選択肢の順番は「渡す」が0、「やめる」が1です。_on_request_choiceがこの順番を前提にします。
+	chrome.show_dialogue("", body, ["渡す", "やめる"])
+
+
+# {
+#   責務: [_on_request_choice: 会話の選択肢が選ばれた時、待っている頼みごとを1回だけ処理します]
+#   処理: [
+#     1: 待っている頼みごとを取り出して消します。無ければ何もしません
+#     2: 「やめる」（順番1）は何も書かず終わります
+#     3: 「渡す」は、所持品を読み直して完了し、結果の文を会話の閉じた後に出します
+#     4: 成功した時は目印と表示を作り直します
+#   ]
+#   引数: [
+#     index: 選ばれた選択肢の順番（0始まり）（int）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _on_request_choice(index: int) -> void:
+	# 通知を受けたら必ず消し、同じ頼みごとを二度処理しないようにします。
+	var pending := pending_request
+	pending_request = {}
+	if pending.is_empty() or persistence == null or index != 0:
+		return
+	var result: Dictionary = Inventory.new(persistence.store, persistence.profile_name).complete_request(
+		pending["request"], pending["claim_key"]
+	)
+	if not result["ok"]:
+		# 足りなくなっていた時も、何も書かずに理由を出します。
+		_show_request_text.call_deferred("頼みごとを渡せません: " + str(result["message"]))
+		return
+	var event: Dictionary = pending["event"]
+	var text := str(event.get("done_text" if result["claimed"] else "claimed_text", "")) + _received_text(result)
+	_reload_markers()
+	_refresh_view()
+	# 会話パネルは、この通知の後で閉じられます。先に出すと閉じる処理で消えるため、閉じた後に出します。
+	_show_request_text.call_deferred(text)
+
+
+# {
+#   責務: [_show_request_text: 頼みごとの文を状態欄と会話パネルへ出します]
+#   処理: [1: 状態欄へ文を入れ、会話パネルを選択肢なしで開きます]
+#   引数: [
+#     text: 表示する文（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _show_request_text(text: String) -> void:
+	status.text = text
+	chrome.show_dialogue("", text)
+
+
+# {
+#   責務: [_on_dialogue_visibility_changed: 会話パネルが閉じたら待っている頼みごとを消し、メニューの有効・無効を更新します]
+#   処理: [
+#     1: 会話パネルが隠れたら、待っている頼みごとを消します（Escで閉じた時も「やめる」と同じになります）
+#     2: 選択肢の表示中に合わせて、メニューボタンの有効・無効を更新します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _on_dialogue_visibility_changed() -> void:
+	if not chrome.dialogue.visible:
+		pending_request = {}
+	_sync_modal_controls()
+
+
+# {
+#   責務: [_progress_text: 必要な道具ごとの「名前 持っている数/必要な数」を改行でつなぎます]
+#   処理: [1: 行ごとに道具の名前と数を並べ、先頭に改行を付けて返します]
+#   引数: [
+#     rows: RequestContract.progressの並び（Array）
+#   ]
+#   戻り値: [result: 改行つきの文字列（String）。行が無ければ空文字]
+# }
+func _progress_text(rows: Array) -> String:
+	var names := _item_names()
+	var text := ""
+	for row: Dictionary in rows:
+		text += "\n%s %d/%d" % [names.get(row["item_id"], row["item_id"]), row["have"], row["need"]]
+	return text
+
+
+# {
+#   責務: [_received_text: 頼みごとで受け取った道具とお金を、名前と個数の文にします]
+#   処理: [
+#     1: 受け取った道具を名前と個数で並べます
+#     2: 増えたお金があれば、ゴールドの数を足します
+#   ]
+#   引数: [
+#     result: complete_requestの成功結果（Dictionary）
+#   ]
+#   戻り値: [result: 改行つきの文字列（String）。受け取るものが無ければ空文字]
+# }
+func _received_text(result: Dictionary) -> String:
+	var names := _item_names()
+	var parts := PackedStringArray()
+	for gain: Dictionary in result["gained"]:
+		parts.append("%s %d個" % [names.get(gain["item_id"], gain["item_id"]), int(gain["amount"])])
+	if int(result["gold_gained"]) > 0:
+		parts.append("%dゴールド" % int(result["gold_gained"]))
+	return "" if parts.is_empty() else "\n受け取った: " + ", ".join(parts)
+
+
+# {
+#   責務: [_item_names: 道具の名前を、果物と道具の定義から読みます]
+#   処理: [1: 道具の名前の辞書を、ゲームの保存先と同じ場所から読んで返します]
+#   引数: []
+#   戻り値: [result: 道具IDをキーに、名前を値に持つ辞書（Dictionary）]
+# }
+func _item_names() -> Dictionary:
+	return ItemNameRepository.load_names(repository.root)
 
 
 # {
