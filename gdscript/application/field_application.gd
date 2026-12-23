@@ -65,6 +65,7 @@ const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
 const Inventory = preload("res://application/inventory.gd")
+const FieldItemUse = preload("res://application/field_item_use.gd")
 const SettingsSession = preload("res://application/settings_session.gd")
 const SettingsStore = preload("res://data/settings_store.gd")
 const SettingsView = preload("res://ui/settings_view.gd")
@@ -177,6 +178,8 @@ func _create_ui() -> void:
 	PixelTheme.place_modal(inventory_view)
 	inventory_view.hide()
 	inventory_view.close_requested.connect(inventory_view.hide)
+	# 道具を使えて保存できたら、仲間の表示を保存済みの値で読み直します。
+	inventory_view.item_used.connect(_refresh_owned_snapshot)
 	shop_view = ShopView.new()
 	add_child(shop_view)
 	PixelTheme.place_modal(shop_view)
@@ -480,8 +483,10 @@ func _input(event: InputEvent) -> void:
 		# 所持品画面ではEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			if not event.echo:
-				inventory_view.hide()
-				keyboard.reset()
+				# 仲間を選んでいる時は道具の一覧へ戻し、画面は閉じません。
+				if not inventory_view.back_from_member_choice():
+					inventory_view.hide()
+					keyboard.reset()
 			get_viewport().set_input_as_handled()
 		return
 	if shop_view.visible:
@@ -602,7 +607,12 @@ func open_inventory() -> void:
 		return
 	chrome.close_menu()
 	chrome.dialogue.hide()
-	inventory_view.configure(Inventory.new(persistence.store, persistence.profile_name), repository.root)
+	var inventory := Inventory.new(persistence.store, persistence.profile_name)
+	inventory_view.configure(inventory, repository.root)
+	# 果物の定義が読めない時は、使う操作を空の定義で動かし、理由を出します。
+	var fruits: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
+	var fruit_items: Dictionary = fruits["items"] if fruits.get("ok", false) else {}
+	inventory_view.configure_use(FieldItemUse.new(repository, persistence, inventory, fruit_items))
 	inventory_view.refresh()
 	inventory_view.show()
 	inventory_view.item_list.grab_focus.call_deferred()

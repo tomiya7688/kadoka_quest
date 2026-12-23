@@ -1,25 +1,38 @@
 # {
-#   責務: [inventory_view: フィールドの所持品画面です。持っている道具の一覧・説明・並べ替え・みかんをまとめる操作を表示します。道具の使用はしません]
+#   責務: [inventory_view: フィールドの所持品画面です。持っている道具の一覧・説明・並べ替え・みかんをまとめる操作・道具を仲間に使う操作を表示します。回復の保存はfield_item_use.gdへ任せます]
 #   フィールド: [
 #     close_requested: 閉じる操作の通知（signal）
+#     item_used: 道具を使えて保存できた通知（signal）。仲間の表示を読み直すために使います
 #     inventory: 所持品の読込・保存を行うInventory（RefCounted）
+#     use_service: 「使う」の対象・理由・保存を担当するfield_item_use（RefCounted）
 #     catalog: 道具IDごとの名前と説明（Dictionary）
 #     item_list: 持っている道具の一覧（ItemList）
 #     detail: 選んだ道具の名前と効果の説明（Label）
 #     bundle_note: まとめるが選べない理由（Label）
+#     use_note: 「使う」の結果か、使えない理由（Label）。一覧の更新では消しません
+#     use_button: 「使う」操作（Button）
 #     bundle_button: まとめる操作（Button）
 #     sort_button: 並べ替えの切替（Button）
 #     close_button: 閉じる操作（Button）
+#     actions_row: 道具の一覧側の操作ボタンの行（HBoxContainer）
+#     member_heading: 仲間を選ぶ画面の見出し（Label）
+#     member_list: 編成中の仲間の一覧（ItemList）
+#     member_back: 仲間を選ぶ画面から道具の一覧へ戻る操作（Button）
 #     heading: 見出し（Label）
 #     gold_label: 所持金の表示（Label）。読めない時は空文字にします
 #     sort_mode: 並べ方。nameは名前順、countは個数の多い順（String）
 #     _ids: 一覧の行と同じ順番の道具ID（Array）
+#     _selected_id: 一覧で選んでいる道具ID。選んでいなければ空文字（String）
+#     _member_mode: 仲間を選ぶ画面を表示しているか（bool）
+#     _member_ids: 仲間を選ぶ一覧の行と同じ順番の個体ID（Array）
+#     _use_item: 仲間を選んでいる間に使う道具ID（String）
 #   ]
 # }
 # 設計書: docs/GDScript所持品設計.md
 extends PanelContainer
 
 signal close_requested
+signal item_used
 const Style = preload("res://ui/pixel_theme.gd")
 const Contract = preload("res://engine/inventory_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
@@ -29,17 +42,28 @@ const BUNDLE_SOURCE := "orange"
 const BUNDLE_SOURCE_COUNT := 3
 const BUNDLE_RESULT := "orange_bundle"
 var inventory: RefCounted
+var use_service: RefCounted
 var catalog: Dictionary = {}
 var item_list: ItemList
 var detail: Label
 var bundle_note: Label
+var use_note: Label
+var use_button: Button
 var bundle_button: Button
 var sort_button: Button
 var close_button: Button
+var actions_row: HBoxContainer
+var member_heading: Label
+var member_list: ItemList
+var member_back: Button
 var heading: Label
 var gold_label: Label
 var sort_mode := "name"
 var _ids: Array = []
+var _selected_id := ""
+var _member_mode := false
+var _member_ids: Array = []
+var _use_item := ""
 
 
 # {
@@ -75,18 +99,42 @@ func _ready() -> void:
 	bundle_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bundle_note.add_theme_color_override("font_color", Style.MUTED)
 	column.add_child(bundle_note)
-	var actions := HBoxContainer.new()
-	column.add_child(actions)
+	# 「使う」の結果は一覧を読み直しても消えないよう、操作の行とは別の文として置きます。
+	use_note = Label.new()
+	use_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(use_note)
+	actions_row = HBoxContainer.new()
+	column.add_child(actions_row)
 	sort_button = Style.button("")
 	sort_button.pressed.connect(toggle_sort)
-	actions.add_child(sort_button)
+	actions_row.add_child(sort_button)
+	use_button = Style.button("使う")
+	use_button.pressed.connect(_on_use_pressed)
+	actions_row.add_child(use_button)
 	bundle_button = Style.button("まとめる")
 	bundle_button.pressed.connect(bundle)
-	actions.add_child(bundle_button)
+	actions_row.add_child(bundle_button)
 	close_button = Style.button("探索へ戻る")
 	close_button.pressed.connect(func(): close_requested.emit())
-	actions.add_child(close_button)
-	Style.cycle_focus([item_list, sort_button, bundle_button, close_button])
+	actions_row.add_child(close_button)
+	# 仲間を選ぶ画面は、「使う」で果物を選んだ時だけ一覧の代わりに出します。
+	member_heading = Label.new()
+	member_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(member_heading)
+	member_list = ItemList.new()
+	member_list.custom_minimum_size.y = 140
+	member_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	member_list.item_activated.connect(_on_member_activated)
+	column.add_child(member_list)
+	member_back = Style.button("もどる")
+	member_back.pressed.connect(back_from_member_choice)
+	column.add_child(member_back)
+	member_heading.hide()
+	member_list.hide()
+	member_back.hide()
+	# 道具の一覧と、仲間を選ぶ画面は別々のTab順にし、背面へ抜けないようにします。
+	Style.cycle_focus([item_list, sort_button, use_button, bundle_button, close_button])
+	Style.cycle_focus([member_list, member_back])
 	_update_sort_label()
 
 
@@ -110,7 +158,7 @@ func configure(target: RefCounted, content_root: String) -> void:
 		for id: String in fruits["items"]:
 			var entry: Dictionary = fruits["items"][id]
 			var percent := int(round(float(entry["heal_rate"]) * 100.0))
-			catalog[id] = {"name": entry["name"], "description": "食べると、最大HPの%d%%ほどを回復します（戦闘で使えます）。" % percent}
+			catalog[id] = {"name": entry["name"], "description": "食べると、最大HPの%d%%ほどを回復します（戦闘と探索で使えます）。" % percent}
 	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(content_root.path_join(TOOLS_PATH)))
 	if tools is Dictionary and tools.get("items") is Dictionary:
 		for id: Variant in tools["items"]:
@@ -142,6 +190,9 @@ func display_name(id: String) -> String:
 func refresh() -> void:
 	item_list.clear()
 	_ids = []
+	# 一覧を作り直すまで、選んでいる道具と「使う」の有効・無効は決めません。
+	_selected_id = ""
+	use_button.disabled = true
 	var loaded: Dictionary = inventory.load_items() if inventory != null else {"ok": false, "message": "所持品を読めません。"}
 	if not loaded["ok"]:
 		heading.text = "もちもの"
@@ -193,8 +244,12 @@ func _update_sort_label() -> void:
 
 
 # {
-#   責務: [_on_item_selected: 選んだ道具の名前と効果の説明を表示します]
-#   処理: [1: 行番号から道具IDを引き、名前と説明を設定します]
+#   責務: [_on_item_selected: 選んだ道具の名前と効果の説明を表示し、「使う」の有効・無効を決めます]
+#   処理: [
+#     1: 行番号から道具IDを引き、選んだ道具として覚えます
+#     2: 名前と説明を表示します
+#     3: 「使う」対象でない道具は、ボタンを無効にして理由を説明に足します
+#   ]
 #   引数: [index: 一覧の行番号（int）]
 #   戻り値: [result: なし（void）]
 # }
@@ -202,8 +257,156 @@ func _on_item_selected(index: int) -> void:
 	if index < 0 or index >= _ids.size():
 		return
 	var id: String = _ids[index]
+	_selected_id = id
 	var description := str(catalog.get(id, {}).get("description", ""))
 	detail.text = display_name(id) + "\n" + (description if not description.is_empty() else "説明はありません。")
+	var usable: bool = use_service != null and bool(use_service.can_use_kind(id))
+	use_button.disabled = not usable
+	if not usable:
+		detail.text += "\n「使う」は押せません。この道具は使えません。"
+
+
+# {
+#   責務: [configure_use: 「使う」の担当（field_item_use）を設定し、仲間を選ぶ画面と結果の文を開く前の状態へ戻します]
+#   処理: [
+#     1: 担当を保持します
+#     2: 仲間を選ぶ画面を閉じ、前回の結果の文を消します
+#   ]
+#   引数: [service: field_item_useの担当（RefCounted）]
+#   戻り値: [result: なし（void）]
+# }
+func configure_use(service: RefCounted) -> void:
+	use_service = service
+	_member_mode = false
+	_show_items_section(true)
+	use_note.text = ""
+
+
+# {
+#   責務: [_on_use_pressed: 選んだ道具を使います。まとめたみかんは全員へすぐ使い、果物は仲間を選ぶ画面へ進みます]
+#   処理: [
+#     1: 担当か道具が無ければ、理由を結果の文に出します
+#     2: まとめたみかんは全員へ使い、結果を表示します
+#     3: 果物は編成中の仲間の一覧を作り、選ぶ画面を出します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _on_use_pressed() -> void:
+	if use_service == null or _selected_id.is_empty():
+		use_note.text = "使う道具を選んでください。"
+		return
+	_use_item = _selected_id
+	if _use_item == BUNDLE_RESULT:
+		_finish_use(use_service.use_all(_use_item))
+		return
+	var roster: Dictionary = use_service.members()
+	if not roster["ok"]:
+		use_note.text = "使えません: " + str(roster["message"])
+		return
+	_member_ids = []
+	member_list.clear()
+	for member: Dictionary in roster["members"]:
+		_member_ids.append(member["id"])
+		member_list.add_item("%s  HP %d / %d" % [member["name"], member["hp"], member["max_hp"]])
+	if _member_ids.is_empty():
+		use_note.text = "使えません: 仲間がいません。"
+		return
+	_enter_member_mode()
+
+
+# {
+#   責務: [_enter_member_mode: 仲間を選ぶ画面を出し、道具の一覧と説明を隠します]
+#   処理: [
+#     1: 先頭の仲間を選び、見出しに使う道具を出します
+#     2: 道具の一覧側を隠し、仲間の一覧と「もどる」を出します
+#     3: 仲間の一覧へフォーカスを移します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _enter_member_mode() -> void:
+	_member_mode = true
+	member_list.select(0)
+	member_heading.text = "%sを使う仲間をえらびます。Enterで決め、Escで道具にもどります。" % display_name(_use_item)
+	_show_items_section(false)
+	member_list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [back_from_member_choice: 仲間を選ぶ画面を閉じて道具の一覧へ戻します。選ぶ画面を出していなければ何もしません]
+#   処理: [
+#     1: 仲間を選ぶ画面を出していなければ偽を返します
+#     2: 道具の一覧を出し直し、一覧へフォーカスを移して真を返します
+#   ]
+#   引数: []
+#   戻り値: [result: 仲間を選ぶ画面を閉じた時は真、出していなかった時は偽（bool）]
+# }
+func back_from_member_choice() -> bool:
+	if not _member_mode:
+		return false
+	_member_mode = false
+	_show_items_section(true)
+	item_list.grab_focus.call_deferred()
+	return true
+
+
+# {
+#   責務: [_show_items_section: 道具の一覧の部品と、仲間を選ぶ部品の表示を切り替えます]
+#   処理: [1: 道具の一覧側を表示するなら仲間側を隠し、仲間側を表示するなら道具側を隠します]
+#   引数: [items_visible: 道具の一覧側を表示するか（bool）]
+#   戻り値: [result: なし（void）]
+# }
+func _show_items_section(items_visible: bool) -> void:
+	item_list.visible = items_visible
+	detail.visible = items_visible
+	bundle_note.visible = items_visible
+	actions_row.visible = items_visible
+	member_heading.visible = not items_visible
+	member_list.visible = not items_visible
+	member_back.visible = not items_visible
+
+
+# {
+#   責務: [_on_member_activated: 選んだ仲間に道具を使います。成功したら道具の一覧へ戻り、失敗なら仲間を選ぶ画面に残して理由を出します]
+#   処理: [
+#     1: 行番号から個体IDを引き、担当へ1体への使用を依頼します
+#     2: 失敗なら理由を結果の文に出し、仲間を選ぶ画面に残します
+#     3: 成功なら道具の一覧へ戻り、結果を表示します
+#   ]
+#   引数: [index: 仲間の一覧の行番号（int）]
+#   戻り値: [result: なし（void）]
+# }
+func _on_member_activated(index: int) -> void:
+	if not _member_mode or index < 0 or index >= _member_ids.size():
+		return
+	var result: Dictionary = use_service.use_on(_use_item, _member_ids[index])
+	if not result["ok"]:
+		use_note.text = "使えません: " + str(result["message"])
+		return
+	_member_mode = false
+	_show_items_section(true)
+	# 隠れた仲間の一覧にフォーカスが残ると、キーで操作できなくなるため道具の一覧へ戻します。
+	item_list.grab_focus.call_deferred()
+	_finish_use(result)
+
+
+# {
+#   責務: [_finish_use: 使った結果を表示し、成功なら一覧を読み直して仲間の表示の更新を通知します]
+#   処理: [
+#     1: 失敗なら理由を結果の文に出し、一覧は変えません
+#     2: 成功なら結果の文を出し、一覧を読み直して item_used を通知します
+#   ]
+#   引数: [result: field_item_useの結果（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _finish_use(result: Dictionary) -> void:
+	if not result["ok"]:
+		use_note.text = "使えません: " + str(result["message"])
+		return
+	use_note.text = str(result["message"])
+	refresh()
+	item_used.emit()
 
 
 # {
