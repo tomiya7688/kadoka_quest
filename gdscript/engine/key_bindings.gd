@@ -290,3 +290,22 @@ static func action_for(bindings: Dictionary, physical_keycode: int) -> String:
 static func label(bindings: Dictionary, action: String) -> String:
 	var current := normalize(bindings)
 	return str(current.get(action, ""))
+
+
+# {
+#   責務: [keycode_of: 操作に割り当てたキー名を、Godotの物理キー値へ直します。探索の入力の判定と移動キーの作成に使います]
+#   処理: [
+#     1: 割当の検査を通したキー名を取り出します
+#     2: キー名をGodotのキー値へ直します。名前が空なら対応なしとします
+#   ]
+#   引数: [
+#     bindings: 今の割当（Dictionary）
+#     action: 操作ID（String）
+#   ]
+#   戻り値: [result: 物理キー値。対応が無ければKEY_NONE（int）]
+# }
+static func keycode_of(bindings: Dictionary, action: String) -> int:
+	var name := label(bindings, action)
+	if name.is_empty():
+		return KEY_NONE
+	return OS.find_keycode_from_string(name)

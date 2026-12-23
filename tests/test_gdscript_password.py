@@ -1,4 +1,5 @@
 """公開のゲーム内合言葉の入力規則と、専用保存先でのGodot入力画面を検証します。"""
+
 # {
 #   責務: [test_gdscript_password: 公開の湧き場の合言葉について、Pythonとの入力結果一致とGodot画面の入力停止・保存保護を検証します]
 #   フィールド: []
@@ -85,13 +86,33 @@ class GDScriptPasswordTests(unittest.TestCase):
             self.prepare_scene()
         fixture = self.content / "request.json"
         fixture.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
-        environment = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content),
-                           KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"), KADOKA_GDSCRIPT_SAVE_NAME="default",
-                           KADOKA_SAVE_DIR=str(self.content / "python-never"))
-        result = subprocess.run([str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
-                                 "res://tests/run_password_probe.gd", "--", str(fixture)], cwd=self.content,
-                                env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                timeout=40, check=False)
+        environment = dict(
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"),
+            KADOKA_GDSCRIPT_SAVE_NAME="default",
+            KADOKA_SAVE_DIR=str(self.content / "python-never"),
+        )
+        result = subprocess.run(
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_password_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=40,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
         self.assertNotIn("ERROR:", result.stderr)
@@ -142,13 +163,28 @@ class GDScriptPasswordTests(unittest.TestCase):
     # }
     def test_operation_sequences_match_python_including_empty_invalid_full_and_closed(self) -> None:
         # 操作列の乱数を固定し、Python/Godotの実装差と抽選差を混同しないようにします。
-        basic = [{"kind": "submit"}, {"kind": "append", "value": "へ"}, {"kind": "backspace"},
-                 {"kind": "cancel"}, {"kind": "open"}, {"kind": "backspace"}, {"kind": "submit"}]
+        basic = [
+            {"kind": "submit"},
+            {"kind": "append", "value": "へ"},
+            {"kind": "backspace"},
+            {"kind": "cancel"},
+            {"kind": "open"},
+            {"kind": "backspace"},
+            {"kind": "submit"},
+        ]
         basic += [{"kind": "append", "value": value} for value in ("", "x", "が", "平和", "へい", "😀", "\n", " ")]
         basic += [{"kind": "append", "value": char} for char in SPRING_PUZZLE_ANSWER + "あ"]
-        basic += [{"kind": "submit"}, {"kind": "append", "value": "へ"}, {"kind": "backspace"},
-                  {"kind": "submit"}, {"kind": "open"}, {"kind": "append", "value": "あ"},
-                  {"kind": "submit"}, {"kind": "cancel"}, {"kind": "open"}]
+        basic += [
+            {"kind": "submit"},
+            {"kind": "append", "value": "へ"},
+            {"kind": "backspace"},
+            {"kind": "submit"},
+            {"kind": "open"},
+            {"kind": "append", "value": "あ"},
+            {"kind": "submit"},
+            {"kind": "cancel"},
+            {"kind": "open"},
+        ]
         rng = random.Random(224)
         choices = [{"kind": kind} for kind in ("open", "cancel", "submit", "backspace")]
         choices += [{"kind": "append", "value": value} for value in KANA_KEYS + "😀aが"]
@@ -217,11 +253,15 @@ class GDScriptPasswordTests(unittest.TestCase):
     # }
     def test_native_unicode_limit_backspace_and_keypad_enter_match_without_fake_acquisition(self) -> None:
         # 未保存プロフィールでは暗号一致と仲間加入の成功を分け、未取得を成功扱いにしないことを確認します。
-        result = self.scene(OPEN + [
-            {"kind": "type", "value": SPRING_PUZZLE_ANSWER + "あx😀"},
-            {"kind": "key", "key": "Backspace"}, {"kind": "type", "value": "か"},
-            {"kind": "key", "key": "KPEnter"},
-        ])
+        result = self.scene(
+            OPEN
+            + [
+                {"kind": "type", "value": SPRING_PUZZLE_ANSWER + "あx😀"},
+                {"kind": "key", "key": "Backspace"},
+                {"kind": "type", "value": "か"},
+                {"kind": "key", "key": "KPEnter"},
+            ]
+        )
         self.assertEqual(result[2]["state"]["input_text"], SPRING_PUZZLE_ANSWER)
         self.assertEqual(result[2]["slots"], list(SPRING_PUZZLE_ANSWER))
         self.assertEqual(result[2]["native_text"], "")
@@ -229,7 +269,7 @@ class GDScriptPasswordTests(unittest.TestCase):
         self.assertFalse(result[-1]["visible"])
         self.assertEqual(result[-1]["result"], {"kind": "password_matched"})
         self.assertEqual(result[-1]["signals"], [{"kind": "password_matched"}])
-        self.assertIn("先にF5", result[-1]["status"])
+        self.assertIn("先にメニューの保存", result[-1]["status"])
         self.assertFalse(result[-1]["acquisition"]["ok"])
         self.assertNotIn("仲間にな", result[-1]["status"])
         self.assertFalse((self.content / "saves").exists())
@@ -247,8 +287,11 @@ class GDScriptPasswordTests(unittest.TestCase):
     def test_virtual_key_clicks_erase_and_submit_through_real_controls(self) -> None:
         # 末尾の誤字修正を実ボタンで再現し、入力状態と一回だけの確定イベントを確認します。
         actions = OPEN + [{"kind": "click", "target": char} for char in SPRING_PUZZLE_ANSWER[:-1] + "あ"]
-        actions += [{"kind": "click", "target": "backspace"}, {"kind": "click", "target": "か"},
-                    {"kind": "click", "target": "submit"}]
+        actions += [
+            {"kind": "click", "target": "backspace"},
+            {"kind": "click", "target": "か"},
+            {"kind": "click", "target": "submit"},
+        ]
         result = self.scene(actions)[-1]
         self.assertEqual(result["state"]["input_text"], SPRING_PUZZLE_ANSWER)
         self.assertEqual(result["signals"], [{"kind": "password_matched"}])
@@ -267,12 +310,17 @@ class GDScriptPasswordTests(unittest.TestCase):
     def test_empty_and_wrong_submit_stay_open_cancel_and_reopen_reset_input(self) -> None:
         # 仮想かな入力と送信操作を分離し、誤入力で入力画面が消える回帰を防ぎます。
         # 仮想かなボタンのEnterは文字入力なので、暗号の判定は確定ボタンから要求します。
-        result = self.scene(OPEN + [
-            {"kind": "key", "key": "Enter"}, {"kind": "click", "target": "あ"},
-            {"kind": "focus", "target": "submit"},
-            {"kind": "key", "key": "Enter"}, {"kind": "key", "key": "Escape"},
-            {"kind": "key", "key": "E"},
-        ])
+        result = self.scene(
+            OPEN
+            + [
+                {"kind": "key", "key": "Enter"},
+                {"kind": "click", "target": "あ"},
+                {"kind": "focus", "target": "submit"},
+                {"kind": "key", "key": "Enter"},
+                {"kind": "key", "key": "Escape"},
+                {"kind": "key", "key": "E"},
+            ]
+        )
         for observation in (result[2], result[5]):
             self.assertEqual(observation["message"], "あいことばが違います。")
             self.assertTrue(observation["state"]["active"])
@@ -294,10 +342,14 @@ class GDScriptPasswordTests(unittest.TestCase):
     # }
     def test_virtual_cancel_and_confirm_echo_do_not_duplicate_a_result(self) -> None:
         # 押しっぱなしの確定リピートで暗号判定を二重発火させないことを確認します。
-        result = self.scene(OPEN + [
-            {"kind": "type", "value": SPRING_PUZZLE_ANSWER}, {"kind": "key", "key": "Enter", "echo": True},
-            {"kind": "click", "target": "cancel"},
-        ])
+        result = self.scene(
+            OPEN
+            + [
+                {"kind": "type", "value": SPRING_PUZZLE_ANSWER},
+                {"kind": "key", "key": "Enter", "echo": True},
+                {"kind": "click", "target": "cancel"},
+            ]
+        )
         self.assertTrue(result[-2]["visible"])
         self.assertEqual(result[-2]["signals"], [])
         self.assertEqual(result[-1]["signals"], [{"kind": "password_cancelled"}])
@@ -316,12 +368,17 @@ class GDScriptPasswordTests(unittest.TestCase):
     def test_committed_text_signal_and_unicode_with_virtual_button_focus_do_not_double_append(self) -> None:
         # 日本語の確定入力が文字入力イベントと重なっても、文字を二重追加しないことを確認します。
         # 日本語入力は仮想キーへフォーカスがある場合も受け付け、送信だけは明示操作に分けます。
-        result = self.scene(OPEN + [
-            {"kind": "commit_signal", "value": "へいx😀わなすみかあ"},
-            {"kind": "key", "key": "Backspace"}, {"kind": "focus", "target": "あ"},
-            {"kind": "type", "value": "か"}, {"kind": "focus", "target": "submit"},
-            {"kind": "key", "key": "Enter"},
-        ])
+        result = self.scene(
+            OPEN
+            + [
+                {"kind": "commit_signal", "value": "へいx😀わなすみかあ"},
+                {"kind": "key", "key": "Backspace"},
+                {"kind": "focus", "target": "あ"},
+                {"kind": "type", "value": "か"},
+                {"kind": "focus", "target": "submit"},
+                {"kind": "key", "key": "Enter"},
+            ]
+        )
         self.assertEqual(result[2]["state"]["input_text"], SPRING_PUZZLE_ANSWER)
         self.assertEqual(result[2]["native_text"], "")
         self.assertEqual(result[-1]["state"]["input_text"], SPRING_PUZZLE_ANSWER)
@@ -341,9 +398,16 @@ class GDScriptPasswordTests(unittest.TestCase):
         # 入力画面の経過時間を探索へ流さず、再開時のモブがまとめて動かないことを確認します。
         actions = OPEN + [{"kind": "tick", "delta": 30}, {"kind": "key", "key": "Right"}]
         actions += [{"kind": "key", "key": key} for key in ("F5", "F9", "F6")]
-        actions += [{"kind": "save"}, {"kind": "load"}, {"kind": "roster"}, {"kind": "party"},
-                    {"kind": "tick", "delta": 30}, {"kind": "key", "key": "Escape"},
-                    {"kind": "tick", "delta": 0.449}, {"kind": "tick", "delta": 0.001}]
+        actions += [
+            {"kind": "save"},
+            {"kind": "load"},
+            {"kind": "roster"},
+            {"kind": "party"},
+            {"kind": "tick", "delta": 30},
+            {"kind": "key", "key": "Escape"},
+            {"kind": "tick", "delta": 0.449},
+            {"kind": "tick", "delta": 0.001},
+        ]
         result = self.scene(actions)
         for observation in result[1:13]:
             self.assertEqual(observation["clock"], 0)
@@ -374,11 +438,17 @@ class GDScriptPasswordTests(unittest.TestCase):
     def test_tab_space_virtual_navigation_and_wrong_full_length_stay_modal(self) -> None:
         # 仮想かなの選択と確定ボタンの送信を別々に通し、誤った七文字の扱いを確認します。
         # Enterによる仮想かな入力と、確定ボタンによる暗号判定を別の操作として検証します。
-        result = self.scene(OPEN + [
-            {"kind": "key", "key": "Tab"}, {"kind": "key", "key": "Space"},
-            {"kind": "key", "key": "Enter"}, {"kind": "type", "value": "あ" * 5},
-            {"kind": "focus", "target": "submit"}, {"kind": "key", "key": "Enter"},
-        ])
+        result = self.scene(
+            OPEN
+            + [
+                {"kind": "key", "key": "Tab"},
+                {"kind": "key", "key": "Space"},
+                {"kind": "key", "key": "Enter"},
+                {"kind": "type", "value": "あ" * 5},
+                {"kind": "focus", "target": "submit"},
+                {"kind": "key", "key": "Enter"},
+            ]
+        )
         self.assertEqual(result[3]["state"]["input_text"], "あ")
         self.assertEqual(result[4]["state"]["input_text"], "ああ")
         self.assertEqual(result[4]["signals"], [])
@@ -408,10 +478,16 @@ class GDScriptPasswordTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text('{"mod_keep": "unmodified"}', encoding="utf-8")
         for acquired in (False, True):
-            state = {"schema_version": 1, "map_id": "ghost_home", "player": {"x": 17, "y": 8, "direction": "back"},
-                     "flags": {"ghost_entrance_open": acquired}, "current_party": [], "mod_keep": {"value": 7}}
+            state = {
+                "schema_version": 1,
+                "map_id": "ghost_home",
+                "player": {"x": 17, "y": 8, "direction": "back"},
+                "flags": {"ghost_entrance_open": acquired},
+                "current_party": [],
+                "mod_keep": {"value": 7},
+            }
             (profile / "state.json").write_text(json.dumps(state), encoding="utf-8")
-            for id in (("maru_01", "kadoka_01") if acquired else ()):
+            for id in ("maru_01", "kadoka_01") if acquired else ():
                 folder = profile / "monsters" / id
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "ai.json").write_text('{"learning":"keep"}', encoding="utf-8")
@@ -443,5 +519,9 @@ class GDScriptPasswordTests(unittest.TestCase):
     # }
     def content_bytes(self) -> dict:
         # 専用領域内のファイル内容だけを比較用に読み、検査対象を書き戻しません。
-        return {p.relative_to(self.content): p.read_bytes() for parent in ("data", "assets", "saves")
-                for p in (self.content / parent).rglob("*") if p.is_file()}
+        return {
+            p.relative_to(self.content): p.read_bytes()
+            for parent in ("data", "assets", "saves")
+            for p in (self.content / parent).rglob("*")
+            if p.is_file()
+        }

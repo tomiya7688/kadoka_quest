@@ -392,9 +392,10 @@ Godot版が、イベントのマスに描く絵です。Python版は目印を描
 
 - `volume` は全体の音量で、0以上100以下の整数です。
 - `screen` は `window`（ウィンドウ）か `fullscreen`（全画面）です。
+- `keys` は探索のキーです。操作の名前とキーの名前（`{"move_up": "W", "save": "F5"}`）を並べます。欠けた操作は、はじめのキーで補います。使えないキーか重なりがあれば、`keys` の全体をはじめのキーに戻します。
 - 欠けた値、型の違う値、範囲外の値は、その項目だけ既定値に戻します。ファイルが無い時や壊れている時は、全項目を既定値にします。
 
-詳細は[GDScript設定保存設計](GDScript設定保存設計.md)と[GDScript設定画面設計](GDScript設定画面設計.md)です。
+詳細は[GDScript設定保存設計](GDScript設定保存設計.md)、[GDScript設定画面設計](GDScript設定画面設計.md)、[キー設定の設計](GDScriptキー設定設計.md)です。
 
 ## Named save data
 

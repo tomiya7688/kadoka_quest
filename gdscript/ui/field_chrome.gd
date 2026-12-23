@@ -11,12 +11,17 @@
 #     NOTICE_SECONDS: 結果欄の通知を表示し続ける秒数
 #     notice_text: 秒数を数え始めた時点の結果欄の文字列
 #     notice_remaining: 結果欄の通知を消すまでの残り秒数
+#     key_help: メニューの操作説明。今の割当で書き、割当が変わった時に書き直します（Label）
+#     key_bindings: 説明文に使っている今の割当（Dictionary）
 #   ]
 # }
 extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
+const KeyBindings = preload("res://engine/key_bindings.gd")
 const NOTICE_SECONDS := 6.0
+# 説明文に並べる移動の操作です。矢印のあとに、割り当てたキーを並べます。
+const MOVE_ACTIONS := ["move_up", "move_left", "move_down", "move_right"]
 signal roster_requested
 signal inventory_requested
 signal settings_requested
@@ -35,6 +40,8 @@ var dismiss_button: Button
 var menu_actions: Array[Control] = []
 var notice_text := ""
 var notice_remaining := 0.0
+var key_help: Label
+var key_bindings: Dictionary = KeyBindings.defaults()
 
 
 # {
@@ -105,7 +112,7 @@ func _ready() -> void:
 	status.offset_bottom = -4
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color", Style.MUTED)
-	status.text = "矢印 / WASD  移動     Enter / E  調べる"
+	status.text = status_hint(key_bindings)
 	_build_menu()
 	_build_dialogue()
 
@@ -164,13 +171,89 @@ func _build_menu() -> void:
 			settings_requested.emit()
 	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
-	var help := Label.new()
-	help.text = "フィールドでは矢印 / WASDで移動し、Enter / Space / Eで正面を調べてください。\nメニューではTab / 矢印で選び、Enterで決定、Escで戻ってください。\nショートカット: F5 保存 / F9 読込 / F6 なかま\nGodot版の戦闘画面・個体編集・AI編集はまだ利用できません。"
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.add_theme_color_override("font_color", Style.MUTED)
-	column.add_child(help)
+	key_help = Label.new()
+	key_help.text = help_text(key_bindings)
+	key_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	key_help.add_theme_color_override("font_color", Style.MUTED)
+	column.add_child(key_help)
 	Style.cycle_focus(menu_actions)
 	menu.hide()
+
+
+# {
+#   責務: [set_key_bindings: 探索のキーの割当を説明文へ反映します。結果欄は、まだ案内の文のままの時だけ書き直します。結果の通知を消さないためです]
+#   処理: [
+#     1: 今の割当の案内の文を、書き直す前の割当から作って比べます
+#     2: 結果欄が案内のままなら、新しい割当の案内へ変えます
+#     3: メニューの操作説明を、新しい割当で書き直します
+#   ]
+#   引数: [bindings: 新しい割当（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func set_key_bindings(bindings: Dictionary) -> void:
+	var old_hint := status_hint(key_bindings)
+	key_bindings = bindings.duplicate(true)
+	if status.text == old_hint:
+		status.text = status_hint(key_bindings)
+	key_help.text = help_text(key_bindings)
+
+
+# {
+#   責務: [status_hint: 探索の結果欄に出す、移動と調べるの案内の文を今の割当で作ります]
+#   処理: [
+#     1: 移動の4操作のキー名を、矢印と並べた文字にします
+#     2: 調べるのキー名を、Enterと並べた文にします
+#   ]
+#   引数: [bindings: 今の割当（Dictionary）]
+#   戻り値: [result: 案内の文（String）]
+# }
+static func status_hint(bindings: Dictionary) -> String:
+	return "矢印 / %s  移動     Enter / %s  調べる" % [_joined_keys(bindings, MOVE_ACTIONS), KeyBindings.label(bindings, "interact")]
+
+
+# {
+#   責務: [help_text: メニューの操作説明を今の割当で作ります。保存・読込・仲間一覧の名前も割当に合わせます]
+#   処理: [
+#     1: 移動と調べるのキー名を、説明文の既定の書式へ入れます
+#     2: 保存・読込・仲間一覧のキー名を、ショートカットの行へ入れます
+#   ]
+#   引数: [bindings: 今の割当（Dictionary）]
+#   戻り値: [result: 操作説明の文（String）]
+# }
+static func help_text(bindings: Dictionary) -> String:
+	return (
+		"フィールドでは矢印 / %s で移動し、Enter / Space / %s で正面を調べてください。\nメニューではTab / 矢印で選び、Enterで決定、Escで戻ってください。\nショートカット: %s 保存 / %s 読込 / %s なかま\nGodot版の戦闘画面・個体編集・AI編集はまだ利用できません。"
+		% [
+			_joined_keys(bindings, MOVE_ACTIONS),
+			KeyBindings.label(bindings, "interact"),
+			KeyBindings.label(bindings, "save"),
+			KeyBindings.label(bindings, "load"),
+			KeyBindings.label(bindings, "roster"),
+		]
+	)
+
+
+# {
+#   責務: [_joined_keys: 複数の操作のキー名を、表示用に一つの文字列へつなぎます]
+#   処理: [
+#     1: 各操作のキー名を集めます
+#     2: 全部が一文字なら続けてつなぎ（WASDのように）、それ以外は空白で区切ります
+#   ]
+#   引数: [
+#     bindings: 今の割当（Dictionary）
+#     actions: つなぐ操作IDの一覧（Array）
+#   ]
+#   戻り値: [result: 表示用のキー名（String）]
+# }
+static func _joined_keys(bindings: Dictionary, actions: Array) -> String:
+	var names := PackedStringArray()
+	var single := true
+	for action in actions:
+		var name := KeyBindings.label(bindings, str(action))
+		names.append(name)
+		if name.length() != 1:
+			single = false
+	return "".join(names) if single else " ".join(names)
 
 
 # {

@@ -83,9 +83,11 @@ class GamepadRouteTests(unittest.TestCase):
     # }
     def test_dpad_and_stick_share_field_direction_path(self):
         source = (fixture.ROOT / "gdscript/ui/field_input.gd").read_text(encoding="utf-8")
-        body = self._function_body(source, "static func _pressed_direction() -> Vector2i:")
+        body = self._function_body(source, "func _pressed_direction() -> Vector2i:")
+        # 方向ごとのゲームパッド操作は定数表で持ち、_pressed_directionがその表を読んで押下を確かめます。
+        self.assertIn("Input.is_action_pressed(", body)
         for action in ("ui_left", "ui_right", "ui_up", "ui_down"):
-            self.assertIn(f'Input.is_action_pressed("{action}")', body)
+            self.assertIn(f'"{action}"', source)
 
 
 if __name__ == "__main__":
