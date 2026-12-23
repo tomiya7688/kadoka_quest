@@ -1728,6 +1728,31 @@
       "text": "店に入った。品ぞろえを見て、買ったり売ったりできます。"
     },
     {
+      "id": "apple_request_greenwood",
+      "x": 28,
+      "y": 7,
+      "type": "request",
+      "marker": "person",
+      "text": "りんごを3個、分けてもらえないかい。",
+      "needs": [
+        {
+          "item_id": "apple",
+          "quantity": 3
+        }
+      ],
+      "reward": {
+        "items": [
+          {
+            "item_id": "kago",
+            "quantity": 1
+          }
+        ],
+        "gold": 20
+      },
+      "done_text": "ありがとう。このカゴを使っておくれ。",
+      "claimed_text": "この前はありがとう。"
+    },
+    {
       "id": "to_fresh_forest",
       "x": 47,
       "y": 6,
