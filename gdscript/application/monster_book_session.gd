@@ -7,7 +7,8 @@
 #     _state: 図鑑の状態（Dictionary）
 #     _writable: 今の図鑑へ書いてよいか（bool）。新しい版・読めない・リンクの時は偽
 #     _unsaved: 記録が変わり、まだファイルへ書いていないか（bool）
-#     _notice: 画面に出す理由（String）。空文字なら何も出しません
+#     _notice: 画面に出す理由（String）。壊れた図鑑の退避など。空文字なら何も出しません
+#     _save_notice: 保存に失敗した理由（String）。次に保存が成功すると消えます
 #     _habitats: 種族IDから生息地の名前への辞書。初めて使う時に作ります（Dictionary）
 #   ]
 # }
@@ -25,6 +26,7 @@ var _state: Dictionary = Book.empty_state()
 var _writable := false
 var _unsaved := false
 var _notice := ""
+var _save_notice := ""
 var _habitats: Dictionary = {}
 var _habitats_ready := false
 
@@ -60,6 +62,7 @@ func attach(save_store: RefCounted, profile_name: String) -> void:
 	_writable = false
 	_unsaved = false
 	_notice = ""
+	_save_notice = ""
 	var resolved: Dictionary = store.resolve_profile(profile_name)
 	if not resolved["ok"]:
 		_notice = str(resolved.get("message", "図鑑の保存先を開けません。"))
@@ -137,9 +140,11 @@ func flush() -> bool:
 		return false
 	var result: Dictionary = store.write(_profile_path, _state)
 	if not result["ok"]:
-		_notice = "図鑑を保存できませんでした。冒険は続けられます: " + str(result.get("message", ""))
+		_save_notice = "図鑑を保存できませんでした。冒険は続けられます: " + str(result.get("message", ""))
 		return false
 	_unsaved = false
+	# 保存が成功したら、前の保存失敗の知らせだけを消します。他の知らせは残します。
+	_save_notice = ""
 	if result.has("broken_path"):
 		_notice = "壊れた図鑑を退避しました。記録は仲間の台帳から取り直します。"
 	return true
@@ -163,7 +168,11 @@ func view_data() -> Dictionary:
 		if not definition.is_empty():
 			defs[species_id] = definition
 	var data: Dictionary = Book.rows(_state, defs, order, _habitat_map())
-	data["notice"] = _notice
+	var notices: Array[String] = []
+	for text in [_notice, _save_notice]:
+		if not text.is_empty():
+			notices.append(text)
+	data["notice"] = "\n".join(notices)
 	return data
 
 

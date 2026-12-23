@@ -443,6 +443,85 @@ class MonsterBookTests(unittest.TestCase):
         self.assertEqual(families - family_keys, set(), "表示名の無い系統")
 
     # {
+    #   責務: [test_save_failure_notice_clears_after_successful_save: 図鑑を書けなかった時の知らせが、次の保存の成功で消えることを確かめます]
+    #   処理: [
+    #     1: 図鑑ファイルの場所をふさいで保存し、失敗の知らせが出ることを確かめます
+    #     2: ふさぎを外して保存し直し、知らせが消えて図鑑が書けたことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_save_failure_notice_clears_after_successful_save(self):
+        self.seed_party()
+        payload = self.run_probe("save_fail")
+        self.assertTrue(payload["saved_while_blocked"])
+        self.assertIn("保存できませんでした", payload["notice_failed"])
+        self.assertEqual(payload["notice_after"], "")
+        self.assertTrue(payload["book_written"])
+
+    # {
+    #   責務: [test_status_resistance_shown_after_battle: 戦った種族の状態異常への耐性が、属性と同じ形で出ることを確かめます]
+    #   処理: [
+    #     1: 戦ったゴーストと、状態異常への耐性の無いスライムを図鑑に書きます
+    #     2: ゴーストの説明に「状態・無効: 出血」が出て、スライムには状態の行が出ないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_status_resistance_shown_after_battle(self):
+        self.seed_party()
+        self.write(
+            BOOK,
+            {
+                "schema_version": 1,
+                "species": {
+                    "ghost": {"seen": True, "battled": True, "acquired": False},
+                    "slime": {"seen": True, "battled": True, "acquired": False},
+                },
+            },
+        )
+        payload = self.run_probe("status")
+        self.assertIn("状態・無効: 出血", payload["ghost_body"].split("\n"))
+        self.assertNotIn("状態・", payload["slime_body"])
+
+    # {
+    #   責務: [test_status_resistance_hidden_before_battle: 見ただけ・未発見の種族には状態異常の耐性を出さないことを確かめます]
+    #   処理: [
+    #     1: ゴーストを見ただけの図鑑を書いて、説明に状態の行が出ないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_status_resistance_hidden_before_battle(self):
+        self.seed_party()
+        self.write(BOOK, {"schema_version": 1, "species": {"ghost": {"seen": True, "battled": False, "acquired": False}}})
+        payload = self.run_probe("status")
+        self.assertNotIn("状態・", payload["ghost_body"])
+        self.assertNotIn("出血", payload["ghost_body"])
+
+    # {
+    #   責務: [test_unknown_status_id_is_shown_raw: 表に無い状態異常のIDと耐性が、画面を落とさずにそのまま出ることを確かめます]
+    #   処理: [
+    #     1: 試験用の保存先のゴーストの定義に、表に無い状態異常IDを足します
+    #     2: 戦ったゴーストの説明に、そのIDと知らない耐性の文字が出て、表示が落ちないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_unknown_status_id_is_shown_raw(self):
+        self.seed_party()
+        ghost_file = self.content / "data/species/ghost/species.json"
+        definition = json.loads(ghost_file.read_text(encoding="utf-8"))
+        definition["status_resistances"] = {"bleeding": "immune", "zz_status": "weak", "sleep": "zz_level"}
+        ghost_file.write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+        self.write(BOOK, {"schema_version": 1, "species": {"ghost": {"seen": True, "battled": True, "acquired": False}}})
+        payload = self.run_probe("status")
+        lines = payload["ghost_body"].split("\n")
+        self.assertIn("状態・無効: 出血", lines)
+        self.assertIn("状態・弱い: zz_status", lines)
+        self.assertIn("状態・zz_level: 眠り", lines)
+
+    # {
     #   責務: [test_save_inspector_accepts_monster_book: 保存データの検査が図鑑ファイルを異常として報告しないことを確かめます]
     #   処理: [1: 図鑑のある保存データを検査し、図鑑の名前が異常の中に無いことを確かめます]
     #   引数: [self: テストケース]

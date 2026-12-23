@@ -37,6 +37,8 @@ const ELEMENT_LABELS := {
 	"paralysis": "まひ",
 }
 const FAMILY_LABELS := {"slime": "スライム", "ghost": "おばけ", "round_ghost": "丸いおばけ", "human": "人間"}
+# 状態異常の表示名です。Python版の表（battle_renderer.py）と同じ名前にします。表に無いIDは、そのままIDを表示します。
+const STATUS_LABELS := {"bleeding": "出血", "poison": "毒", "sleep": "眠り", "paralysis": "まひ"}
 var _portrait_source: Callable
 var _rows: Array = []
 var _selected := -1
@@ -200,9 +202,12 @@ func _show_row(index: int) -> void:
 	if row.get("battled", false):
 		lines.append("")
 		var resistances: Array = detail.get("resistances", [])
-		if resistances.is_empty():
+		var statuses: Array = detail.get("status_resistances", [])
+		if resistances.is_empty() and statuses.is_empty():
 			lines.append("特に強い・弱いはありません")
-		for text: String in _resistance_text(resistances):
+		for text: String in _resistance_text(resistances, ELEMENT_LABELS, ""):
+			lines.append(text)
+		for text: String in _resistance_text(statuses, STATUS_LABELS, "状態・"):
 			lines.append(text)
 	if row.get("acquired", false):
 		lines.append("")
@@ -213,21 +218,25 @@ func _show_row(index: int) -> void:
 
 
 # {
-#   責務: [_resistance_text: 属性の強さ・弱さなどを、種類ごとに1行へまとめた文の配列にします]
+#   責務: [_resistance_text: 属性または状態異常の強さ・弱さなどを、種類ごとに1行へまとめた文の配列にします]
 #   処理: [
-#     1: 属性の表示名を、種類（強い・弱い・無効・吸収）ごとに集めます
-#     2: 種類の順に、「強い: 火、氷」のような1行にします。表に無い種類は最後に並べます
+#     1: 表示名を、種類（強い・弱い・無効・吸収）ごとに集めます。表に無いIDは、そのままのIDを使います
+#     2: 種類の順に、「強い: 火、氷」のような1行にします。前置きがあれば先頭に付けます。表に無い種類は最後に並べます
 #   ]
-#   引数: [resistances: elementとlevelを持つ辞書の配列（Array）]
+#   引数: [
+#     resistances: elementとlevelを持つ辞書の配列（Array）
+#     labels: IDから表示名への辞書（Dictionary）
+#     prefix: 行の前に付ける文字（String）。属性は空、状態異常は「状態・」です
+#   ]
 #   戻り値: [result: 1種類1行の文の配列（Array）]
 # }
-static func _resistance_text(resistances: Array) -> Array:
+static func _resistance_text(resistances: Array, labels: Dictionary, prefix: String) -> Array:
 	var groups := {}
 	for line: Dictionary in resistances:
 		var level := str(line.get("level", ""))
 		if not groups.has(level):
 			groups[level] = []
-		groups[level].append(_label_of(ELEMENT_LABELS, str(line.get("element", ""))))
+		groups[level].append(_label_of(labels, str(line.get("element", ""))))
 	var levels: Array = LEVEL_ORDER.duplicate()
 	for level in groups.keys():
 		if not level in levels:
@@ -235,7 +244,7 @@ static func _resistance_text(resistances: Array) -> Array:
 	var texts: Array = []
 	for level in levels:
 		if groups.has(level):
-			texts.append("%s: %s" % [LEVEL_LABELS.get(level, level), "、".join(groups[level])])
+			texts.append("%s%s: %s" % [prefix, LEVEL_LABELS.get(level, level), "、".join(groups[level])])
 	return texts
 
 

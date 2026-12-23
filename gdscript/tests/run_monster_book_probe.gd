@@ -41,6 +41,10 @@ func _initialize() -> void:
 			ok = await _quiet(field, result)
 		"save_only":
 			ok = _save_only(field, result)
+		"save_fail":
+			ok = await _save_fail(field, result)
+		"status":
+			ok = _status(field, result)
 		"newer":
 			ok = await _newer(field, result)
 		"unknown":
@@ -206,6 +210,75 @@ func _save_only(field: Control, result: Dictionary) -> bool:
 	result["saved"] = field.save_current_position()
 	result["file_after"] = FileAccess.file_exists(_profile_path(BOOK_FILE))
 	return result["saved"]
+
+
+# {
+#   責務: [_save_fail: 図鑑ファイルの場所をふさいで保存を一度失敗させ、次の保存が成功すると失敗の知らせが消えることを確かめます]
+#   処理: [
+#     1: 図鑑ファイルの場所にフォルダを作り、固定キャラクターに話して未保存の記録を作ります
+#     2: 保存すると、冒険の位置は保存されますが図鑑は書けず、失敗の知らせが出ることを記録します
+#     3: フォルダを消して保存し直し、知らせが消えたことを記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果の辞書（Dictionary）
+#   ]
+#   戻り値: [result: 必要な手順が全て通ったかどうか（bool）]
+# }
+func _save_fail(field: Control, result: Dictionary) -> bool:
+	var blocker := _profile_path(BOOK_FILE)
+	DirAccess.make_dir_absolute(blocker)
+	field.open_map("ghost_home")
+	await process_frame
+	var npc := _npc(field, "kadoka")
+	if not npc.is_empty():
+		field._handle_interaction(field.session.fixed_mobs.talk(npc, "front"))
+	result["saved_while_blocked"] = field.save_current_position()
+	result["notice_failed"] = _book(field)["notice"]
+	DirAccess.remove_absolute(blocker)
+	result["saved_after_unblock"] = field.save_current_position()
+	result["notice_after"] = _book(field)["notice"]
+	result["book_written"] = FileAccess.file_exists(_profile_path(BOOK_FILE))
+	return result["saved_while_blocked"] and result["saved_after_unblock"] and result["book_written"]
+
+
+# {
+#   責務: [_status: 図鑑を開き、ゴーストとスライムの説明欄の本文を結果へ入れます。状態異常の耐性が出るかを見るためです]
+#   処理: [
+#     1: 図鑑を開き、ゴーストとスライムの行を選んで、説明欄の本文を記録します
+#   ]
+#   引数: [
+#     field: 本物のフィールド（Control）
+#     result: 結果の辞書（Dictionary）
+#   ]
+#   戻り値: [result: 図鑑を開けたかどうか（bool）]
+# }
+func _status(field: Control, result: Dictionary) -> bool:
+	field.open_monster_book()
+	var view = field.monster_book_view
+	result["ghost_body"] = _body_of(view, "ghost")
+	result["slime_body"] = _body_of(view, "slime")
+	return field.monster_book_view.visible
+
+
+# {
+#   責務: [_body_of: 一覧の中の指定の種族を選び、説明欄の本文を返します。一覧に無ければ空文字です]
+#   処理: [
+#     1: 一覧の項目から種族IDが一致するものを探します
+#     2: 見つかれば、その行を表示して説明欄の本文を返します
+#   ]
+#   引数: [
+#     view: 図鑑の画面（Control）
+#     species_id: 種族ID（String）
+#   ]
+#   戻り値: [result: 説明欄の本文（String）]
+# }
+func _body_of(view: Control, species_id: String) -> String:
+	for position in range(view._rows.size()):
+		if str(view._rows[position].get("id", "")) == species_id:
+			view._show_row(position)
+			return view.body.text
+	return ""
 
 
 # {

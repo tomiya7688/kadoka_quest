@@ -202,6 +202,8 @@ static func _row(species_id: String, definition: Dictionary, flags: Dictionary, 
 	}
 	if flags[BATTLED]:
 		detail["resistances"] = _resistance_lines(definition.get("resistances", {}))
+		# 状態異常への耐性も戦った種族だけ出します。定義が無ければ空のままです。
+		detail["status_resistances"] = _resistance_lines(definition.get("status_resistances", {}))
 	if flags[ACQUIRED]:
 		var recruit: Variant = definition.get("recruit", {})
 		detail["scoutable"] = recruit is Dictionary and recruit.get("scoutable", false) == true
