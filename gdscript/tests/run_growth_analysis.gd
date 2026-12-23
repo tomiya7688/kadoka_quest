@@ -17,8 +17,8 @@ const METAL_SPECIES := "metal_slime"
 # {
 #   責務: [_initialize: 表を作り、--outputまたは既定の reports/growth_report.json へ書いて終了します]
 #   処理: [
-#     1: 不明な引数、読めない設定、正規data配下への出力は終了コード2で拒否します
-#     2: 表のJSONを書き出し、書出しに失敗すれば終了コード3、成功なら0で終了します
+#     1: 不明な引数、読めない設定、通常の敵の経験値が0以下になる設定、正規data配下への出力は終了コード2で拒否します
+#     2: 出力先を絶対パスへ直してから正規data配下かを比べ、表のJSONを書き出します。書出しに失敗すれば終了コード3、成功なら0で終了します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -41,21 +41,46 @@ func _initialize() -> void:
 		printerr("growth analysis rejected: " + str(checked.get("message", repository.last_error)))
 		quit(2)
 		return
-	var data_root := ProjectSettings.globalize_path(root.path_join("data")).simplify_path().to_lower()
-	if ProjectSettings.globalize_path(output).replace("\\", "/").simplify_path().to_lower().begins_with(data_root + "/"):
+	# 0以下のまま進むと、割り算と戦闘数えが終わらないため、開始時に拒否する
+	var zero_level := _zero_reward_level(checked["rules"])
+	if zero_level > 0:
+		printerr("growth analysis rejected: 通常の敵の経験値が0以下です（Lv%d）" % zero_level)
+		quit(2)
+		return
+	# 比較と書込みに同じ絶対パスを使い、相対パスで正規dataを指しても見逃さないようにする
+	var target := _absolute_path(output)
+	if target.is_empty() or _is_under_canonical_data(target, root):
 		printerr("output must not be under canonical data: " + output)
 		quit(2)
 		return
 	var report := _report(checked["rules"], metal.get("experience_reward"))
-	DirAccess.make_dir_recursive_absolute(output.get_base_dir())
-	var file := FileAccess.open(output, FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var file := FileAccess.open(target, FileAccess.WRITE)
 	if file == null or not file.store_string(JSON.stringify(report, "  ", false)):
-		printerr("cannot write: " + output)
+		printerr("cannot write: " + target)
 		quit(3)
 		return
 	file.close()
 	print(RESULT_PREFIX + JSON.stringify({"output": output, "rows": report["levels"].size()}))
 	quit(0)
+
+
+# {
+#   責務: [_zero_reward_level: 報酬を持たない通常の敵1体の経験値が0以下になる最初のレベルを探します]
+#   処理: [
+#     1: Lv1からLv99まで（分析で使う全レベル）、通常の敵1体の経験値を調べます
+#     2: 0以下のレベルが見つかれば、その最初のレベルを返します
+#   ]
+#   引数: [
+#     rules: validate済みの設定（Dictionary）
+#   ]
+#   戻り値: [result: 通常の経験値が0以下の最初のレベル。無ければ0（int）]
+# }
+func _zero_reward_level(rules: Dictionary) -> int:
+	for level in range(1, Rules.MAX_LEVEL):
+		if Rules.battle_total(rules, [{"level": level, "reward": null}]) <= 0:
+			return level
+	return 0
 
 
 # {
@@ -119,3 +144,49 @@ func _span(rules: Dictionary, curve: String, from_level: int, to_level: int) -> 
 		state = Rules.apply(rules, state["level"], state["experience"], gained, curve)
 		battles += 1
 	return {"curve": curve, "from": from_level, "to": to_level, "required": total, "battles": battles}
+
+
+# {
+#   責務: [_absolute_path: 出力先を、比較と書込みに使う絶対パスへ直します]
+#   処理: [
+#     1: res://・user://だけglobalizeし、区切りを/にそろえます
+#     2: 相対パスはFileAccessと同じ現在ディレクトリを前置し、簡約化します（..を解決し、大文字小文字は変えません）
+#     3: 現在ディレクトリを取得できない時は空文字を返します
+#   ]
+#   引数: [
+#     path: 出力先のパス（String）
+#   ]
+#   戻り値: [result: 絶対パス（String）。取得できない時は空文字（String）]
+# }
+func _absolute_path(path: String) -> String:
+	var absolute := path
+	if path.begins_with("res://") or path.begins_with("user://"):
+		absolute = ProjectSettings.globalize_path(path)
+	absolute = absolute.replace("\\", "/")
+	if not absolute.is_absolute_path():
+		var directory := DirAccess.open(".")
+		if directory == null:
+			return ""
+		absolute = directory.get_current_dir().replace("\\", "/").path_join(absolute)
+	return absolute.simplify_path().trim_suffix("/")
+
+
+# {
+#   責務: [_is_under_canonical_data: 出力先が正規data（基準ディレクトリのdata/）そのものか配下かを判定します]
+#   処理: [
+#     1: 基準のdata/を絶対パスにし、出力先と合わせて小文字にして比べます（Windowsの大小文字差を無視するため）
+#     2: 出力先がdata/と同じか、その配下なら真にします
+#     3: 比較できない（空文字）時は安全側に倒し、真にします
+#   ]
+#   引数: [
+#     target: 絶対パスにした出力先（String）
+#     root: data/を含む基準ディレクトリ（String）
+#   ]
+#   戻り値: [result: 正規data配下、または判定できない時はtrue（bool）]
+# }
+func _is_under_canonical_data(target: String, root: String) -> bool:
+	var data_dir := _absolute_path(root.path_join("data")).to_lower()
+	var normalized := target.to_lower()
+	if data_dir.is_empty() or normalized.is_empty():
+		return true
+	return normalized == data_dir or normalized.begins_with(data_dir + "/")

@@ -270,5 +270,131 @@ class ExperienceTests(unittest.TestCase):
                     self.assertNotIn("失敗", payload["status"])
 
 
+# {
+#   責務: [GrowthAnalysisTests: 成長曲線の表の入口（run_growth_analysis.gd）の出力先と報酬0の拒否を実Godotで検査するテストです]
+#   フィールド: []
+# }
+@unittest.skipUnless(fixture.GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real growth analysis check")
+class GrowthAnalysisTests(unittest.TestCase):
+    setUp = fixture.GDScriptRosterTests.setUp
+
+    # {
+    #   責務: [run_growth: 成長曲線の表の入口を、一時的な内容資料に対して実行します]
+    #   処理: [1: KADOKA_CONTENT_ROOTを一時的な内容資料へ向け、gdscript/を現在ディレクトリにして実行し、終了コードと出力を返します]
+    #   引数: [
+    #     self: テストケース
+    #     arguments: 入口へ渡す引数（list）
+    #   ]
+    #   戻り値: [result: 終了コードと標準出力・標準エラーを持つ実行結果（CompletedProcess）]
+    # }
+    def run_growth(self, arguments):
+        environment = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content))
+        return subprocess.run(
+            [
+                str(fixture.GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_growth_analysis.gd",
+                "--",
+                *arguments,
+            ],
+            cwd=ROOT / "gdscript",
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+
+    # {
+    #   責務: [relative_to_project: 一時資料の絶対パスを、入口が相対パスを解決する基準（gdscript/）からの相対パスにします]
+    #   処理: [
+    #     1: 基準のgdscript/からの相対パスを作ります（同じドライブでないと作れないため、ドライブが違えば例外になります）
+    #     2: 区切りを/にそろえます
+    #   ]
+    #   引数: [
+    #     self: テストケース
+    #     path: 一時資料内の絶対パス（Path）
+    #   ]
+    #   戻り値: [result: 基準からの相対パス（str）]
+    # }
+    def relative_to_project(self, path):
+        return os.path.relpath(path, ROOT / "gdscript").replace("\\", "/")
+
+    # {
+    #   責務: [test_output_under_data_is_refused_for_relative_paths: 相対パスや..で正規dataを指しても拒否し、設定を書き換えないことを確認します]
+    #   処理: [
+    #     1: 基準からdata配下を指す相対パス・..を含む相対パス・大文字の相対パス・絶対パスを試します
+    #     2: 終了コード2と文言、設定のbyte列の不変を照合します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_output_under_data_is_refused_for_relative_paths(self):
+        target = self.content / "data" / "balance" / "experience.json"
+        before = target.read_bytes()
+        try:
+            relative = self.relative_to_project(target)
+        except ValueError:
+            self.skipTest("一時資料をプロジェクトと同じドライブ（TMP/TEMP）に置くと、相対パスの検査もできます")
+        outputs = (
+            relative,
+            "sub/../" + relative,
+            relative.replace("/data/balance/", "/DATA/Balance/"),
+            str(target),
+        )
+        for output in outputs:
+            with self.subTest(output=output):
+                result = self.run_growth([f"--output={output}"])
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("output must not be under canonical data", result.stdout + result.stderr)
+                self.assertEqual(target.read_bytes(), before)
+
+    # {
+    #   責務: [test_relative_output_outside_data_is_written: data以外への相対パスは従来どおり書けることを確認します]
+    #   処理: [1: 基準からの相対パスで一時資料の外（out/）へ出力し、終了コードと行数（曲線×レベル32、区間16）を照合します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_relative_output_outside_data_is_written(self):
+        output = self.content / "out" / "growth.json"
+        try:
+            relative = self.relative_to_project(output)
+        except ValueError:
+            self.skipTest("一時資料をプロジェクトと同じドライブ（TMP/TEMP）に置くと、相対パスの検査もできます")
+        result = self.run_growth([f"--output={relative}"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(len(report["levels"]), 32)
+        self.assertEqual(len(report["spans"]), 16)
+
+    # {
+    #   責務: [test_zero_normal_experience_is_refused: 通常の敵の経験値が0以下になる設定を理由つきで拒否し、正の設定は通すことを確認します]
+    #   処理: [
+    #     1: 一時資料のexperience.jsonを報酬0にして終了コード2と文言・出力なしを照合します
+    #     2: 通常の経験値が1になる設定（victory_bonus=1）は終了コード0で通ることを照合します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_zero_normal_experience_is_refused(self):
+        target = self.content / "data" / "balance" / "experience.json"
+        settings = json.loads(target.read_text(encoding="utf-8"))
+        settings["normal_enemy"] = {"victory_bonus": 0, "per_level": 0}
+        target.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
+        result = self.run_growth([f"--output={self.content / 'out' / 'growth.json'}"])
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("通常の敵の経験値が0以下です（Lv1）", result.stdout + result.stderr)
+        self.assertFalse((self.content / "out" / "growth.json").exists())
+        settings["normal_enemy"] = {"victory_bonus": 1, "per_level": 0}
+        target.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
+        result = self.run_growth([f"--output={self.content / 'out' / 'growth.json'}"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
