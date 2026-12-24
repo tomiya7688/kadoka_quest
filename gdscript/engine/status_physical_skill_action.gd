@@ -67,7 +67,7 @@ func inspect(request: Variant) -> Dictionary:
 #   責務: [resolve: 検証済みの付与付き物理を、一回の予約取得からMP消費・HP減少・任意付与・完了まで実行します]
 #   処理: [
 #     1: 非消費で最新条件と明示乱数を検証し、行動不能ならSessionへ取消を委譲します
-#     2: 予約を一回取得し、予測済みMP支払いと物理ダメージを資源所有者へ渡します
+#     2: 予約を一回取得し、予測済みMP支払いと物理ダメージを資源所有者へ渡して攻撃倍率を使い切ります
 #     3: 正の実ダメージ後も生存する対象だけへ状態一件を適用し、予約完了後の独立結果を返します
 #   ]
 #   引数: [request: ticket/敵target/skill_id/critical_roll/varianceと任意status_rollだけを持つ行動要求（Variant）]
@@ -91,6 +91,9 @@ func resolve(request: Variant) -> Dictionary:
 		return _failed_update("action_payment_failed")
 	var damaged: Dictionary = _session.take_damage(request["target"], physical["damage"])
 	if not damaged["ok"]:
+		return _failed_update("action_application_failed")
+	# 攻撃を実行した時だけ倍率を使い切ります。
+	if not _session.consume_attack_multiplier(request["ticket"])["ok"]:
 		return _failed_update("action_application_failed")
 	var applied: Dictionary = {}
 	if numbers["status_eligible"]:
@@ -148,7 +151,7 @@ func _validate(request: Variant) -> Dictionary:
 
 # {
 #   責務: [_predict: 最新の出血補正済み防御力と資源・装備・状態耐性を、共用の物理/付与予測へ渡します]
-#   処理: [1: 実行可能時は最新状態を補正し、取消時は資源を使わない入力で明示乱数だけを検証します]
+#   処理: [1: 実行可能時は最新状態と攻撃倍率を反映し、取消時は資源を使わない入力で明示乱数だけを検証します]
 #   引数: [
 #     current: 専用非消費検査が成功した独立した最新読取（Dictionary）
 #     request: 型とキーを検証した行動要求（Dictionary）
@@ -186,6 +189,8 @@ func _predict(current: Dictionary, request: Dictionary, resistance: String) -> D
 		"status_effects": current["target_status"]["status_effects"],
 		"status_resistance_level": resistance
 	}
+	if can_act:
+		values["attack_multiplier"] = _session.attack_multiplier(request["ticket"]["actor"])
 	if request.has("status_roll"):
 		values["status_roll"] = request["status_roll"]
 	return Quote.quote_damage(current["skill"], values)

@@ -16,6 +16,7 @@ const DrainMp = preload("res://engine/drain_mp_skill_contract.gd")
 const Heal = preload("res://engine/heal_skill_contract.gd")
 const CureHeal = preload("res://engine/cure_heal_skill_contract.gd")
 const SpeedBuff = preload("res://engine/speed_buff_contract.gd")
+const AttackBoost = preload("res://engine/attack_boost_contract.gd")
 const ROUTES := {
 	"physical": Physical,
 	"status_physical": StatusPhysical,
@@ -25,6 +26,7 @@ const ROUTES := {
 	"heal": Heal,
 	"cure_heal": CureHeal,
 	"speed": SpeedBuff,
+	"attack_boost": AttackBoost,
 }
 const TARGETS := {
 	"physical": "enemy",
@@ -35,6 +37,7 @@ const TARGETS := {
 	"heal": "ally",
 	"cure_heal": "ally",
 	"speed": "self",
+	"attack_boost": "self",
 }
 const STATUS_ROUTES := ["status_physical", "cure_heal", "speed"]
 

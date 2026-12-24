@@ -54,7 +54,7 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   処理: [
 #     1: 要求・ticket・最新生存状態・攻撃数値をclaim前に検証する
 #     2: 行動権を一度だけ取得し、実行不能なら攻撃せず取消結果を返す
-#     3: 対象の実HPを減らしてfinishする。適用失敗時は取得済み行動権を再利用しない
+#     3: 対象の実HPを減らし、攻撃倍率を使い切ってfinishする。適用失敗時は取得済み行動権を再利用しない
 #   ]
 #   引数: [request: 要求（Variant）]
 #   戻り値: [result: ok/executedと数値・Sessionの写し、またはreason付き拒否結果]
@@ -72,6 +72,9 @@ func resolve(request: Variant) -> Dictionary:
 	var applied: Dictionary = _session.take_damage(request["target"], checked["numbers"]["damage"])
 	if not applied["ok"]:
 		return _failure("action_application_failed")  # Claim stays consumed; never retry the attack.
+	# 攻撃を実行した時だけ倍率を使い切ります。
+	if not _session.consume_attack_multiplier(request["ticket"])["ok"]:
+		return _failure("action_application_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _failure("action_finish_failed")
@@ -85,7 +88,7 @@ func resolve(request: Variant) -> Dictionary:
 #   処理: [
 #     1: 要求キーとoffered ticketを検証する
 #     2: 敵対象の存在と最新生死を確認する
-#     3: 信頼済み定義・装備・現在guardと明示乱数から数値を求める。実行不可なら取消用の検証だけ行う
+#     3: 信頼済み定義・装備・現在guard・攻撃倍率と明示乱数から数値を求める。実行不可なら取消用の検証だけ行う
 #   ]
 #   引数: [request: 要求（Variant）]
 #   戻り値: [result: 通常攻撃数値または理由付き拒否。実行許可や資源変更ではない]
@@ -128,7 +131,8 @@ func _validate(request: Variant) -> Dictionary:
 		return guarded
 	var numbers := Numbers.normal_attack({"attack": attacker["stats"]["attack"], "defense": defender["stats"]["defense"],
 		"target_hp": defender["hp"], "guard": guarded["guard"], "equipment": equipment, "power": skill["power"],
-		"critical_multiplier": skill["critical_multiplier"], "critical_roll": request["critical_roll"], "variance": request["variance"]})
+		"critical_multiplier": skill["critical_multiplier"], "critical_roll": request["critical_roll"], "variance": request["variance"],
+		"attack_multiplier": _session.attack_multiplier(actor)})
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
 
 

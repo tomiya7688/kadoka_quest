@@ -57,7 +57,7 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   処理: [
 #     1: 非破壊で要求と最新状態を検証する
 #     2: 単一claimを取得し実行不可なら取消する
-#     3: MP支払い・HP適用・finishを同期実行する
+#     3: MP支払い・HP適用・攻撃倍率の使い切り・finishを同期実行する
 #   ]
 #   引数: [request: ticket/敵target/skill_id/critical_roll/varianceだけを持つ行動要求（Variant）]
 #   戻り値: [result: 適用結果とSessionコピーまたは拒否（Dictionary）]
@@ -79,6 +79,9 @@ func resolve(request: Variant) -> Dictionary:
 	var applied: Dictionary = _session.take_damage(request["target"], checked["numbers"]["damage"])
 	if not applied["ok"]:
 		return _reject("action_application_failed")
+	# 攻撃を実行した時だけ倍率を使い切ります。
+	if not _session.consume_attack_multiplier(request["ticket"])["ok"]:
+		return _reject("action_application_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
@@ -99,7 +102,7 @@ func resolve(request: Variant) -> Dictionary:
 #   処理: [
 #     1: 五キー要求と現在提示中の予約ticketが一致することを確認します
 #     2: 開始時の習得・定義・許可装備と、指定した敵参加者の存在を確認します
-#     3: 行動可能なら最新HPMP/guardの物理結果を予測し、行動不能なら乱数の妥当性だけを確認します
+#     3: 行動可能なら最新HPMP/guard/攻撃倍率の物理結果を予測し、行動不能なら乱数の妥当性だけを確認します
 #   ]
 #   引数: [request: ticket/target/skill_id/critical_roll/varianceを要求する通常物理の辞書（Variant）]
 #   戻り値: [result: 実行前のnumbers、取消の検証成功、または予約/資源を保持した拒否（Dictionary）]
@@ -157,6 +160,7 @@ func _validate(request: Variant) -> Dictionary:
 		selected["skill"],
 		{
 			"attack": attacker["stats"]["attack"],
+			"attack_multiplier": _session.attack_multiplier(actor),
 			"defense": defender["stats"]["defense"],
 			"target_hp": defender["hp"],
 			"current_mp": attacker["mp"],

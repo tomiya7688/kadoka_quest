@@ -14,6 +14,7 @@
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |
 | Godot版の戦闘後HP・MPの持ち越し | [GDScript戦闘後HP持ち越し設計.md](GDScript戦闘後HP持ち越し設計.md) |
 | Godot版の回復施設（宿屋） | [GDScript回復施設設計.md](GDScript回復施設設計.md) |
+| Godot版のこもれび果樹園（寄り道の地図） | [こもれび果樹園設計.md](こもれび果樹園設計.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の所持金 | [GDScript所持金設計.md](GDScript所持金設計.md) |
 | Godot版の店（買う・売る） | [GDScript店設計.md](GDScript店設計.md) |
@@ -27,6 +28,7 @@
 | Godot版のキー設定 | [GDScriptキー設定設計.md](GDScriptキー設定設計.md) |
 | Godot版のキャラクター図鑑 | [GDScriptキャラクター図鑑設計.md](GDScriptキャラクター図鑑設計.md) |
 | Godot版の戦闘の特技 | [GDScript戦闘とくぎ設計.md](GDScript戦闘とくぎ設計.md) |
+| Godot版の攻撃力アップ | [GDScript攻撃力アップ設計.md](GDScript攻撃力アップ設計.md) |
 | Godot版の経験値とレベルアップ | [GDScript経験値とレベルアップ設計.md](GDScript経験値とレベルアップ設計.md) |
 | Godot版のセーブの版の移行 | [GDScriptセーブ版移行設計.md](GDScriptセーブ版移行設計.md) |
 | Godot版の全滅と復活 | [GDScript全滅復活設計.md](GDScript全滅復活設計.md) |

@@ -7,6 +7,7 @@ const Preparation = preload("res://engine/physical_skill_context.gd")
 const Quote = preload("res://engine/heal_skill_contract.gd")
 const CureQuote = preload("res://engine/cure_heal_skill_contract.gd")
 const SpeedQuote = preload("res://engine/speed_buff_contract.gd")
+const AttackQuote = preload("res://engine/attack_boost_contract.gd")
 const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/stat_numbers.gd")
 
@@ -63,6 +64,20 @@ static func select_cure_heal(context: Variant, actor: Variant, skill_id: Variant
 # }
 static func select_speed_buff(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
 	return _select(context, actor, skill_id, SpeedQuote)
+
+
+# {
+#   責務: [select_attack_boost: 習得済みの攻撃力強化の定義を、HP回復と共用の習得/装備検証で選びます]
+#   処理: [1: 共用の習得/装備検証へ、攻撃力強化の契約を定義検証として指定します]
+#   引数: [
+#     context: prepareの個体情報と定義索引（Variant）
+#     actor: 参加者のsideとid（Variant）
+#     skill_id: 選択する特技ID（Variant）
+#   ]
+#   戻り値: [result: 独立したskill・target_policy、または理由付き拒否（Dictionary）]
+# }
+static func select_attack_boost(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
+	return _select(context, actor, skill_id, AttackQuote)
 
 
 # {

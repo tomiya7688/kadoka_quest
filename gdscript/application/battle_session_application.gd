@@ -14,6 +14,7 @@
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
+#     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
 #     _escape: 味方の手番で逃走を試みるescape_action.gdの行動処理（RefCounted）
 #     _learned: 陣営と個体idごとの覚えた順のスキルid。開始が成功した戦闘の分だけ保持します（Dictionary）
@@ -32,6 +33,7 @@ const Magic = preload("res://engine/magic_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
+const AttackBoost = preload("res://engine/attack_boost_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
 const SkillMenu = preload("res://engine/battle_skill_menu.gd")
@@ -47,6 +49,7 @@ var _drain_magic: RefCounted
 var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
+var _attack_boost: RefCounted
 var _status_physical: RefCounted
 var _party_item: RefCounted
 var _escape: RefCounted
@@ -70,7 +73,7 @@ func _init(repository: RefCounted) -> void:
 #   責務: [start: 保存個体から独立した戦闘Sessionと行動処理を構築し、最初のラウンドを開始します]
 #   処理: [
 #     1: turn_preparation.gdの準備処理で参加個体を再構築し、候補のbattle_session.gdの戦闘状態へ戦闘資源を設定します
-#     2: 正規スキル定義で通常攻撃・基本ぼうぎょ・MP付き物理・通常/自傷/吸MP魔法・単体HP回復・道具の行動処理を設定します
+#     2: 正規スキル定義で通常攻撃・基本ぼうぎょ・MP付き物理・通常/自傷/吸MP魔法・単体HP回復・攻撃力強化・道具の行動処理を設定します
 #     3: 最初のラウンドの計画が成功した場合だけ、使用するbattle_session.gdの戦闘状態と行動処理の参照を切り替えます
 #   ]
 #   引数: [
@@ -212,6 +215,11 @@ func _start(
 	var healing: Dictionary = heal.start(prepared["teams"], skills["value"])
 	if not healing["ok"]:
 		return healing
+	# 攻撃力の強化は状態や速度を使わないため、どの開始方法でも構築します。
+	var attack_boost = AttackBoost.new(candidate)
+	var boosting: Dictionary = attack_boost.start(prepared["teams"], skills["value"])
+	if not boosting["ok"]:
+		return boosting
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
 	var speed_skill: RefCounted
@@ -246,6 +254,7 @@ func _start(
 	_cure_heal = cure_heal
 	_status_physical = status_physical
 	_speed_skill = speed_skill
+	_attack_boost = attack_boost
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
 	_party_item = PartyItem.new(candidate)
 	_escape = Escape.new(candidate)
@@ -279,6 +288,7 @@ func battle_skills(key: Dictionary) -> Array:
 		"cure_heal": _cure_heal,
 		"status_physical": _status_physical,
 		"speed": _speed_skill,
+		"attack_boost": _attack_boost,
 	}
 	var entries: Array = []
 	for entry: Dictionary in SkillMenu.usable(_skill_document, learned):
@@ -502,6 +512,26 @@ func resolve_heal_skill(request: Variant) -> Dictionary:
 func resolve_speed_skill(request: Variant) -> Dictionary:
 	# 呼び出し層は対象選択や期間の抽選を行わず、乱数の所有者が渡した抽選値を担当行動へ任せます。
 	return {"ok": false, "reason": "not_initialized"} if _speed_skill == null else _speed_skill.resolve(request)
+
+
+# {
+#   責務: [resolve_attack_boost_skill: 攻撃力強化スキルの検証・MP消費・倍率付与を担当行動へ委譲します]
+#   処理: [1: 初期化済みのattack_boost_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketとskill_idだけを持つ要求（Variant）]
+#   戻り値: [result: 実消費MP・対象・倍率とSession、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_attack_boost_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _attack_boost == null else _attack_boost.resolve(request)
+
+
+# {
+#   責務: [attack_boosts: 全参加者の攻撃倍率の独立コピーをSessionから読み取ります]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: []
+#   戻り値: [result: side/id別teamsと区分、未開始なら空辞書（Dictionary）]
+# }
+func attack_boosts() -> Dictionary:
+	return _session.attack_boosts()
 
 
 # {
