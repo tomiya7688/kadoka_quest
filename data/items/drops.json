@@ -1,11 +1,13 @@
 {
   "tables": {
     "slime": [
-      {"item_id": "apple", "chance": 0.3}
+      {"item_id": "apple", "chance": 0.3},
+      {"item_id": "ken", "chance": 0.03}
     ],
     "ghost": [
       {"item_id": "magic_drop", "chance": 0.1},
-      {"item_id": "miracle_water", "chance": 0.02}
+      {"item_id": "miracle_water", "chance": 0.02},
+      {"item_id": "light_ward", "chance": 0.04}
     ],
     "kokedama": [
       {"item_id": "herb", "chance": 0.15}

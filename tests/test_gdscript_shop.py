@@ -53,6 +53,12 @@ class ShopDataTests(unittest.TestCase):
                 "magic_drop",
                 "magic_water",
                 "miracle_water",
+                "light_cloth",
+                "wood_staff",
+                "heavy_weight",
+                "light_ward",
+                "ken",
+                "metal_claw",
             ],
         )
         for item_id in ("apple", "pear", "orange", "persimmon"):
@@ -71,15 +77,27 @@ class ShopDataTests(unittest.TestCase):
             self.assertEqual((rows[item_id]["buy"], rows[item_id]["sell"]), (buy, sell), item_id)
         self.assertNotIn("buy", rows["miracle_water"], "きせきの水は売るだけ")
         self.assertEqual(rows["miracle_water"]["sell"], 60)
+        # 装備の値段は装備変更の設計書の表どおりで、売値は買値の半分です。
+        for item_id, buy in (
+            ("light_cloth", 60),
+            ("wood_staff", 80),
+            ("heavy_weight", 90),
+            ("light_ward", 70),
+            ("ken", 120),
+            ("metal_claw", 160),
+        ):
+            self.assertEqual((rows[item_id]["buy"], rows[item_id]["sell"]), (buy, buy // 2), item_id)
         # 買って売ると減る。まとめたみかんは、みかん3個の売値を超えて売れない。
         for row in rows.values():
             if "buy" in row:
                 self.assertLess(row["sell"], row["buy"], row["item_id"])
         self.assertLessEqual(rows["orange_bundle"]["sell"], 3 * rows["orange"]["sell"])
-        # 道具IDは果物か道具の定義に実在する。
+        # 道具IDは果物か道具か装備の定義に実在する。
         known = set()
         for name in ("fruits.json", "medicines.json", "tools.json"):
             known |= set(json.loads((ROOT / "data/items" / name).read_text(encoding="utf-8"))["items"])
+        equipment = json.loads((ROOT / "data/equipment/equipment.json").read_text(encoding="utf-8"))["equipment"]
+        known |= {entry["id"] for entry in equipment}
         self.assertTrue(set(rows) <= known, set(rows) - known)
 
     # {
@@ -245,9 +263,9 @@ class ShopProbeTests(unittest.TestCase):
         return json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))["names"]
 
     # {
-    #   責務: [expected_names: 果物と道具の定義から、期待する表示名の辞書を作ります]
+    #   責務: [expected_names: 果物・道具・装備の定義から、期待する表示名の辞書を作ります]
     #   処理: [
-    #     1: fruits.jsonとtools.jsonの名前を読み、道具IDごとに入れます。読めない側は含めません
+    #     1: fruits.json・tools.json・equipment.jsonの名前を読み、道具IDごとに入れます。読めない側は含めません
     #   ]
     #   引数: [
     #     self: テストケース
@@ -267,6 +285,8 @@ class ShopProbeTests(unittest.TestCase):
         if tools_ok:
             tools = json.loads((self.content / "data/items/tools.json").read_text(encoding="utf-8"))["items"]
             expected.update({key: value["name"] for key, value in tools.items()})
+        equipment = json.loads((self.content / "data/equipment/equipment.json").read_text(encoding="utf-8"))["equipment"]
+        expected.update({entry["id"]: entry["display_name"] for entry in equipment})
         return expected
 
     # {

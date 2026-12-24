@@ -64,7 +64,12 @@ func _run() -> void:
 	await _check_screen("タイトル（新規名前入力）", load("res://ui/title_view.gd").new(), func(view): view.open_page("new"))
 	await _check_screen("フィールドのメニュー", load("res://ui/field_chrome.gd").new(), func(view): view.toggle_menu())
 	await _check_screen(
-		"会話の選択肢", load("res://ui/field_chrome.gd").new(), func(view): view.show_dialogue("まる", "どうする？", ["はなす", "たたかう", "にげる"])
+		"会話の選択肢",
+		load("res://ui/field_chrome.gd").new(),
+		func(view):
+			view.show_dialogue("まる", "どうする？", ["はなす", "たたかう", "にげる"])
+			# 選択肢は文字送りの全文の後にフォーカスを受けるため、全文を出してから画面を確かめます。
+			view.dialogue_frame.reveal_all()
 	)
 	await _check_screen(
 		"戦闘コマンド",

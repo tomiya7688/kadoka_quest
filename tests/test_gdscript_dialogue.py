@@ -1,4 +1,5 @@
 """Real-Godot dialogue deck parity, front-cell key routing and read-only field progress."""
+
 # {
 #   責務: [test_gdscript_dialogue: Real-Godot dialogue deck parity, front-cell key routing and read-only field progress.]
 #   フィールド: []
@@ -68,13 +69,33 @@ class GDScriptDialogueTests(unittest.TestCase):
             self.prepare_scene()
         fixture = self.content / "request.json"
         fixture.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
-        env = dict(os.environ, KADOKA_CONTENT_ROOT=str(self.content),
-                   KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"), KADOKA_GDSCRIPT_SAVE_NAME="default",
-                   KADOKA_SAVE_DIR=str(self.content / "python-never"))
-        process = subprocess.run([str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
-                                  "res://tests/run_fixed_mobs_probe.gd", "--", str(fixture)],
-                                 cwd=self.content, env=env, capture_output=True, text=True, encoding="utf-8",
-                                 errors="replace", timeout=40, check=False)
+        env = dict(
+            os.environ,
+            KADOKA_CONTENT_ROOT=str(self.content),
+            KADOKA_GDSCRIPT_SAVE_ROOT=str(self.content / "saves"),
+            KADOKA_GDSCRIPT_SAVE_NAME="default",
+            KADOKA_SAVE_DIR=str(self.content / "python-never"),
+        )
+        process = subprocess.run(
+            [
+                str(GODOT),
+                "--headless",
+                "--path",
+                str(ROOT / "gdscript"),
+                "--script",
+                "res://tests/run_fixed_mobs_probe.gd",
+                "--",
+                str(fixture),
+            ],
+            cwd=self.content,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=40,
+            check=False,
+        )
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout[-1000:])
         self.assertNotIn("SCRIPT ERROR", process.stderr)
         self.assertNotIn("ERROR:", process.stderr)
@@ -104,12 +125,30 @@ class GDScriptDialogueTests(unittest.TestCase):
     def test_card_order_refill_boundary_and_unicode_trim_match_python(self) -> None:
         home = json.loads((ROOT / "data/maps/ghost_home/map.json").read_text(encoding="utf-8"))
         sources = [copy.deepcopy(n) for n in home["fixed_mobs"]]
-        decks = [["村の話", "天気の話", "森の話"], ["一言"], ["a", "b"], ["a", "a", "b"], ["a", "a"],
-                 ["", "  ", "  前後  ", "途中 空白", "\u200b残す\ufeff"]]
-        sources += [{"dialogue": cards} for cards in decks]
-        whitespace = list(range(9, 14)) + list(range(28, 33)) + list(range(8192, 8203)) + [
-            133, 160, 5760, 8232, 8233, 8239, 8287, 12288,
+        decks = [
+            ["村の話", "天気の話", "森の話"],
+            ["一言"],
+            ["a", "b"],
+            ["a", "a", "b"],
+            ["a", "a"],
+            ["", "  ", "  前後  ", "途中 空白", "\u200b残す\ufeff"],
         ]
+        sources += [{"dialogue": cards} for cards in decks]
+        whitespace = (
+            list(range(9, 14))
+            + list(range(28, 33))
+            + list(range(8192, 8203))
+            + [
+                133,
+                160,
+                5760,
+                8232,
+                8233,
+                8239,
+                8287,
+                12288,
+            ]
+        )
         sources += [{"dialogue": [chr(point), chr(point) + "台詞" + chr(point), "別の台詞"]} for point in whitespace]
         cases = [{"source": source, "count": 23} for source in sources]
         results = self.probe({"dialogue": True, "cases": cases})
@@ -135,7 +174,7 @@ class GDScriptDialogueTests(unittest.TestCase):
         result = self.probe({"dialogue": True, "cases": [{"source": {"dialogue": ["a", "b", "c"]}, "count": 30}]})[0]
         lines = [n["result"]["line"] for n in result["selections"]]
         for start in range(0, 30, 3):
-            self.assertEqual(set(lines[start:start + 3]), {"a", "b", "c"})
+            self.assertEqual(set(lines[start : start + 3]), {"a", "b", "c"})
         self.assertTrue(all(a != b for a, b in zip(lines, lines[1:])))
 
     # {
@@ -145,9 +184,14 @@ class GDScriptDialogueTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_missing_invalid_empty_decks_report_reason_and_consume_no_rng(self) -> None:
-        cases = [({}, "missing_deck"), ({"dialogue": None}, "invalid_deck"), ({"dialogue": "文字列"}, "invalid_deck"),
-                 ({"dialogue": {}}, "invalid_deck"), ({"dialogue": []}, "empty_deck"),
-                 ({"dialogue": [" ", "\u3000"]}, "empty_deck")]
+        cases = [
+            ({}, "missing_deck"),
+            ({"dialogue": None}, "invalid_deck"),
+            ({"dialogue": "文字列"}, "invalid_deck"),
+            ({"dialogue": {}}, "invalid_deck"),
+            ({"dialogue": []}, "empty_deck"),
+            ({"dialogue": [" ", "\u3000"]}, "empty_deck"),
+        ]
         cases += [({"dialogue": ["正しい台詞", value]}, "invalid_card") for value in (3, False, None, {}, [])]
         results = self.probe({"dialogue": True, "cases": [{"source": source, "count": 2} for source, _ in cases]})
         for (_, error), result in zip(cases, results):
@@ -167,10 +211,10 @@ class GDScriptDialogueTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_per_mob_decks_are_independent_and_reset_on_map_entry(self) -> None:
-        source = world([mob("one", ai="idle", dialogue=["a", "b", "c"]),
-                        mob("two", x=5, ai="idle", dialogue=["x", "y"])])
+        source = world([mob("one", ai="idle", dialogue=["a", "b", "c"]), mob("two", x=5, ai="idle", dialogue=["x", "y"])])
         actions = [{"kind": "talk", "index": i} for i in (0, 1, 0, 1, 0)] + [
-            {"kind": "reset", "now": 10}, {"kind": "talk", "index": 0},
+            {"kind": "reset", "now": 10},
+            {"kind": "talk", "index": 0},
         ]
         result = self.probe({"cases": [{"world": source, "blocks": BLOCKS, "player": [7, 7], "actions": actions}]})[0]
         controller = FixedMobController(FieldEngine({}, {}), TapeRandom([0]))
@@ -190,18 +234,33 @@ class GDScriptDialogueTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_real_enter_space_e_keys_talk_only_to_front_cell_and_ignore_echo(self) -> None:
-        result = self.scene([
-            {"kind": "open", "entry": {"x": 9, "y": 7, "direction": "back"}},
-            {"kind": "key", "key": "Enter"},
-            {"kind": "place", "x": 9, "y": 7, "direction": "right"},
-            {"kind": "key", "key": "E", "echo": True},
-            {"kind": "key", "key": "Enter"}, {"kind": "key", "key": "Space"}, {"kind": "key", "key": "E"},
-        ])
+        result = self.scene(
+            [
+                {"kind": "open", "entry": {"x": 9, "y": 7, "direction": "back"}},
+                {"kind": "key", "key": "Enter"},
+                {"kind": "place", "x": 9, "y": 7, "direction": "right"},
+                {"kind": "key", "key": "E", "echo": True},
+                # 会話は文字送りで出るため、次の決定キーの前に全文を読み終えた状態にします。
+                # 文字送り中の決定キーは全文を出すだけで、次の会話は始めません。
+                {"kind": "key", "key": "Enter"},
+                {"kind": "reveal"},
+                {"kind": "key", "key": "Space"},
+                {"kind": "reveal"},
+                {"kind": "key", "key": "E"},
+            ]
+        )
         self.assertEqual(result[1]["status"], "目の前に調べるものはありません。")
         self.assertEqual(result[3]["status"], result[1]["status"])
-        self.assertEqual([r["status"] for r in result[4:]], [
-            "まる『ここ、へいわ』", "まる『かどかもいっしょ』", "まる『きょうはいっぱい歩く』",
-        ])
+        self.assertEqual(
+            [r["status"] for r in result[4:]],
+            [
+                "まる『ここ、へいわ』",
+                "まる『ここ、へいわ』",
+                "まる『かどかもいっしょ』",
+                "まる『かどかもいっしょ』",
+                "まる『きょうはいっぱい歩く』",
+            ],
+        )
         self.assertEqual(result[-1]["npcs"][0]["direction"], "left")
         self.assertEqual(result[-1]["drawn"][0]["direction"], "left")
         self.assertFalse((self.content / "saves").exists())
@@ -213,12 +272,12 @@ class GDScriptDialogueTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_talking_turns_npc_towards_player_from_all_four_sides(self) -> None:
-        sides = [(9, 7, "right", "left"), (11, 7, "left", "right"),
-                 (10, 6, "front", "back"), (10, 8, "back", "front")]
+        sides = [(9, 7, "right", "left"), (11, 7, "left", "right"), (10, 6, "front", "back"), (10, 8, "back", "front")]
         for x, y, direction, opposite in sides:
             with self.subTest(direction=direction):
-                result = self.scene([{"kind": "open", "entry": {"x": x, "y": y, "direction": direction}},
-                                     {"kind": "key", "key": "E"}])[-1]
+                result = self.scene(
+                    [{"kind": "open", "entry": {"x": x, "y": y, "direction": direction}}, {"kind": "key", "key": "E"}]
+                )[-1]
                 self.assertTrue(result["status"].startswith("まる『"))
                 self.assertEqual(result["npcs"][0]["direction"], opposite)
 
@@ -229,12 +288,18 @@ class GDScriptDialogueTests(unittest.TestCase):
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_talking_pauses_movement_keeps_occupancy_and_leaving_resumes_at_deadline(self) -> None:
-        result = self.scene([
-            {"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"},
-            {"kind": "tick", "delta": 0.45}, {"kind": "tick", "delta": 20.0},
-            {"kind": "move", "dx": 1, "dy": 0}, {"kind": "place", "x": 8, "y": 7},
-            {"kind": "tick", "delta": 0.449}, {"kind": "tick", "delta": 0.001},
-        ])
+        result = self.scene(
+            [
+                {"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}},
+                {"kind": "key", "key": "E"},
+                {"kind": "tick", "delta": 0.45},
+                {"kind": "tick", "delta": 20.0},
+                {"kind": "move", "dx": 1, "dy": 0},
+                {"kind": "place", "x": 8, "y": 7},
+                {"kind": "tick", "delta": 0.449},
+                {"kind": "tick", "delta": 0.001},
+            ]
+        )
         for observation in result[:7]:
             self.assertEqual((observation["npcs"][0]["x"], observation["npcs"][0]["y"]), (10, 7))
             self.assertEqual(observation["npcs"][0]["move_count"], 0)
@@ -269,8 +334,9 @@ class GDScriptDialogueTests(unittest.TestCase):
         source["fixed_mobs"][0]["interaction"] = "battle"
         source["events"].append({"x": 10, "y": 7, "type": "message", "text": "重なったイベント"})
         path.write_text(json.dumps(source), encoding="utf-8")
-        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}},
-                             {"kind": "key", "key": "E"}])[-1]
+        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
+            -1
+        ]
         self.assertIn("未移植: battle", result["status"])
         self.assertNotIn("重なったイベント", result["status"])
         self.assertEqual(result["npcs"][0]["direction"], "left")
@@ -288,8 +354,9 @@ class GDScriptDialogueTests(unittest.TestCase):
         source = json.loads(path.read_text(encoding="utf-8"))
         source["fixed_mobs"][0].pop("dialogue")
         path.write_text(json.dumps(source), encoding="utf-8")
-        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}},
-                             {"kind": "key", "key": "E"}])[-1]
+        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
+            -1
+        ]
         self.assertIn("会話デッキが設定されていません", result["status"])
         self.assertNotIn("『……』", result["status"])
 
@@ -305,8 +372,9 @@ class GDScriptDialogueTests(unittest.TestCase):
         source = json.loads(path.read_text(encoding="utf-8"))
         source["fixed_mobs"][0]["despawn_after_interaction"] = True
         path.write_text(json.dumps(source), encoding="utf-8")
-        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}},
-                             {"kind": "key", "key": "E"}])[-1]
+        result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
+            -1
+        ]
         self.assertIn("まる『", result["status"])
         self.assertIn("未移植: 会話後の消滅", result["status"])
         self.assertEqual(len(result["npcs"]), 2)
@@ -323,23 +391,41 @@ class GDScriptDialogueTests(unittest.TestCase):
         profile = self.content / "saves/default"
         profile.mkdir(parents=True)
         for acquired in (False, True):
-            state = {"schema_version": 1, "map_id": "ghost_home", "player": {"x": 9, "y": 7, "direction": "right"},
-                     "flags": {"ghost_entrance_open": acquired}, "current_party": [], "mod_keep": {"value": 7}}
+            state = {
+                "schema_version": 1,
+                "map_id": "ghost_home",
+                "player": {"x": 9, "y": 7, "direction": "right"},
+                "flags": {"ghost_entrance_open": acquired},
+                "current_party": [],
+                "mod_keep": {"value": 7},
+            }
             (profile / "state.json").write_text(json.dumps(state), encoding="utf-8")
-            for id in (("maru_01", "kadoka_01") if acquired else ()):
+            for id in ("maru_01", "kadoka_01") if acquired else ():
                 folder = profile / "monsters" / id
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "ai.json").write_text('{"learning":"keep"}', encoding="utf-8")
                 record = {"id": id, "species_id": id[:-3], "level": 1, "name": id, "plus_choices": []}
                 (folder / "monster.json").write_text(json.dumps(record), encoding="utf-8")
-            before = {p.relative_to(self.content): p.read_bytes() for parent in ("data", "assets", "saves")
-                      for p in (self.content / parent).rglob("*") if p.is_file()}
-            result = self.scene([{"kind": "key", "key": "E"},
-                                 {"kind": "place", "x": 11, "y": 10, "direction": "right"},
-                                 {"kind": "key", "key": "Space"}])[-1]
+            before = {
+                p.relative_to(self.content): p.read_bytes()
+                for parent in ("data", "assets", "saves")
+                for p in (self.content / parent).rglob("*")
+                if p.is_file()
+            }
+            result = self.scene(
+                [
+                    {"kind": "key", "key": "E"},
+                    {"kind": "place", "x": 11, "y": 10, "direction": "right"},
+                    {"kind": "key", "key": "Space"},
+                ]
+            )[-1]
             self.assertEqual([n["species_id"] for n in result["npcs"]], ["maru", "kadoka"])
             self.assertTrue(result["status"].startswith("かどか『"))
-            after = {p.relative_to(self.content): p.read_bytes() for parent in ("data", "assets", "saves")
-                     for p in (self.content / parent).rglob("*") if p.is_file()}
+            after = {
+                p.relative_to(self.content): p.read_bytes()
+                for parent in ("data", "assets", "saves")
+                for p in (self.content / parent).rglob("*")
+                if p.is_file()
+            }
             self.assertEqual(before, after)
         self.assertFalse((self.content / "python-never").exists())
