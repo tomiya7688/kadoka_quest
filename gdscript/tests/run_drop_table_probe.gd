@@ -69,12 +69,15 @@ func _check_real_file(root: String) -> void:
 	# ゴーストは、まほうのしずく10%ときせきの水2%を落とします。
 	_check(tables.keys() == ["slime", "ghost"], "実ファイルの種族はslimeとghost: " + str(tables.keys()))
 	var ghost_rows: Array = tables.get("ghost", [])
-	_check(ghost_rows.size() == 2, "ghostの行は2件: " + str(ghost_rows))
-	if ghost_rows.size() == 2:
+	_check(ghost_rows.size() == 3, "ghostの行は3件: " + str(ghost_rows))
+	if ghost_rows.size() == 3:
 		_check(ghost_rows[0]["item_id"] == "magic_drop" and is_equal_approx(ghost_rows[0]["chance"], 0.1), "ghostはまほうのしずく10%")
 		_check(ghost_rows[1]["item_id"] == "miracle_water" and is_equal_approx(ghost_rows[1]["chance"], 0.02), "ghostはきせきの水2%")
+		_check(ghost_rows[2]["item_id"] == "light_ward" and is_equal_approx(ghost_rows[2]["chance"], 0.04), "ghostは光よけの布4%")
 	var rows: Array = tables.get("slime", [])
-	_check(rows.size() == 1, "slimeの行は1件")
+	_check(rows.size() == 2, "slimeの行は2件")
+	if rows.size() == 2:
+		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
 	if rows.size() == 1:
 		_check(rows[0]["item_id"] == "apple", "slimeの道具はapple")
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")

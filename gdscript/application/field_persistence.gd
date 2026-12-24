@@ -136,6 +136,23 @@ func save_monster_progress(id: String, digest: String, level: int, experience: i
 
 
 # {
+#   責務: [save_monster_equipment: このプロファイルの個体の装備IDを保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeの書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く値を決めた時に読んだダイジェスト（String）
+#     equipment_id: 装備ID。外す時はnull（Variant）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時は理由（Dictionary）]
+# }
+func save_monster_equipment(id: String, digest: String, equipment_id: Variant) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_equipment(id, digest, equipment_id)
+
+
+# {
 #   責務: [read_owned_roster: owned・所有個体台帳を読み取る]
 #   処理: [1: owned・所有個体台帳を読み取る]
 #   引数: []

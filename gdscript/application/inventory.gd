@@ -3,6 +3,7 @@
 #   フィールド: [
 #     store: 所持品ストア（InventoryStore）
 #     profile_name: セーブ名（String）
+#     equipment_ids: 装備の道具IDの一覧。空なら、どの道具も装備かもしれないものとして売却を確かめます（Array）
 #   ]
 # }
 # 設計書: docs/GDScript所持品設計.md
@@ -13,8 +14,12 @@ const SaveContract = preload("res://engine/field_save_contract.gd")
 const InventoryStore = preload("res://data/inventory_store.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const RequestContract = preload("res://engine/request_contract.gd")
+const MonsterStore = preload("res://data/monster_store.gd")
+const MonsterContract = preload("res://engine/monster_record_contract.gd")
+const Ledger = preload("res://engine/equipment_ledger.gd")
 var store: RefCounted
 var profile_name: String
+var equipment_ids: Array = []
 
 
 # {
@@ -194,8 +199,9 @@ func buy(shop: Dictionary, item_id: String) -> Dictionary:
 #   責務: [sell: 店で道具を1個売り、道具の減少と所持金の増加を1回の保存で反映します。拒否された時は何も書きません]
 #   処理: [
 #     1: 所持品を読み込みます
-#     2: ShopContract.sellで道具と所持金を同時に計算し、拒否なら理由を返します
-#     3: 計算できたら、読込時のdigestを条件に1回だけ保存します
+#     2: 装備中の分は売らないよう、付けている仲間の数を確かめます
+#     3: ShopContract.sellで道具と所持金を同時に計算し、拒否なら理由を返します
+#     4: 計算できたら、読込時のdigestを条件に1回だけ保存します
 #   ]
 #   引数: [
 #     shop: 店（shop_contract.shop_ofの{name, items}）（Dictionary）
@@ -207,7 +213,64 @@ func sell(shop: Dictionary, item_id: String) -> Dictionary:
 	var loaded := load_items()
 	if not loaded["ok"]:
 		return loaded
+	var equipped := _equipped_block(item_id, int(loaded["items"].get(item_id, 0)))
+	if not equipped["ok"]:
+		return equipped
 	return _trade(ShopContract.sell(loaded["document"], shop, item_id), loaded["digest"])
+
+
+# {
+#   責務: [worn_counts: 控えを含む保存済みの全個体から、装備IDごとに付けている仲間の数を数えます]
+#   処理: [
+#     1: セーブ名を場所へ解決し、個体フォルダを走査します
+#     2: 読めない個体と形式が不正な個体はunreadableへ理由を残し、残りを数えます
+#   ]
+#   引数: []
+#   戻り値: [result: 成功時はok・worn・unreadable、失敗時はok・error・message（Dictionary）]
+# }
+func worn_counts() -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	var documents: Dictionary = MonsterStore.new(profile["path"]).scan_documents()
+	if not documents["ok"]:
+		return documents
+	var unreadable: Array = documents["warnings"].duplicate()
+	var monsters: Array = []
+	for entry: Dictionary in documents["entries"]:
+		var valid: Dictionary = MonsterContract.validate_record(entry["monster"], entry["ai"], entry["folder_id"])
+		if valid["ok"]:
+			monsters.append(entry["monster"])
+		else:
+			unreadable.append(entry["folder_id"] + ": " + valid["message"])
+	return {"ok": true, "worn": Ledger.worn_counts(monsters), "unreadable": unreadable}
+
+
+# {
+#   責務: [_equipped_block: 装備中の分を売らないための拒否を判定します]
+#   処理: [
+#     1: 装備中の数を読めなければ拒否します
+#     2: 読めない個体があり、道具が装備（かもしれない）なら、数え漏れを避けて拒否します
+#     3: 付けている仲間がいて空きが無ければ拒否します
+#   ]
+#   引数: [
+#     item_id: 売る道具ID（String）
+#     owned: 所持数（int）
+#   ]
+#   戻り値: [result: 売ってよければok、拒否ならok・error・message（Dictionary）]
+# }
+func _equipped_block(item_id: String, owned: int) -> Dictionary:
+	var counted := worn_counts()
+	if not counted["ok"]:
+		return counted
+	if not counted["unreadable"].is_empty() and (equipment_ids.is_empty() or item_id in equipment_ids):
+		return {
+			"ok": false, "error": "unreadable_monster", "message": "読めない仲間がいるため、装備中か確かめられません: " + str(counted["unreadable"][0])
+		}
+	var reason := Ledger.sale_reason(owned, int(counted["worn"].get(item_id, 0)))
+	if not reason.is_empty():
+		return {"ok": false, "error": "equipped", "message": reason}
+	return {"ok": true}
 
 
 # {

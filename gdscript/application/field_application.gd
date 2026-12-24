@@ -57,6 +57,8 @@ const MonsterBook = preload("res://engine/monster_book.gd")
 const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
+const EquipmentService = preload("res://application/equipment_service.gd")
+const EquipmentLedger = preload("res://engine/equipment_ledger.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -134,7 +136,7 @@ var pending_request: Dictionary = {}
 
 # {
 #   責務: [_ready: 正規コンテンツを読み込み、フィールド画面とプロフィール保存サービスを初期化します。]
-#   処理: [1: 正規コンテンツを読み込み、経験値の設定をステータス画面へ渡し、フィールド画面とプロフィール保存サービスを初期化します。]
+#   処理: [1: 正規コンテンツを読み込み、装備名と経験値の設定をステータス画面へ渡し、フィールド画面とプロフィール保存サービスを初期化します。]
 #   引数: []
 #   戻り値: [result: なし。画面状態または要求先を更新します。]
 # }
@@ -147,6 +149,7 @@ func _ready() -> void:
 	# 目印の絵は起動時に1回だけ読みます。読めなければ目印なしで地図を出します。
 	marker_textures = MarkerRepository.new(content_root).load_textures()
 	_create_ui()
+	roster_view.set_item_names(_item_names())
 	# ステータス画面の「次のLvまで」に使う設定を渡します。読めなければ表示しません。
 	var experience: Dictionary = ExperienceRules.validate(repository.load_experience())
 	if experience["ok"]:
@@ -168,7 +171,7 @@ func _ready() -> void:
 #   責務: [_create_ui: 共通テーマと表示専用HUDを組み立て、各画面の操作要求を既存のアプリケーション入口へ接続します。]
 #   処理: [
 #     1: フィールドとHUDを配置します
-#     2: 各モーダルを画面内へ配置し、操作シグナルを接続します。
+#     2: 各モーダルを画面内へ配置し、台帳の装備の一覧を開く・付け替える通知を含む操作シグナルを接続します。
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）。必要な状態更新は処理内で行う]
@@ -202,6 +205,8 @@ func _create_ui() -> void:
 	roster_view.hide()
 	roster_view.edit_requested.connect(begin_party_edit)
 	roster_view.close_requested.connect(roster_view.hide)
+	roster_view.equipment_requested.connect(open_equipment)
+	roster_view.equipment_chosen.connect(change_equipment)
 	inventory_view = InventoryView.new()
 	add_child(inventory_view)
 	PixelTheme.place_modal(inventory_view)
@@ -637,12 +642,12 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_ESCAPE:
 			# キーリピートのEscでは何も閉じず、入力だけ処理済みにします。
 			if not event.echo:
-				# ステータスの子ページを開いている場合は、先に一覧へ戻します。
+				# 装備やステータスの子ページを開いている場合は、先に1段戻します。
 				if not roster_view.close_detail():
 					roster_view.hide()
 		elif event.physical_keycode == KEY_E and not event.echo:
 			# 子ページ表示中のEは編成画面を開かず、入力だけ処理済みにします。
-			if not roster_view.status_view.visible:
+			if not roster_view.detail_open():
 				begin_party_edit()
 		else:
 			if not roster_view.handle_key(event.physical_keycode):
@@ -670,6 +675,63 @@ func open_owned_roster() -> void:
 
 
 # {
+#   責務: [_new_inventory: 現在のセーブの所持品を、装備の道具IDを知らせた状態で作ります]
+#   処理: [1: 装備の定義を読めた時は、売却の確認に使う装備IDを渡します。読めなければ全ての道具を確認の対象にします]
+#   引数: []
+#   戻り値: [result: Inventory（RefCounted）]
+# }
+func _new_inventory() -> RefCounted:
+	var inventory := Inventory.new(persistence.store, persistence.profile_name)
+	var document: Dictionary = repository.load_equipment()
+	if document["ok"]:
+		inventory.equipment_ids = EquipmentLedger.definitions(document["value"]).keys()
+	return inventory
+
+
+# {
+#   責務: [open_equipment: 表示中の仲間の装備の一覧を開きます。開けない時は理由をステータス画面へ出します]
+#   処理: [1: 保存先を確かめ、選択肢を作って装備の子ページへ渡します]
+#   引数: [monster_id: 個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func open_equipment(monster_id: String) -> void:
+	if persistence == null:
+		roster_view.status_view.show_note(EquipmentService.NO_SAVE_REASON)
+		return
+	var options: Dictionary = EquipmentService.new(repository, persistence, _new_inventory()).options(monster_id)
+	if not options["ok"]:
+		roster_view.status_view.show_note(str(options["message"]))
+		return
+	roster_view.show_equipment(options)
+
+
+# {
+#   責務: [change_equipment: 装備を付け替え、表示・台帳・パーティの能力値を読み直します]
+#   処理: [
+#     1: 付け替えを保存します。失敗なら装備の子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     equipment_id: 装備ID。外すは空文字（String）
+#     digest: 選択肢を作った時の個体のダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func change_equipment(monster_id: String, equipment_id: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = EquipmentService.new(repository, persistence, _new_inventory()).change(
+		monster_id, equipment_id, digest
+	)
+	if not result["ok"]:
+		roster_view.equipment_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
 #   責務: [open_inventory: 所持品画面を開き、保存済みの所持品を読み直して一覧へフォーカスを移します。]
 #   処理: [
 #     1: 暗号入力中や保存先が未接続の間は何もしません
@@ -683,7 +745,7 @@ func open_inventory() -> void:
 		return
 	chrome.close_menu()
 	chrome.dialogue.hide()
-	var inventory := Inventory.new(persistence.store, persistence.profile_name)
+	var inventory := _new_inventory()
 	inventory_view.configure(inventory, repository.root)
 	# 果物の定義が読めない時は、使う操作を空の定義で動かし、理由を出します。
 	var fruits: Dictionary = FruitCatalog.load_file(repository.root.path_join(FruitCatalog.FRUITS_PATH))
@@ -947,11 +1009,7 @@ func open_shop(shop_id: String) -> bool:
 		return false
 	chrome.close_menu()
 	chrome.dialogue.hide()
-	shop_view.configure(
-		Inventory.new(persistence.store, persistence.profile_name),
-		ItemNameRepository.load_names(repository.root),
-		found["shop"]
-	)
+	shop_view.configure(_new_inventory(), ItemNameRepository.load_names(repository.root), found["shop"])
 	shop_view.refresh()
 	shop_view.show()
 	shop_view.item_list.grab_focus.call_deferred()
@@ -1344,7 +1402,7 @@ func _received_text(result: Dictionary) -> String:
 
 
 # {
-#   責務: [_item_names: 道具の名前を、果物と道具の定義から読みます]
+#   責務: [_item_names: 道具と装備の名前を、果物・道具・装備の定義から読みます]
 #   処理: [1: 道具の名前の辞書を、ゲームの保存先と同じ場所から読んで返します]
 #   引数: []
 #   戻り値: [result: 道具IDをキーに、名前を値に持つ辞書（Dictionary）]
@@ -1483,7 +1541,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
 #     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
-#     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡してから開始します（読めなければ空）
+#     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡し、戦利品の文に使う道具・装備の名前も渡してから開始します（読めなければ空）
 #     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足して、図鑑ファイルへ書きます
 #     8: 敵のレベルと経験値の設定は、敵のidで引ける形で決着の処理へ渡します
 #   ]
@@ -1559,6 +1617,7 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 勝利時のドロップ表と固定の報酬はdata/items/drops.jsonから読みます。読めなければ空の表で戦闘を続けます。
 	var drops: Dictionary = DropTable.load_file(repository.root.path_join(DropTable.DROPS_PATH))
 	battle_scene.set_rewards(drops["tables"], drops["fixed"], Callable(), drops["gold"])
+	battle_scene.set_item_names(_item_names())
 	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
 	var started: Dictionary = battle_scene.start(
 		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll, inventory

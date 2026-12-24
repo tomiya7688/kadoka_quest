@@ -15,7 +15,13 @@
         {"item_id": "herb_special", "buy": 50, "sell": 25},
         {"item_id": "magic_drop", "buy": 20, "sell": 10},
         {"item_id": "magic_water", "buy": 42, "sell": 21},
-        {"item_id": "miracle_water", "sell": 60}
+        {"item_id": "miracle_water", "sell": 60},
+        {"item_id": "light_cloth", "buy": 60, "sell": 30},
+        {"item_id": "wood_staff", "buy": 80, "sell": 40},
+        {"item_id": "heavy_weight", "buy": 90, "sell": 45},
+        {"item_id": "light_ward", "buy": 70, "sell": 35},
+        {"item_id": "ken", "buy": 120, "sell": 60},
+        {"item_id": "metal_claw", "buy": 160, "sell": 80}
       ]
     }
   }

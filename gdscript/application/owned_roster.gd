@@ -37,7 +37,10 @@ func _init(content: RefCounted, store: RefCounted, name: String) -> void:
 
 # {
 #   責務: [read_snapshot: 独立した状態の写しを読み取る]
-#   処理: [1: 独立した状態の写しを読み取り、セーブ内の味方の現在HP・MP（party_resources）も添える]
+#   処理: [
+#     1: 独立した状態の写しを読み取り、セーブ内の味方の現在HP・MP（party_resources）も添える
+#     2: recordsへ入れられなかった個体の理由はskippedへも入れる（装備の数え漏れを防ぐため）
+#   ]
 #   引数: [state: 状態（Dictionary）]
 #   戻り値: [result: 独立した状態の写しを読み取るための結果（Dictionary）]
 # }
@@ -50,15 +53,19 @@ func read_snapshot(state: Dictionary) -> Dictionary:
 		return documents
 	var records: Dictionary = {}
 	var warnings: Array = documents["warnings"]
+	# 走査の警告は、すべて一覧に入らなかった個体です。
+	var skipped: Array = warnings.duplicate()
 	var progression = Progression.new(repository)
 	for entry: Dictionary in documents["entries"]:
 		var valid := Contract.validate_record(entry["monster"], entry["ai"], entry["folder_id"])
 		if not valid["ok"]:
 			warnings.append(entry["folder_id"] + ": " + valid["message"])
+			skipped.append(warnings[-1])
 			continue
 		var species: Dictionary = repository.load_species(entry["monster"]["species_id"])
 		if species.is_empty() or species.get("id") != entry["monster"]["species_id"]:
 			warnings.append(entry["folder_id"] + ": 種族定義がありません")
+			skipped.append(warnings[-1])
 			continue
 		records[entry["folder_id"]] = {"monster": entry["monster"], "ai": entry["ai"], "species": species}
 		var rebuilt: Dictionary = progression.rebuild(entry["monster"])
@@ -73,6 +80,7 @@ func read_snapshot(state: Dictionary) -> Dictionary:
 		"ok": true,
 		"records": records,
 		"warnings": warnings,
+		"skipped": skipped,
 		"party": Contract.party_entries(state, records),
 		"party_resources": SaveContract.party_resources(state),
 	}

@@ -120,7 +120,8 @@ func display_name(id: String) -> String:
 #     1: 選んでいた位置と道具を覚えてから、一覧を作り直します
 #     2: 読めない時は理由を表示し、取引を止めます
 #     3: 買うモードは店の買値がある道具、売るモードは売値があり1個以上持つ道具を並べます
-#     4: 同じ道具が残っていればそれを選び、無ければ近い位置を選びます
+#     4: 装備中の仲間がいる道具には、装備中の数を添えます
+#     5: 同じ道具が残っていればそれを選び、無ければ近い位置を選びます
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -143,17 +144,21 @@ func refresh() -> void:
 	gold_label.text = "所持金: %dゴールド" % int(loaded["gold"])
 	var items: Dictionary = loaded["items"]
 	var rows: Dictionary = shop.get("items", {})
+	# 数を読めない時は表示を省きます。売却の拒否は取引の側が行います。
+	var counted: Dictionary = inventory.worn_counts()
+	var worn: Dictionary = counted.get("worn", {})
 	for item_id: String in rows:
 		var row: Dictionary = rows[item_id]
 		var count := int(items.get(item_id, 0))
+		var equipped := "（装備中 %d）" % int(worn[item_id]) if worn.has(item_id) else ""
 		if mode == "buy":
 			if not row.has("buy"):
 				continue
-			item_list.add_item("%s  %dゴールド  持ち%d" % [display_name(item_id), int(row["buy"]), count])
+			item_list.add_item("%s  %dゴールド  持ち%d%s" % [display_name(item_id), int(row["buy"]), count, equipped])
 		else:
 			if not row.has("sell") or count < 1:
 				continue
-			item_list.add_item("%s  %dゴールド  持ち%d" % [display_name(item_id), int(row["sell"]), count])
+			item_list.add_item("%s  %dゴールド  持ち%d%s" % [display_name(item_id), int(row["sell"]), count, equipped])
 		_ids.append(item_id)
 	trade_button.disabled = _ids.is_empty()
 	if _ids.is_empty():
