@@ -145,6 +145,32 @@ class InnHealTests(unittest.TestCase):
         self.assertEqual(payload["status_second"], "宿屋で休んだ。体力が回復した。", "何度でも使える")
 
     # {
+    #   責務: [test_all_fallen_party_has_no_encounter_until_inn: 全員が戦闘不能なら野生戦が起こらず、宿屋で休むと全快で出られることを確認します]
+    #   処理: [1: 二体ともHP0のセーブでprobeを実行し、遭遇の拒否・案内・保存の不変・宿屋後の開始値を照合します]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_all_fallen_party_has_no_encounter_until_inn(self):
+        down = {"m1": {"hp": 0, "mp": 0}, "m2": {"hp": 0, "mp": 2}}
+        self.seed_party(party_resources=down)
+        result = self.run_gd("res://tests/run_inn_revive_probe.gd")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("SCRIPT ERROR", result.stderr)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("KADOKA_INN_REVIVE_RESULT=")]
+        self.assertTrue(lines, result.stdout[-1200:] + result.stderr)
+        payload = json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
+        self.assertFalse(payload["opened_down"], payload)
+        self.assertTrue(payload["no_scene"], payload)
+        self.assertEqual(payload["status_down"], "戦える仲間がいません。")
+        self.assertEqual(payload["saved_down"]["party_resources"], down)
+        self.assertTrue(payload["opened_after"], payload)
+        self.assertEqual(set(payload["battle_start"]), {"m1", "m2"})
+        for member in payload["battle_start"].values():
+            self.assertGreater(member["max_hp"], 0)
+            self.assertEqual(member["hp"], member["max_hp"])
+            self.assertEqual(member["mp"], member["max_mp"])
+
+    # {
     #   責務: [test_existing_save_at_inn_position_still_loads: 宿屋の位置（22,8）にある既存セーブが、占有で拒否されず読み込めることを確認します]
     #   処理: [1: greenwoodの（22,8）にいるセーブでprobeを実行し、使用前の保存内容が読めることと、宿屋イベントが通行を塞がないことを照合します]
     #   引数: [self: テストケース]

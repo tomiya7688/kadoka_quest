@@ -107,8 +107,9 @@ func _field_scenario(scenario: String) -> Dictionary:
 	var teams: Dictionary = battle._session._session._teams
 	if scenario == "no_save":
 		DirAccess.remove_absolute(profile.path_join("state.json"))
-	# 味方の一体を戦闘不能にし、敵を倒した状態にします。
-	teams["allies"][1].take_damage(999999)
+	# 保存の再試行などを見る場面では全員を立たせ、それ以外は味方の一体を戦闘不能にして、敵を倒した状態にします。
+	if scenario not in ["victory_standing", "retry", "fail_twice", "external"]:
+		teams["allies"][1].take_damage(999999)
 	if scenario == "escape":
 		battle.battle_escaped.emit()
 	else:

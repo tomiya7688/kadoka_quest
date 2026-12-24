@@ -150,7 +150,7 @@ class ExperienceTests(unittest.TestCase):
         self.assertEqual(payload["rejected"], [False] * 3)
 
     # {
-    #   責務: [test_victory_grants_and_saves: 戦闘に出た保存個体だけが経験値を得て保存され、他の項目とAIが変わらないことを確認します]
+    #   責務: [test_victory_grants_and_saves: 戦闘の終わりに立っていた保存個体だけが経験値を得て保存され、他の項目とAIが変わらないことを確認します]
     #   処理: [1: 勝利させ、個体の値・整数の型・未知の項目・AIと控えのファイル・文言を照合します]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
@@ -169,16 +169,16 @@ class ExperienceTests(unittest.TestCase):
         for value in (first["schema_version"], first["level"], first["experience"], first["custom"]["count"]):
             self.assertIs(type(value), int)
         self.assertIs(type(first["custom"]["list"][0]), int)
-        self.assertEqual(self.monster("m2")["experience"], gained, "戦闘不能の味方も受け取る")
+        self.assertEqual(self.monster("m2")["experience"], 0, "戦闘不能の味方は受け取らない")
         self.assertEqual(self.monster("m4")["experience"], gained, "経験値の欠損は0")
         after = self.saved_files()
         for name, content in before.items():
-            if name.endswith("ai.json") or "m3" in name or "bench" in name:
+            if name.endswith("ai.json") or "m2" in name or "m3" in name or "bench" in name:
                 self.assertEqual(after[name], content, name)
         self.assertEqual(payload["snapshot_levels"]["m1"], 3, "次の戦闘は新しいレベルで始まる")
-        self.assertEqual(payload["calls"], ["resources", "m1", "m2", "m4"])
+        self.assertEqual(payload["calls"], ["resources", "m1", "m4"])
         resources = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))["party_resources"]
-        self.assertEqual(resources["m2"]["hp"], 1)
+        self.assertEqual(resources["m2"]["hp"], 0)
 
     # {
     #   責務: [test_invalid_experience_is_not_rewritten: 不正な経験値の個体は書き換えず理由を出すことを確認します]
@@ -192,7 +192,7 @@ class ExperienceTests(unittest.TestCase):
                 self.setUp()
                 self.seed_party(second=value)
                 before = self.saved_files()
-                payload = self.run_probe("victory")
+                payload = self.run_probe("victory_standing")
                 self.assertIn("経験値の保存失敗: 個体m2: 保存されている経験値が不正です", payload["status"])
                 name = os.path.join("monsters", "m2", "monster.json")
                 self.assertEqual(self.saved_files()[name], before[name])
