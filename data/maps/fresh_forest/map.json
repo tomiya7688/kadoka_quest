@@ -1623,6 +1623,24 @@
       "weight": 42,
       "min_level": 6,
       "max_level": 10
+    },
+    {
+      "species_id": "kokedama",
+      "weight": 20,
+      "min_level": 5,
+      "max_level": 9
+    },
+    {
+      "species_id": "hane_nezumi",
+      "weight": 25,
+      "min_level": 6,
+      "max_level": 9
+    },
+    {
+      "species_id": "hidaneko",
+      "weight": 30,
+      "min_level": 6,
+      "max_level": 10
     }
   ],
   "events": [

@@ -163,7 +163,11 @@ class GDScriptProgressionTests(unittest.TestCase):
     def test_all_sample_species_all_100_levels_match_python_base_and_no_plus_skills(self):
         repository = GameRepository(self.content / "data")
         ids = repository.list_species_ids()
-        self.assertEqual(set(ids), {"hero", "slime", "ball_slime", "metal_slime", "ghost", "maru", "kadoka", "dice_slime"})
+        self.assertEqual(
+            set(ids),
+            {"hero", "slime", "ball_slime", "metal_slime", "ghost", "maru", "kadoka", "dice_slime",
+             "kokedama", "hane_nezumi", "hidaneko"},
+        )
         cases = [{"template": identifier, "level": level} for identifier in ids for level in range(1, 101)]
         before = self.content_hashes()
         result = self.contracts(templates={identifier: self.template(identifier) for identifier in ids}, cases=cases)

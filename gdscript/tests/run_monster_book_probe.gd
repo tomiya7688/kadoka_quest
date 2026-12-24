@@ -7,6 +7,7 @@ extends SceneTree
 
 const FIELD_SCENE := "res://scenes/field.tscn"
 const SaveInspector = preload("res://application/save_inspector.gd")
+const WildEncounter = preload("res://engine/wild_encounter.gd")
 const RESULT_PREFIX := "KADOKA_MONSTER_BOOK_RESULT="
 const BOOK_FILE := "monster_book.json"
 
@@ -338,7 +339,9 @@ func _unknown(field: Control, result: Dictionary) -> bool:
 	result["book"] = _book(field)
 	field.open_map("fresh_forest")
 	await process_frame
+	# 出現表の重みが変わっても、戦った種族をそのまま記録するため、同じ抽選関数で実際の種族を求めます。
 	result["battled"] = field.start_wild_battle(0.9, 0.0)
+	result["battled_species"] = WildEncounter.pick(field.session.world.get("spawns", []), 0.9)["spawn"]["species_id"]
 	field._close_battle_scene()
 	result["saved"] = field.save_current_position()
 	result["file_after_save"] = _file_text()

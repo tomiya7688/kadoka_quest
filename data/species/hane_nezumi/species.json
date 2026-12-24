@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "hane_nezumi",
+  "display_name": "はねネズミ",
+  "description": "跳ねまわる小さなネズミの敵で、素早く攻めてくるがもろい。",
+  "family": "beast",
+  "appearance": {
+    "type": "color",
+    "value": "#8D6E63",
+    "symbol": "N"
+  },
+  "ai_profile": "normal",
+  "field_ai_weights": {"random": 85, "chase": 10, "idle": 5},
+  "experience_curve": "normal",
+  "recruit": {
+    "scoutable": true,
+    "boss": false
+  },
+  "resistances": {
+    "thunder": "weak",
+    "wind": "strong"
+  },
+  "defeat_message": null,
+  "portrait_path": "characters/hane_nezumi/portrait.png",
+  "field_sprite_path": "characters/hane_nezumi/field.png",
+  "field_sprites": {
+    "front": "characters/hane_nezumi/field_front.png",
+    "right": "characters/hane_nezumi/field_right.png",
+    "left": "characters/hane_nezumi/field_left.png",
+    "back": "characters/hane_nezumi/field_back.png"
+  }
+}

@@ -327,7 +327,8 @@ class MonsterBookTests(unittest.TestCase):
         saved = json.loads(payload["file_after_save"])
         self.assertEqual(saved["species"]["zz_unknown"], {"seen": True, "battled": True, "acquired": False})
         self.assertTrue(saved["species"]["slime"]["seen"])
-        self.assertTrue(saved["species"]["ghost"]["battled"])
+        # 出た種族は出現表の重みで決まるため、プローブが記録した実際の種族が battled になることを確かめます。
+        self.assertTrue(saved["species"][payload["battled_species"]]["battled"])
 
     # {
     #   責務: [test_menu_opens_book_and_escape_closes_it: メニューの「図鑑」から開き、保存のキーが効かず、Escで閉じることを確かめます]

@@ -1623,6 +1623,18 @@
       "weight": 23,
       "min_level": 3,
       "max_level": 6
+    },
+    {
+      "species_id": "kokedama",
+      "weight": 30,
+      "min_level": 2,
+      "max_level": 5
+    },
+    {
+      "species_id": "hane_nezumi",
+      "weight": 25,
+      "min_level": 3,
+      "max_level": 6
     }
   ],
   "events": [

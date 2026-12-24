@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "learnset": [
+    {
+      "level": 1,
+      "skill_id": "attack"
+    },
+    {
+      "level": 1,
+      "skill_id": "poke"
+    },
+    {
+      "level": 4,
+      "skill_id": "roll"
+    },
+    {
+      "level": 8,
+      "skill_id": "piora"
+    },
+    {
+      "level": 16,
+      "skill_id": "weaken"
+    },
+    {
+      "level": 26,
+      "skill_id": "heavy_strike"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "hidaneko",
+  "display_name": "ひだねこ",
+  "description": "火の気をまとった猫の敵で、攻めが強いが守りはもろい。",
+  "family": "fire",
+  "appearance": {
+    "type": "color",
+    "value": "#FF7043",
+    "symbol": "H"
+  },
+  "ai_profile": "normal",
+  "field_ai_weights": {"random": 45, "chase": 50, "idle": 5},
+  "experience_curve": "normal",
+  "recruit": {
+    "scoutable": true,
+    "boss": false
+  },
+  "resistances": {
+    "water": "weak",
+    "fire": "strong"
+  },
+  "defeat_message": null,
+  "portrait_path": "characters/hidaneko/portrait.png",
+  "field_sprite_path": "characters/hidaneko/field.png",
+  "field_sprites": {
+    "front": "characters/hidaneko/field_front.png",
+    "right": "characters/hidaneko/field_right.png",
+    "left": "characters/hidaneko/field_left.png",
+    "back": "characters/hidaneko/field_back.png"
+  }
+}
