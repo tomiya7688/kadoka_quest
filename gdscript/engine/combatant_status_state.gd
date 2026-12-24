@@ -46,7 +46,7 @@ func snapshot() -> Dictionary:
 # {
 #   責務: [quote_cure: 保持中の最新状態一覧を使い、明示確率・判定値による一件治療を変更なしで予測します]
 #   処理: [1: 初期化と要求キーを確認し、所有一覧・確率・判定値を純粋治療契約へ委譲します]
-#   引数: [request: cure_chanceと任意rollだけを持つ要求。状態一覧の外部上書きは禁止します（Variant）]
+#   引数: [request: cure_chanceと任意のroll・status_idだけを持つ要求。状態一覧の外部上書きは禁止します（Variant）]
 #   戻り値: [result: status_cure_quote区分の独立予測、または所有状態を保持した拒否（Dictionary）]
 # }
 func quote_cure(request: Variant) -> Dictionary:
@@ -56,16 +56,16 @@ func quote_cure(request: Variant) -> Dictionary:
 	if not request is Dictionary:
 		return _reject("invalid_status_cure_request")
 	for field in request:
-		if field not in ["cure_chance", "roll"]:
+		if field not in ["cure_chance", "roll", "status_id"]:
 			return _reject("unsupported_status_cure_request")
 	return CureContract.quote_cure({"status_effects": _effects,
-		"cure_chance": request.get("cure_chance"), "roll": request.get("roll")})
+		"cure_chance": request.get("cure_chance"), "roll": request.get("roll"), "status_id": request.get("status_id")})
 
 
 # {
 #   責務: [cure: 最新の所有一覧で治療を再判定し、成立した場合だけ候補一件を所有一覧から除きます]
 #   処理: [1: quote_cureの検証済み結果に従い一件だけ除き、独立した結果の区分を実状態更新へ変更します]
-#   引数: [request: cure_chanceと任意rollだけの要求。予測結果・候補位置・残存一覧を直接渡せません（Variant）]
+#   引数: [request: cure_chanceと任意のroll・status_idだけの要求。予測結果・候補位置・残存一覧を直接渡せません（Variant）]
 #   戻り値: [result: combatant_status_cure区分の一件治療結果。不成立/拒否は一覧を保持します（Dictionary）]
 # }
 func cure(request: Variant) -> Dictionary:

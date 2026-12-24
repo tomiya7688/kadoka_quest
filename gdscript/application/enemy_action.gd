@@ -36,7 +36,7 @@ static func is_non_attack(route: String) -> bool:
 #   処理: [
 #     1: 乱数を1つ引き、この番に攻撃しない行動を候補へ入れるか（3分の1）を決めます。候補に関係なく毎回引きます
 #     2: こうげきと、敵が覚えた特技（ぼうぎょを含む）のうち、data/skillsに定義があり戦闘で実行できるものを集めます
-#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技、条件を満たさない攻撃しない行動（吸えるMPの見込みが0以下のMP吸収を含む）を外します
+#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技、条件を満たさない攻撃しない行動（吸えるMPの見込みが0以下のMP吸収と、付く確率が0の状態の特技を含む）を外します
 #     4: 候補数に応じた乱数（候補数×3+2）を引き、性格の採点へ渡します
 #     5: 採点が選べなかった時は、こうげきを返します（乱数の数が足りるため通常は起きません）
 #   ]
@@ -99,6 +99,9 @@ static func choose(
 				continue
 			# MP吸収は、相手から実際に吸える量の見込みが1以上の時だけ候補に残します。耐性で吸えない行動を外すためです。
 			if route == "drain_mp" and not _drains_mp(battle, offered, id, target_key, variance):
+				continue
+			# 状態だけの特技は、相手がすでにその状態の時と、耐性で付かない時に外します。
+			if route == "status" and not _can_afflict(battle, actor, id, target_key):
 				continue
 		elif route != ATTACK:
 			# こうげきの見込みが出せない時は比べられないため、攻撃の特技は外します。
@@ -179,6 +182,22 @@ static func _drains_mp(
 ) -> bool:
 	var forecast: Dictionary = battle.preview_drain_mp(offered, skill_id, target_key, variance)
 	return forecast["ok"] and int(forecast["drained_mp"]) >= 1
+
+
+# {
+#   責務: [_can_afflict: 状態だけを付ける特技が、今の相手に付く見込みがあるかを判定します。戦闘の状態は変えません]
+#   処理: [1: 付与の見込みを読み取り専用に求め、付く確率が0より大きい場合だけ真を返します。すでに同じ状態と耐性で効かない場合は確率0です]
+#   引数: [
+#     battle: 見込みを読み取る戦闘の入口（RefCounted）
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 特技のid（String）
+#     target_key: 相手のsideとid（Dictionary）
+#   ]
+#   戻り値: [result: 付く見込みがあれば真（bool）]
+# }
+static func _can_afflict(battle: RefCounted, actor: Dictionary, skill_id: String, target_key: Dictionary) -> bool:
+	var forecast: Dictionary = battle.preview_status(actor, skill_id, target_key)
+	return forecast["ok"] and float(forecast["apply_chance"]) > 0.0
 
 
 # {

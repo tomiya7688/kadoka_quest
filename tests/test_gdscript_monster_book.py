@@ -464,7 +464,7 @@ class MonsterBookTests(unittest.TestCase):
     #   責務: [test_status_resistance_shown_after_battle: 戦った種族の状態異常への耐性が、属性と同じ形で出ることを確かめます]
     #   処理: [
     #     1: 戦ったゴーストと、状態異常への耐性の無いスライムを図鑑に書きます
-    #     2: ゴーストの説明に「状態・無効: 出血」が出て、スライムには状態の行が出ないことを確かめます
+    #     2: ゴーストの説明に「状態・無効: 出血、毒」が出て、スライムには状態の行が出ないことを確かめます
     #   ]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
@@ -482,7 +482,7 @@ class MonsterBookTests(unittest.TestCase):
             },
         )
         payload = self.run_probe("status")
-        self.assertIn("状態・無効: 出血", payload["ghost_body"].split("\n"))
+        self.assertIn("状態・無効: 出血、毒", payload["ghost_body"].split("\n"))
         self.assertNotIn("状態・", payload["slime_body"])
 
     # {

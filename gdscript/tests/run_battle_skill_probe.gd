@@ -33,6 +33,9 @@ const USABLE_ALL := [
 	"fireball",
 	"ice_shard",
 	"thunder_bolt",
+	"paralysis_needle",
+	"sleep_powder",
+	"poison_powder",
 ]
 const EXCLUDED := [
 	"attack",

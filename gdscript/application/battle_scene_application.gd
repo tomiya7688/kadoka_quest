@@ -6,6 +6,7 @@
 #     SKILL_COMMAND: 使える特技がある味方だけに出すコマンド名
 #     NO_MP_LINE: MPが足りない特技を選んだ時の戦闘ログ
 #     ROLL_LIMIT: 1未満の乱数を求める判定へ渡す値の上限
+#     _judged_ticket: ねむりとまひを判定し終えた行動予約。同じ番を二度判定しないために保持します
 #     ITEM_COMMAND: 所持品を渡された場合だけ末尾に出すコマンド名
 #     BUNDLE_ID: 全体回復の道具「まとめたみかん」のアイテムID。消費にもこのIDを使います
 #     BACK_COMMAND: 道具・対象の選択を取り消して元のコマンドへ戻る項目名
@@ -44,6 +45,7 @@ const Style = preload("res://ui/pixel_theme.gd")
 const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/attack_numbers.gd")
 const EnemyAction = preload("res://application/enemy_action.gd")
+const StatusTurn = preload("res://engine/status_turn_action.gd")
 const COMMANDS := ["こうげき", "ぼうぎょ"]
 const COMMAND_SKILLS := ["attack", "defend"]
 # 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
@@ -79,6 +81,8 @@ var _menu_targets: Array = []
 var _menu_items: Array = []
 var _menu_skill: Dictionary = {}
 var _ticket: Dictionary = {}
+# ねむりとまひを判定し終えた行動予約です。同じ番を描き直しても判定し直しません。
+var _judged_ticket: Dictionary = {}
 var _started := false
 # この戦闘で敵が攻撃しない行動を実行したかを、行動者のidごとに覚えます。戦闘ごとに空へ戻します。
 var _enemy_non_attacks: Dictionary = {}
@@ -156,6 +160,7 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable, inventory
 		return {"ok": false, "reason": "session_not_started"}
 	_started = true
 	_enemy_non_attacks = {}
+	_judged_ticket = {}
 	_session = session
 	_enemy_skill = enemy_skill
 	_roll = roll
@@ -167,9 +172,10 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable, inventory
 # {
 #   責務: [_advance: 味方の入力待ち、決着、停止のいずれかになるまで手番を進めます。]
 #   処理: [
-#     1: 行動予約を取り、敵の手番は受け取った関数の行動で解決します
-#     2: ラウンドの終端では次のラウンドを始めます
-#     3: 味方の手番では画面を更新して入力を待ちます
+#     1: 行動予約を取り、ねむり/まひで動けない番は入力も行動選択もせずに使い終えます
+#     2: 敵の手番は受け取った関数の行動で解決します
+#     3: ラウンドの終端では状態のダメージを適用して次のラウンドを始めます
+#     4: 味方の手番では画面を更新して入力を待ちます
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -188,6 +194,14 @@ func _advance() -> void:
 					_halt("action_not_finished")
 					return
 				var ticket: Dictionary = pending["ticket"]
+				if _judged_ticket != ticket:
+					_judged_ticket = ticket.duplicate(true)
+					var rested: String = _rest_if_blocked(ticket)
+					if rested == "rested":
+						continue
+					if rested != "":
+						_halt(rested)
+						return
 				if ticket["actor"]["side"] == "allies":
 					_ticket = ticket
 					_waiting = true
@@ -235,11 +249,45 @@ func _advance() -> void:
 
 
 # {
+#   責務: [_rest_if_blocked: ねむりかまひで動けない番を使い終え、ログに書きます]
+#   処理: [
+#     1: 番の持ち主の状態を読み、どちらもなければ乱数を引かずに空文字を返します
+#     2: ねむりは必ず休み、まひは25%の確率で休みます。ねむりがある時はまひを判定しません
+#     3: ねむりは番の終わりに2/3の確率で目を覚まします
+#   ]
+#   引数: [ticket: 提示中の行動予約（Dictionary）]
+#   戻り値: [result: 動ける場合は空文字、休んで番を使い終えた場合は"rested"、失敗は理由（String）]
+# }
+func _rest_if_blocked(ticket: Dictionary) -> String:
+	var actor: Dictionary = ticket["actor"]
+	var status: String = _session.blocking_status(actor)
+	if status == "":
+		return ""
+	if status == StatusTurn.PARALYSIS_ID and _chance_roll() >= StatusTurn.PARALYSIS_SKIP_CHANCE:
+		return ""
+	var wake_roll := _chance_roll() if status == StatusTurn.SLEEP_ID else 0.0
+	var actor_name := _name_of(_member(_session.snapshot(), actor["side"], actor["id"]))
+	var result: Dictionary = _session.rest_turn(ticket, status, wake_roll)
+	if not result["ok"]:
+		return _reason_of(result)
+	if not result["executed"]:
+		return "rested"
+	if status == StatusTurn.SLEEP_ID:
+		log_lines.append("%sは眠っていて動けない。" % actor_name)
+		if result["woke"]:
+			log_lines.append("%sは目を覚ました。" % actor_name)
+	else:
+		log_lines.append("%sはまひして動けない。" % actor_name)
+	return "rested"
+
+
+# {
 #   責務: [_apply_end_turn_statuses: 通常終了したラウンドの終了時状態ダメージを味方・敵の順に一回ずつ適用します]
 #   処理: [
 #     1: 味方を先に、次に敵を、Sessionの並びのまま個体ごとに終了時の適用を依頼する
 #     2: 状態を設定していない戦闘は適用が存在しないため、そのまま成功として進める
 #     3: それ以外の拒否は理由を返し、呼出元で進行を止める
+#     4: 毒のダメージは戦闘ログに書く
 #   ]
 #   引数: []
 #   戻り値: [result: okと、拒否した場合はreasonを持つ辞書]
@@ -254,6 +302,9 @@ func _apply_end_turn_statuses() -> Dictionary:
 			var key := {"side": side, "id": str(member["identity"]["id"])}
 			var applied: Dictionary = _session.apply_end_turn_status(key)
 			if applied["ok"]:
+				for entry: Dictionary in applied.get("entries", []):
+					if entry["id"] == "poison":
+						log_lines.append("%sは毒で%dのダメージ。" % [_name_of(member), int(entry["dealt"])])
 				continue
 			# 状態を設定していない戦闘では、適用の対象になる状態が存在しません。
 			if applied.get("reason") == "status_not_configured":
@@ -474,7 +525,7 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 # {
 #   責務: [_resolve_skill: 特技の振り分け先に合わせた要求を作り、Sessionの入口を一回呼びます]
 #   処理: [
-#     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します
+#     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します。状態だけの特技は相手の先頭と付与の判定値を渡します
 #     2: 回復は指定の個体を対象にし、治療の判定値は1未満に抑えます
 #     3: 強化は対象を指定せず、速度強化の期間が範囲の場合だけ範囲内の整数を渡します（攻撃力の強化は乱数を使いません）
 #   ]
@@ -501,6 +552,9 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 				return _session.resolve_physical_skill(request)
 			request["status_roll"] = _chance_roll()
 			return _session.resolve_status_physical_skill(request)
+		"status":
+			request["status_roll"] = _chance_roll()
+			return _session.resolve_status_skill(request)
 		"magic":
 			request["variance"] = _variance()
 			return _session.resolve_magic_skill(request)
@@ -549,7 +603,7 @@ func _chance_roll() -> float:
 # {
 #   責務: [_outcome: 実行した特技の結果を日本語の文にします]
 #   処理: [
-#     1: 攻撃は与えたダメージ、吸収、反動、吸ったMP、状態の付与を示します
+#     1: 攻撃は与えたダメージ、吸収、反動、吸ったMP、状態の付与を示し、状態だけの特技は付いたか効かなかったかを示します
 #     2: 回復は回復量と治療した状態を示し、強化は素早さや次の攻撃の変化を示します
 #     3: 効果が無い場合は、無いことが分かる文にします
 #   ]
@@ -582,6 +636,11 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			var cure: Dictionary = result["cure"]
 			text += "%sが治った。" % cure["cured_name"] if cure["cured"] else "状態は治らなかった。"
 		return text
+	if entry["route"] == "status":
+		var status: Dictionary = result["applied_status"]
+		if status.get("applied", false):
+			return "%sは%sになった。" % [target_name, status["applied_name"]]
+		return "%sには効かなかった。" % target_name
 	if entry["route"] == "status_physical":
 		var applied: Dictionary = result["applied_status"]
 		var dealt := _damage_text(target_name, int(result["dealt"]))

@@ -115,8 +115,32 @@ class EndTurnStatusTests(unittest.TestCase):
         return target.hp
 
     # {
-    #   責務: [test_quote_matches_python_ticks: 最大HP・現在HP・出血の重複/未知状態の組合せをPythonの実処理へ照合します]
-    #   処理: [1: 組合せごとに残HP・合計・順序をPythonと比べ、入力保持と返却値の独立性を確認します]
+    #   責務: [expected_tick: 出血はPythonの実処理、毒はGodot版の設計（6%・最低1・一回だけ）で、一覧順の残HPを求めます]
+    #   処理: [1: 状態を一覧順に一件ずつ適用し、HPが0になったら止めます]
+    #   引数: [
+    #     self: 比較先の所有者
+    #     hp: 現在HP（int）
+    #     max_hp: 最大HP（int）
+    #     effects: 状態一覧（list）
+    #   ]
+    #   戻り値: [result: 適用後HP（int）]
+    # }
+    def expected_tick(self, hp, max_hp, effects):
+        poisoned = False
+        for effect in effects:
+            identifier = effect if isinstance(effect, str) else effect["id"]
+            if hp <= 0:
+                break
+            if identifier == "bleeding":
+                hp = self.python_tick(hp, max_hp, [effect])
+            elif identifier == "poison" and not poisoned:
+                poisoned = True
+                hp = max(0, hp - max(1, int(max(1, max_hp) * 0.06)))
+        return hp
+
+    # {
+    #   責務: [test_quote_matches_python_ticks: 最大HP・現在HP・出血と毒の重複/未知状態の組合せを、Pythonの出血と毒の設計値へ照合します]
+    #   処理: [1: 組合せごとに残HP・合計・順序を期待値と比べ、入力保持と返却値の独立性を確認します]
     #   引数: [self: 数値互換を検証するテストケース]
     #   戻り値: [result: なし（None）。不一致はassertionで報告します]
     # }
@@ -142,7 +166,7 @@ class EndTurnStatusTests(unittest.TestCase):
             with self.subTest(hp=hp, max_hp=max_hp, effects=effects):
                 result = observed["result"]
                 self.assertTrue(result["ok"], result)
-                self.assertEqual(result["remaining_hp"], self.python_tick(hp, max_hp, effects))
+                self.assertEqual(result["remaining_hp"], self.expected_tick(hp, max_hp, effects))
                 self.assertEqual(result["total"], hp - result["remaining_hp"])
                 self.assertEqual(sum(item["dealt"] for item in result["entries"]), result["total"])
                 self.assertTrue(observed["input_preserved"] and observed["independent"])

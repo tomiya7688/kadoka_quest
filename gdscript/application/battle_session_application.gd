@@ -15,6 +15,8 @@
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
+#     _status_skill: 状態付き開始時だけ構築する、状態だけを付ける特技の行動処理（RefCounted）
+#     _status_turn: 状態付き開始時だけ構築する、ねむりとまひで休む番の行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
 #     _escape: 味方の手番で逃走を試みるescape_action.gdの行動処理（RefCounted）
 #     _learned: 陣営と個体idごとの覚えた順のスキルid。開始が成功した戦闘の分だけ保持します（Dictionary）
@@ -37,6 +39,8 @@ const AttackBoost = preload("res://engine/attack_boost_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
 const SkillMenu = preload("res://engine/battle_skill_menu.gd")
+const StatusSkill = preload("res://engine/status_skill_action.gd")
+const StatusTurn = preload("res://engine/status_turn_action.gd")
 var _preparation: RefCounted
 var _repository: RefCounted
 var _session: RefCounted = Session.new()
@@ -51,6 +55,8 @@ var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _attack_boost: RefCounted
 var _status_physical: RefCounted
+var _status_skill: RefCounted
+var _status_turn: RefCounted
 var _party_item: RefCounted
 var _escape: RefCounted
 var _learned: Dictionary = {}
@@ -223,6 +229,8 @@ func _start(
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
 	var speed_skill: RefCounted
+	var status_skill: RefCounted
+	var status_turn: RefCounted
 	if with_statuses:
 		# 専用入口だけが治療付き行動を構築します。通常回復の治療拒否は解除しません。
 		cure_heal = Heal.new(candidate, true)
@@ -239,6 +247,11 @@ func _start(
 		var speed_checked: Dictionary = speed_skill.start(prepared["teams"], skills["value"])
 		if not speed_checked["ok"]:
 			return speed_checked
+		status_skill = StatusSkill.new(candidate)
+		var skill_checked: Dictionary = status_skill.start(prepared["teams"], skills["value"])
+		if not skill_checked["ok"]:
+			return skill_checked
+		status_turn = StatusTurn.new(candidate)
 	# 戦闘呼び出し処理は、全行動処理/検査の設定と初回ラウンドが成功してから、候補の参照を一度に公開します。
 	var planned: Dictionary = candidate.begin_round(shuffle_order)
 	if not planned["ok"]:
@@ -255,6 +268,8 @@ func _start(
 	_status_physical = status_physical
 	_speed_skill = speed_skill
 	_attack_boost = attack_boost
+	_status_skill = status_skill
+	_status_turn = status_turn
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
 	_party_item = PartyItem.new(candidate)
 	_escape = Escape.new(candidate)
@@ -347,6 +362,60 @@ func preview_drain_mp(ticket: Dictionary, skill_id: String, target: Dictionary, 
 
 
 # {
+#   責務: [preview_status: 状態だけを付ける特技の付与の見込みを、状態・MP・予約を変えずに返します]
+#   処理: [1: 状態付き開始で構築した行動処理へ委譲し、未構築なら理由付きで拒否します]
+#   引数: [
+#     actor: 行動者のside/id（Dictionary）
+#     skill_id: 特技のid（String）
+#     target: 相手のside/id（Dictionary）
+#   ]
+#   戻り値: [result: ok=trueとapply_chance・outcome、または理由付き拒否（Dictionary）]
+# }
+func preview_status(actor: Dictionary, skill_id: String, target: Dictionary) -> Dictionary:
+	return (
+		{"ok": false, "reason": "not_initialized"}
+		if _status_skill == null
+		else _status_skill.preview_status(actor, skill_id, target)
+	)
+
+
+# {
+#   責務: [resolve_status_skill: 状態だけを付ける特技の検証・MP消費・付与を担当行動へ委譲します]
+#   処理: [1: 状態付き開始で構築した行動へ要求を渡し、未構築ならnot_initializedを返します]
+#   引数: [request: ticket・敵target・skill_id・status_rollを持つ要求（Variant）]
+#   戻り値: [result: 実消費MP・付与結果とSession、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_status_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _status_skill == null else _status_skill.resolve(request)
+
+
+# {
+#   責務: [blocking_status: 番の持ち主が、ねむりかまひの判定が必要かを読みます]
+#   処理: [1: 状態を持たない戦闘では空文字、それ以外は担当行動の読取へ委譲します]
+#   引数: [actor: 番の持ち主のside/id（Dictionary）]
+#   戻り値: [result: "sleep"・"paralysis"・空文字（String）]
+# }
+func blocking_status(actor: Dictionary) -> String:
+	return "" if _status_turn == null else _status_turn.blocking_status(actor)
+
+
+# {
+#   責務: [rest_turn: ねむり/まひで休む番を使い終える処理を担当行動へ委譲します]
+#   処理: [1: 状態付き開始で構築した行動へ渡し、未構築ならnot_initializedを返します]
+#   引数: [
+#     ticket: 提示中の行動予約（Dictionary）
+#     status_id: blocking_statusの結果（String）
+#     wake_roll: ねむりの目覚めの判定値（float）
+#   ]
+#   戻り値: [result: ok・executed・woke、または理由付き拒否（Dictionary）]
+# }
+func rest_turn(ticket: Dictionary, status_id: String, wake_roll: float = 0.0) -> Dictionary:
+	return (
+		{"ok": false, "reason": "not_initialized"} if _status_turn == null else _status_turn.rest(ticket, status_id, wake_roll)
+	)
+
+
+# {
 #   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
 #   処理: [
 #     1: 覚えた特技をbattle_skill_menu.gdで定義だけから選別します
@@ -368,6 +437,7 @@ func battle_skills(key: Dictionary) -> Array:
 		"status_physical": _status_physical,
 		"speed": _speed_skill,
 		"attack_boost": _attack_boost,
+		"status": _status_skill,
 	}
 	var entries: Array = []
 	for entry: Dictionary in SkillMenu.usable(_skill_document, learned):

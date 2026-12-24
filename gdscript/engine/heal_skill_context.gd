@@ -8,6 +8,7 @@ const Quote = preload("res://engine/heal_skill_contract.gd")
 const CureQuote = preload("res://engine/cure_heal_skill_contract.gd")
 const SpeedQuote = preload("res://engine/speed_buff_contract.gd")
 const AttackQuote = preload("res://engine/attack_boost_contract.gd")
+const StatusQuote = preload("res://engine/status_skill_contract.gd")
 const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/stat_numbers.gd")
 
@@ -78,6 +79,20 @@ static func select_speed_buff(context: Variant, actor: Variant, skill_id: Varian
 # }
 static func select_attack_boost(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
 	return _select(context, actor, skill_id, AttackQuote)
+
+
+# {
+#   責務: [select_status_skill: 習得と装備を確認して、状態だけを付ける特技を選びます]
+#   処理: [1: 状態付与の定義契約を指定して、共用の選択検査へ委譲します]
+#   引数: [
+#     context: 開始時の習得・装備・定義（Variant）
+#     actor: 行動者のside/id（Variant）
+#     skill_id: 選ぶ特技のid（Variant）
+#   ]
+#   戻り値: [result: 検証済みの特技、または理由付き拒否（Dictionary）]
+# }
+static func select_status_skill(context: Variant, actor: Variant, skill_id: Variant) -> Dictionary:
+	return _select(context, actor, skill_id, StatusQuote)
 
 
 # {
