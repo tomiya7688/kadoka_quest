@@ -212,10 +212,10 @@ func _expected_deck(scene, index: int, size: int, pops: int) -> int:
 
 
 # {
-#   責務: [_send: 1つのキーを押して離し、押した後の処理が終わるまで待ちます]
+#   責務: [_send: 1つのキーを押して離し、押した後の処理が終わるまで待ちます。文字送りは時間で進めず、全文を出す操作は入力で行わせます]
 #   処理: [
-#     1: 押下をビューポートへ送り、1フレーム待ちます
-#     2: 離しを送り、保留中の処理（遅延したフォーカス）が終わるまで2フレーム待ちます
+#     1: 押下をビューポートへ送り、会話が開いた時は文字送りの自動の進行を止めます。その後1フレーム待ちます
+#     2: 離しを送り、同じく文字送りを止めてから、保留中の処理（遅延したフォーカス）が終わるまで2フレーム待ちます
 #   ]
 #   引数: [
 #     scene: 実フィールド画面（Node）
@@ -225,10 +225,27 @@ func _expected_deck(scene, index: int, size: int, pops: int) -> int:
 # }
 func _send(scene, code: int) -> void:
 	scene.get_viewport().push_input(_key(code, true))
+	_stop_auto_typing(scene)
 	await process_frame
 	scene.get_viewport().push_input(_key(code, false))
+	_stop_auto_typing(scene)
 	await process_frame
 	await process_frame
+
+
+# {
+#   責務: [_stop_auto_typing: 会話枠が文字送り中なら、描画の経過時間による文字送りの自動の進行を止めます。全文を出すのは入力の処理なので、止めても実際のキー操作は変わりません]
+#   処理: [
+#     1: 会話枠が文字送り中か調べます
+#     2: 文字送り中なら、会話枠の_processを止めます。遅い描画でも、待ちのフレームで文字送りが終わらないようにするためです
+#   ]
+#   引数: [scene: 実フィールド画面（Node）]
+#   戻り値: [result: なし（void）]
+# }
+func _stop_auto_typing(scene) -> void:
+	var frame = scene.chrome.dialogue_frame
+	if frame.is_typing():
+		frame.set_process(false)
 
 
 # {
