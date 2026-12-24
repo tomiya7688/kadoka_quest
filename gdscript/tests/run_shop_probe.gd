@@ -264,7 +264,7 @@ func _run_screen() -> void:
 	await process_frame
 	_check(shop_view.visible, "店のイベントで店の画面が開く")
 	_check(field.status.text == shop_event.get("text"), "開いた時は案内文を出す")
-	_check(shop_view.item_list.item_count == 10, "買う一覧は買値のある10種類: %d" % shop_view.item_list.item_count)
+	_check(shop_view.item_list.item_count == 16, "買う一覧は買値のある16種類: %d" % shop_view.item_list.item_count)
 	_check(shop_view.gold_label.text == "所持金: 20ゴールド", "所持金を表示する: " + shop_view.gold_label.text)
 	# 開いている間は、歩くキーを押しても探索位置が変わらない。
 	var start := Vector2i(field.session.x, field.session.y)
@@ -282,7 +282,7 @@ func _run_screen() -> void:
 	var after_buy: Dictionary = _inventory().load_items()
 	_check(after_buy["gold"] == 12 and after_buy["items"]["apple"] == 1, "キーで買うと所持金とりんごが変わる")
 	_check(shop_view.result_note.text.contains("りんごを買いました"), "買った結果を表示する: " + shop_view.result_note.text)
-	_check(shop_view.item_list.item_count == 10, "買った後も買う一覧は変わらない")
+	_check(shop_view.item_list.item_count == 16, "買った後も買う一覧は変わらない")
 	# 売る: Shift+Tabで切替へ戻り、Enterで売るモードにし、りんごを1個売る。
 	await _tap(KEY_TAB, true)
 	await _tap(KEY_ENTER)

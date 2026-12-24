@@ -1,5 +1,5 @@
 # {
-#   責務: [status_view: 所有個体1体の状態を読み取り専用で表示し、前・次・戻るの操作を通知します。保存やゲーム状態は扱いません。]
+#   責務: [status_view: 所有個体1体の状態を読み取り専用で表示し、前・次・戻る・装備の付け替えの操作を通知します。保存やゲーム状態は扱いません。]
 #   フィールド: [
 #     heading: 表示中の順番を示す見出し（Label）
 #     body: 個体の項目を並べた本文（Label）
@@ -7,6 +7,9 @@
 #     previous_button: 前の個体を要求するボタン（Button）
 #     next_button: 次の個体を要求するボタン（Button）
 #     back_button: 所有一覧へ戻る要求のボタン（Button）
+#     equip_button: 表示中の個体の装備の付け替えを要求するボタン（Button）
+#     note: 付け替えの結果や、開けない理由（Label）
+#     item_names: 装備IDから表示名への辞書。無いIDはそのまま表示します（Dictionary）
 #     experience_rules: 検査済みの経験値の設定。未設定なら次のLvまでを表示しません（Dictionary）
 #   ]
 # }
@@ -15,6 +18,7 @@ extends VBoxContainer
 signal previous_requested
 signal next_requested
 signal back_requested
+signal equip_requested
 const Style = preload("res://ui/pixel_theme.gd")
 const ExperienceRules = preload("res://engine/experience_rules.gd")
 var experience_rules: Dictionary = {}
@@ -24,13 +28,16 @@ var scrolling: ScrollContainer
 var previous_button: Button
 var next_button: Button
 var back_button: Button
+var equip_button: Button
+var note: Label
+var item_names: Dictionary = {}
 
 
 # {
 #   責務: [_ready: 見出し・操作ボタン・スクロールする本文を組み立てます。]
 #   処理: [
 #     1: 見出しと操作説明を配置します
-#     2: 前・次・戻るのボタンを通知へ接続し、フォーカスを循環させます
+#     2: 前・次・戻る・そうびをかえるのボタンを通知へ接続し、フォーカスを循環させます
 #     3: 本文のスクロール領域を配置します
 #   ]
 #   引数: []
@@ -56,7 +63,15 @@ func _ready() -> void:
 	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_button.pressed.connect(func(): back_requested.emit())
 	actions.add_child(back_button)
-	Style.cycle_focus([previous_button, next_button, back_button])
+	# 既存の操作順を変えないよう、装備の操作は末尾へ置きます。
+	equip_button = Style.button("そうびをかえる")
+	equip_button.pressed.connect(func(): equip_requested.emit())
+	actions.add_child(equip_button)
+	Style.cycle_focus([previous_button, next_button, back_button, equip_button])
+	note = Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.hide()
+	add_child(note)
 	# 矢印キーは本文のスクロールに使うため、スクロール領域自体はフォーカスを持ちません。
 	scrolling = ScrollContainer.new()
 	scrolling.custom_minimum_size.y = 220
@@ -93,8 +108,7 @@ func show_record(record: Dictionary, position: int, total: int) -> void:
 	if not next_level.is_empty():
 		lines.append(next_level)
 	lines.append_array(_ability_lines(record.get("progression", {})))
-	var equipment: Variant = monster.get("equipment_id")
-	lines.append("装備ID: " + (str(equipment) if equipment != null else "なし"))
+	lines.append("装備: " + equipment_text(monster.get("equipment_id"), item_names))
 	lines.append(
 		(
 			"AI: %s・%s / 戦闘回数: %s回"
@@ -104,6 +118,32 @@ func show_record(record: Dictionary, position: int, total: int) -> void:
 	body.text = "\n".join(lines)
 	# 本文の高さが確定してから先頭へ戻すため、遅延して設定します。
 	scrolling.set_deferred("scroll_vertical", 0)
+
+
+# {
+#   責務: [show_note: 付け替えの結果や開けない理由を表示します。空なら行を隠します]
+#   処理: [1: 文を設定し、空でない時だけ表示します]
+#   引数: [text: 表示する文（String）]
+#   戻り値: [result: なし（void）]
+# }
+func show_note(text: String) -> void:
+	note.text = text
+	note.visible = not text.is_empty()
+
+
+# {
+#   責務: [equipment_text: 装備IDを表示名にします]
+#   処理: [1: nullは「なし」、名前があれば名前、未知のIDはIDのままにします]
+#   引数: [
+#     id: 装備ID（Variant）
+#     names: 装備IDから表示名への辞書（Dictionary）
+#   ]
+#   戻り値: [result: 表示する文字列（String）]
+# }
+static func equipment_text(id: Variant, names: Dictionary) -> String:
+	if id == null:
+		return "なし"
+	return str(names.get(id, id))
 
 
 # {

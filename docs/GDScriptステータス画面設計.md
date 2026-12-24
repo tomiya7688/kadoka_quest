@@ -42,7 +42,7 @@ Godot版の所有一覧は、全個体の情報を1つの長い文章で表示�
 | 経験値 | `monster.experience` の値そのもの。次のLvまでの値は、契約がないので表示しません。 |
 | 能力値（＋と装備の補正後） | `progression.modifiers.stats` |
 | スキルID | `progression.modifiers.skill_ids` |
-| 装備ID | `monster.equipment_id`。ない場合は「なし」です。 |
+| 装備 | `monster.equipment_id` を装備名にします。未知のIDはIDのまま、ない場合は「なし」です。「そうびをかえる」で[付け替え](GDScript装備変更設計.md)ができます。 |
 | AIの傾向と戦闘回数 | `ai.profile`、`ai.tactic`、`ai.battles` |
 | 注意 | `progression.modifiers.warnings`。ある場合だけ「注意:」の行で表示します。 |
 

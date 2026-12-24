@@ -37,6 +37,8 @@ const Style = preload("res://ui/pixel_theme.gd")
 const Contract = preload("res://engine/inventory_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const TOOLS_PATH := "data/items/tools.json"
+const EQUIPMENT_PATH := "data/equipment/equipment.json"
+const EQUIPMENT_HINT := "仲間のステータス画面で装備します。"
 const BUNDLE_TOOL := "kago"
 const BUNDLE_SOURCE := "orange"
 const BUNDLE_SOURCE_COUNT := 3
@@ -88,7 +90,8 @@ func _ready() -> void:
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(help)
 	item_list = ItemList.new()
-	item_list.custom_minimum_size.y = 140
+	# 説明と使えない理由が3行になっても見出しが画面内に残る高さです。余りがあれば一覧が広がります。
+	item_list.custom_minimum_size.y = 96
 	item_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	item_list.item_selected.connect(_on_item_selected)
 	column.add_child(item_list)
@@ -143,6 +146,7 @@ func _ready() -> void:
 #   処理: [
 #     1: 所持品を保持します
 #     2: fruits.json（同じフォルダのmedicines.jsonを含む）とtools.jsonを読み、道具IDごとの名前と説明にまとめます。読めないファイルは無視し、IDをそのまま表示します
+#     3: equipment.jsonを読み、装備の名前と、説明に装備の場所を足した文を入れます
 #   ]
 #   引数: [
 #     target: Inventory（RefCounted）
@@ -164,6 +168,12 @@ func configure(target: RefCounted, content_root: String) -> void:
 			var entry: Variant = tools["items"][id]
 			if id is String and entry is Dictionary and entry.get("name") is String:
 				catalog[id] = {"name": entry["name"], "description": str(entry.get("description", ""))}
+	var equipment: Variant = JSON.parse_string(FileAccess.get_file_as_string(content_root.path_join(EQUIPMENT_PATH)))
+	if equipment is Dictionary and equipment.get("equipment") is Array:
+		for entry: Variant in equipment["equipment"]:
+			if entry is Dictionary and entry.get("id") is String and entry.get("display_name") is String:
+				var description := str(entry.get("description", "")) + EQUIPMENT_HINT
+				catalog[entry["id"]] = {"name": entry["display_name"], "description": description}
 
 
 # {
@@ -202,7 +212,7 @@ func display_name(id: String) -> String:
 #   責務: [refresh: 所持品を読み直して一覧・説明・まとめる操作を更新します]
 #   処理: [
 #     1: 所持品を読み、失敗なら理由を表示して一覧を空にします
-#     2: 個数が1以上の道具を、並び順に従って一覧へ並べます
+#     2: 個数が1以上の道具を、並び順に従って一覧へ並べます。装備中の仲間がいれば数を添えます
 #     3: 先頭を選び、説明とまとめる操作を更新します
 #   ]
 #   引数: []
@@ -230,8 +240,11 @@ func refresh() -> void:
 	_ids.sort_custom(func(a: String, b: String) -> bool: return display_name(a) < display_name(b))
 	if sort_mode == "count":
 		_ids.sort_custom(func(a: String, b: String) -> bool: return int(items[a]) > int(items[b]))
+	var counted: Dictionary = inventory.worn_counts()
+	var worn: Dictionary = counted.get("worn", {})
 	for id: String in _ids:
-		item_list.add_item("%s  x%d" % [display_name(id), int(items[id])])
+		var equipped := "（装備中 %d）" % int(worn[id]) if worn.has(id) else ""
+		item_list.add_item("%s  x%d%s" % [display_name(id), int(items[id]), equipped])
 	heading.text = "もちもの（%d種類）" % _ids.size()
 	if _ids.is_empty():
 		detail.text = "道具を持っていません。"

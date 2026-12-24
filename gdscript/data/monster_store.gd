@@ -128,6 +128,36 @@ func save_progress(id: String, expected_digest: String, level: int, experience: 
 
 
 # {
+#   責務: [save_equipment: 既存の個体の装備IDだけを、monster.jsonへ原子的に書き込みます]
+#   処理: [
+#     1: 今の内容を読み直します。書く値と同じになっていれば、書かずに成功とします
+#     2: 読んだ時のダイジェストと違えば、外部の変更として書きません
+#     3: 他の項目を保持して整数をintへ戻し、equipment_idを置き換えて書きます。ai.jsonには触れません
+#   ]
+#   引数: [
+#     id: 個体ID（String）
+#     expected_digest: 書く値を決めた時に読んだダイジェスト（String）
+#     equipment_id: 書いた後の装備ID。外す時はnull（Variant）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_equipment(id: String, expected_digest: String, equipment_id: Variant) -> Dictionary:
+	var current := read_monster(id)
+	if not current["ok"]:
+		return current
+	var value: Dictionary = current["value"]
+	# 型の違う値の比較はエラーになるため、先に型を確かめます。
+	var stored: Variant = value.get("equipment_id")
+	if typeof(stored) == typeof(equipment_id) and stored == equipment_id:
+		return {"ok": true}
+	if current["digest"] != expected_digest:
+		return {"ok": false, "error": "changed", "message": "個体が外部で変更されたため書き込みません"}
+	var updated: Dictionary = _restore_integers(value)
+	updated["equipment_id"] = equipment_id
+	return Documents.write_atomic(root.path_join(id).path_join("monster.json"), updated)
+
+
+# {
 #   責務: [_restore_integers: JSONの読込でfloatになった整数を、書き戻す前にintへ戻します]
 #   処理: [1: 辞書と配列をたどり、小数部が無く正確に表せる範囲のfloatをintにした複製を返します]
 #   引数: [value: 読み込んだJSONの値（Variant）]
