@@ -195,3 +195,27 @@ def test_title_is_main_scene_and_keeps_field_entry_for_automation():
     view = (ROOT / "gdscript/ui/title_view.gd").read_text(encoding="utf-8")
     for forbidden in ("FileAccess", "DirAccess", "save_profile", "res://data/"):
         assert forbidden not in view
+
+
+# {
+#   責務: [test_title_backdrop_keeps_focus_and_draws_five_species: 夜の丘の背景がクリックとフォーカスを奪わず、絵が読めた五つの種族を描き、各操作枠が画面内に収まることを確認します]
+#   処理: [1: 背景の区分のプローブを実行し、失敗一覧が空であることを確認します]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_title_backdrop_keeps_focus_and_draws_five_species(tmp_path):
+    result = run_title_probe("scene", tmp_path / "saves", tmp_path)
+    assert result == {"ok": True, "failures": []}
+
+
+# {
+#   責務: [test_title_opens_and_operates_without_art: 種族の絵が一つも読めない時も、タイトル画面が描かずに開き、はじめから・Escで操作できることを確認します]
+#   処理: [1: 絵が無い区分のプローブを実行し、失敗一覧が空であることを確認します]
+#   引数: [tmp_path: 実セーブと分離した一時フォルダ（Path）]
+#   戻り値: [result: なし]
+# }
+@pytest.mark.skipif(not GODOT, reason="KADOKA_GODOT_EXECUTABLEまたはGodotのPATH設定が必要です。")
+def test_title_opens_and_operates_without_art(tmp_path):
+    result = run_title_probe("noart", tmp_path / "saves", tmp_path)
+    assert result == {"ok": True, "failures": []}

@@ -7,6 +7,9 @@ extends SceneTree
 const SaveStore = preload("res://data/field_save_store.gd")
 const TitleApplication = preload("res://application/title_application.gd")
 const TitleScene = preload("res://scenes/title.tscn")
+const TitleView = preload("res://ui/title_view.gd")
+const TitleBackdrop = preload("res://ui/title_backdrop.gd")
+const ContentImages = preload("res://ui/content_images.gd")
 var failures: PackedStringArray = []
 
 
@@ -42,6 +45,12 @@ func _run() -> void:
 		return
 	if mode == "stale":
 		await _run_stale(save_root)
+		return
+	if mode == "scene":
+		await _run_scene()
+		return
+	if mode == "noart":
+		await _run_noart()
 		return
 	_check_store(save_root)
 	var title = TitleScene.instantiate()
@@ -288,6 +297,118 @@ func _run_stale(save_root: String) -> void:
 	_check(field != null and field.name == "FieldApplication", "選び直した記録で復旧しフィールドを開く")
 	var restored: Variant = JSON.parse_string(FileAccess.get_file_as_string(state_path))
 	_check(restored is Dictionary and restored.get("marker") == 1, "本体が残っていた世代の内容になる")
+	_finish()
+
+
+# {
+#   責務: [_run_scene: 背景が操作を奪わず五つの種族を描くこと、各操作枠のパネルが960×540の画面内に収まることを実Godotで検査します]
+#   処理: [
+#     1: タイトル画面を起動し、背景が最初の子で、クリックとフォーカスを受け取らず、絵の読めた五つの種族を描くことを確認します
+#     2: 背景の上でクリックしても、フォーカスの位置が変わらないことを確認します
+#     3: ホーム・セーブ一覧・セーブ名入力・復旧・設定を順に開き、各パネルが画面内に収まることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _run_scene() -> void:
+	var title = TitleScene.instantiate()
+	root.add_child(title)
+	current_scene = title
+	await process_frame
+	await process_frame
+	var view: Control = title.view
+	_check(view != null, "背景の検査でタイトル画面を表示")
+	if view == null:
+		_finish()
+		return
+	var backdrop: Control = view.get_child(0)
+	_check(backdrop != null and backdrop.get_script() == TitleBackdrop, "背景を全面の最初の子に置く")
+	_check(
+		backdrop.mouse_filter == Control.MOUSE_FILTER_IGNORE and backdrop.focus_mode == Control.FOCUS_NONE,
+		"背景はクリックとフォーカスを受け取らない"
+	)
+	_check(
+		backdrop.drawn_species == ["hero", "ghost", "slime", "kadoka", "maru"],
+		"絵が読めた五つの種族を描く: %s" % str(backdrop.drawn_species)
+	)
+	# 足元は丘の上端の高さに揃い（奥の丘の主人公は354px、手前の丘の仲間は450px）、主人公はパネルの左端（x=220）に掛かりません。
+	var feet := {}
+	for sprite: Dictionary in backdrop.sprites:
+		feet[sprite["id"]] = sprite["dest"].end.y
+		if sprite["id"] == "hero":
+			_check(sprite["dest"].end.x <= 220.0, "主人公の絵はパネルの左端（x=220）に掛からない")
+	_check(
+		feet == {"hero": 354.0, "ghost": 450.0, "slime": 450.0, "kadoka": 450.0, "maru": 450.0}, "足元が丘の上端に揃う: %s" % str(feet)
+	)
+	await process_frame
+	var focus_before: Control = view.get_viewport().gui_get_focus_owner()
+	_check(focus_before != null, "タイトル画面の最初の操作へフォーカスがある")
+	# 背景だけの場所（結果欄より上の左端）を押し、フォーカスが動かないことを確認します。
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(30, 500)
+	press.global_position = press.position
+	view.get_viewport().push_input(press)
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	view.get_viewport().push_input(release)
+	await process_frame
+	_check(view.get_viewport().gui_get_focus_owner() == focus_before, "背景の上のクリックでフォーカスが移らない")
+	var screen := Rect2(Vector2.ZERO, Vector2(960, 540))
+	view.show_recovery("テストのセーブ", "2026-01-02 03:04（UTC+00:00）")
+	var pages := [
+		["home", view.home],
+		["profiles", view.profiles],
+		["new", view.new_game],
+		["recovery", view.recovery],
+		["settings", view.settings_panel],
+	]
+	for entry in pages:
+		view.open_page(entry[0])
+		await process_frame
+		await process_frame
+		var panel: Control = entry[1]
+		_check(
+			panel.visible and screen.encloses(panel.get_global_rect()),
+			"%sの操作枠が960×540の画面内に収まる: %s" % [entry[0], str(panel.get_global_rect())]
+		)
+	view.open_page("home")
+	_finish()
+
+
+# {
+#   責務: [_run_noart: 種族の絵が一つも読めない時もタイトル画面が開き、背景を描かずに操作できることを実Godotで検査します]
+#   処理: [
+#     1: 存在しない素材の場所を指す絵の窓口でタイトル画面の部品を作り、描いた種族が0であることを確認します
+#     2: はじめからで入力へ進み、Escで最初の操作枠へ戻ること、設定でもEscを受け付けることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし]
+# }
+func _run_noart() -> void:
+	var images: RefCounted = ContentImages.new("res://missing_art_root_for_probe")
+	# 定義はあるが絵のファイルがない種族も、描かずに飛ばされることを確認します。
+	images.species = {"ghost": {"field_sprite_path": "characters/ghost/field.png"}}
+	var view: Control = TitleView.new()
+	view.images = images
+	root.add_child(view)
+	await process_frame
+	await process_frame
+	var backdrop: Control = view.get_child(0)
+	_check(backdrop.drawn_species.is_empty(), "絵が無い時は種族を描かない")
+	_check(view.home.visible, "絵が無くても最初の操作枠を表示")
+	view.show_profiles([])
+	view.new_button.pressed.emit()
+	await process_frame
+	_check(view.new_game.visible and view.page == "new", "絵が無くてもはじめからの入力へ進める")
+	var escape := InputEventKey.new()
+	escape.pressed = true
+	escape.physical_keycode = KEY_ESCAPE
+	_check(view.handle_key(escape) and view.home.visible, "絵が無くてもEscで最初の操作枠へ戻る")
+	view.open_page("settings")
+	await process_frame
+	_check(view.handle_key(escape), "絵が無くても設定でEscを受け付ける")
 	_finish()
 
 
