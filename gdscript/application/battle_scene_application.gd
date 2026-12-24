@@ -18,6 +18,7 @@
 #     _roll: 0以上1以下の乱数を返す関数
 #     _inventory: 道具の消費を保存する所持品。渡されない戦闘ではnull
 #     _fruit_items: 果物の使用に使う検証済みカタログのitems辞書。未設定なら空
+#     _item_names: 戦利品の文に使う道具・装備の表示名。未設定なら果物の名前かID
 #     _ticket: 入力を待っている味方の行動予約
 #     _menu: 選択画面の段階。空ならコマンド、item/targetは道具と対象の一覧、skill/skill_targetは特技と対象の一覧
 #     _menu_item: 対象を選んでいる道具のID
@@ -71,6 +72,7 @@ var _enemy_skill: Callable
 var _roll: Callable
 var _inventory: RefCounted
 var _fruit_items: Dictionary = {}
+var _item_names: Dictionary = {}
 var _menu := ""
 var _menu_item := ""
 var _menu_targets: Array = []
@@ -756,6 +758,16 @@ func set_fruit_catalog(items: Dictionary) -> void:
 
 
 # {
+#   責務: [set_item_names: 戦利品の文に使う道具・装備の表示名を設定します]
+#   処理: [1: 辞書を複製して保持します]
+#   引数: [names: 道具IDから表示名への辞書（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func set_item_names(names: Dictionary) -> void:
+	_item_names = names.duplicate()
+
+
+# {
 #   責務: [_bundle_heal_rate: まとめたみかんの回復割合を、設定済みのカタログから決めます]
 #   処理: [
 #     1: カタログにまとめたみかんの定義があれば、そのheal_rateを返します
@@ -1149,7 +1161,8 @@ func _grant_rewards() -> void:
 		log_lines.append("戦利品を受け取れませんでした。")
 		return
 	for gain: Dictionary in granted["gained"]:
-		var label: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
+		var fallback: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
+		var label: String = str(_item_names.get(gain["item_id"], fallback))
 		log_lines.append("%sを手に入れた。" % label)
 	if int(granted["gold_gained"]) > 0:
 		log_lines.append("%dゴールドを手に入れた。" % int(granted["gold_gained"]))

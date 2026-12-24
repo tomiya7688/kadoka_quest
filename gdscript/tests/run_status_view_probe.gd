@@ -146,7 +146,7 @@ func _check_roster_pages(surface: Control) -> void:
 		"能力値（＋/装備の補正後）: HP 99 / MP 12 / 攻 13 / 防 14 / 速 15 / 魔 16",
 		"スキルID: bite, guard",
 		"注意: 検査用の注意",
-		"装備ID: iron_ring",
+		"装備: iron_ring",
 		"AI: careful・variety / 戦闘回数: 7回",
 	]:
 		_check(page.body.text.contains(expected), "正常な個体の項目: " + expected)
@@ -158,7 +158,7 @@ func _check_roster_pages(surface: Control) -> void:
 	for key in [KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END]:
 		_check(view.handle_key(key), "子ページのスクロールキー: " + str(key))
 	_check(view.handle_key(KEY_LEFT) and page.heading.text == "ステータス（3 / 3）", "先頭の左は末尾へ")
-	_check(page.body.text.contains("能力値: 読込不可\n") and page.body.text.contains("装備ID: なし"), "基礎値の失敗と装備なし")
+	_check(page.body.text.contains("能力値: 読込不可\n") and page.body.text.contains("装備: なし"), "基礎値の失敗と装備なし")
 	_check(not page.body.text.contains("HP ") and not page.body.text.contains("種族の定義が不正"), "基礎値の失敗は読込不可だけ")
 	_check(view.handle_key(KEY_RIGHT) and page.heading.text == "ステータス（1 / 3）", "末尾の右は先頭へ")
 	page.next_button.pressed.emit()
