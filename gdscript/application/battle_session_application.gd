@@ -132,7 +132,7 @@ func start_for_play(allies: Variant, enemies: Variant, shuffle_order: Variant) -
 	if not skills["ok"]:
 		return skills
 	# 全員の状態が空で倍率が1なら、行動順と終了時ダメージは従来の開始と同じになります。
-	if _needs_statuses(prepared["teams"]["allies"], skills["value"]):
+	if _needs_statuses(prepared["teams"]["allies"] + prepared["teams"]["enemies"], skills["value"]):
 		return start_with_statuses(allies, enemies, shuffle_order, _empty_statuses(prepared["teams"]))
 	return start(allies, enemies, shuffle_order)
 
@@ -268,6 +268,85 @@ func _start(
 
 
 # {
+#   責務: [learned_skill_ids: 指定した個体が覚えた特技のidを、覚えた順のまま返します。戦闘で実行できるかは見ません]
+#   処理: [1: 開始時に保存した陣営と個体idの覚えた順のidを複製して返します。未開始や不明な個体は空です]
+#   引数: [key: 行動者のside/idを持つ辞書（Dictionary）]
+#   戻り値: [result: 覚えた特技のidの配列（Array）]
+# }
+func learned_skill_ids(key: Dictionary) -> Array:
+	return _learned.get(key.get("side"), {}).get(key.get("id"), []).duplicate()
+
+
+# {
+#   責務: [preview_damage: 提示中の予約で攻撃した場合の見込みダメージを、状態・MP・予約を変えずに返します]
+#   処理: [
+#     1: 振り分け先の行動処理へ、呼び出し側が決めた乱数の値を入れた要求を渡します
+#     2: 実行時と同じ検査と数値計算の結果から、残りHPで切る前のダメージを取り出します
+#   ]
+#   引数: [
+#     ticket: 提示中の行動予約。round・slot・actorの3キー（Dictionary）
+#     skill_id: こうげきまたは特技のid（String）
+#     route: 振り分け先の区分。こうげきは"attack"（String）
+#     target: 対象のside/id（Dictionary）
+#     roll_value: 会心と状態付与の判定に使う値（float）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: ok=trueとdamage、または計算できない場合のok=false（Dictionary）]
+# }
+func preview_damage(
+	ticket: Dictionary, skill_id: String, route: String, target: Dictionary, roll_value: float, variance: float
+) -> Dictionary:
+	var owners := {
+		"attack": _attack,
+		"physical": _physical,
+		"status_physical": _status_physical,
+		"magic": _magic,
+		"self_damage_magic": _self_magic,
+	}
+	var owner: Variant = owners.get(route)
+	if owner == null:
+		return {"ok": false, "reason": "unsupported_preview"}
+	var request := {"ticket": ticket, "target": target, "skill_id": skill_id, "variance": variance}
+	# 会心の乱数は物理の行動だけが受け取ります。状態付与の乱数はダメージに影響しません。
+	if route in ["attack", "physical", "status_physical"]:
+		request["critical_roll"] = roll_value
+	if route == "status_physical":
+		request["status_roll"] = roll_value
+	var checked: Dictionary = owner.preview(request)
+	if not checked["ok"] or not checked.has("numbers"):
+		return {"ok": false, "reason": str(checked.get("reason", "not_computable"))}
+	var numbers: Dictionary = checked["numbers"]
+	if route == "status_physical":
+		numbers = numbers["physical"]
+	return {"ok": true, "damage": int(numbers["damage"])}
+
+
+# {
+#   責務: [preview_drain_mp: 提示中の予約でMP吸収の特技を使った場合に、相手から吸えるMP量の見込みを、状態・MP・予約を変えずに返します]
+#   処理: [
+#     1: 吸MPの行動処理（_drain_magic）の検査を、資源を変えない予測として呼びます。予測できない場合は理由付きで返します
+#     2: 予測結果のdrained_mp（敵の残MPと吸収上限の小さい方。耐性で吸えない時は0）を取り出します
+#   ]
+#   引数: [
+#     ticket: 提示中の行動予約。round・slot・actorの3キー（Dictionary）
+#     skill_id: MP吸収の特技のid（String）
+#     target: 対象のside/id（Dictionary）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: ok=trueとdrained_mp（吸える量、0以上の整数）、または計算できない場合のok=false（Dictionary）]
+# }
+func preview_drain_mp(ticket: Dictionary, skill_id: String, target: Dictionary, variance: float) -> Dictionary:
+	# 吸MPの行動処理が未開始なら、見込みを計算できないものとして扱います。
+	if _drain_magic == null:
+		return {"ok": false, "reason": "not_initialized"}
+	var request := {"ticket": ticket, "target": target, "skill_id": skill_id, "variance": variance}
+	var checked: Dictionary = _drain_magic.preview(request)
+	if not checked["ok"] or not checked.has("numbers"):
+		return {"ok": false, "reason": str(checked.get("reason", "not_computable"))}
+	return {"ok": true, "drained_mp": int(checked["numbers"]["drained_mp"])}
+
+
+# {
 #   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
 #   処理: [
 #     1: 覚えた特技をbattle_skill_menu.gdで定義だけから選別します
@@ -302,10 +381,10 @@ func battle_skills(key: Dictionary) -> Array:
 
 
 # {
-#   責務: [_needs_statuses: 味方が、状態または速度を持つSessionを必要とする特技を覚えているかを調べます]
-#   処理: [1: 各味方の使える特技に、状態付き開始専用の振り分け先があるかを確認します]
+#   責務: [_needs_statuses: 味方と敵が、状態または速度を持つSessionを必要とする特技を覚えているかを調べます]
+#   処理: [1: 各参加者の使える特技に、状態付き開始専用の振り分け先があるかを確認します]
 #   引数: [
-#     allies: 再構築済みの味方の列（Array）
+#     allies: 再構築済みの参加者の列（味方と敵を連結した Array）
 #     document: スキル定義の一覧（Dictionary）
 #   ]
 #   戻り値: [result: 一人でも覚えていれば真（bool）]

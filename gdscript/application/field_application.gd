@@ -74,6 +74,7 @@ const PixelTheme = preload("res://ui/pixel_theme.gd")
 const FieldChrome = preload("res://ui/field_chrome.gd")
 const WildEncounter = preload("res://engine/wild_encounter.gd")
 const BattleSessionApplication = preload("res://application/battle_session_application.gd")
+const EnemyAction = preload("res://application/enemy_action.gd")
 const VictoryProgress = preload("res://application/victory_progress.gd")
 const ExperienceRules = preload("res://engine/experience_rules.gd")
 const Inventory = preload("res://application/inventory.gd")
@@ -1615,10 +1616,14 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	var drops: Dictionary = DropTable.load_file(repository.root.path_join(DropTable.DROPS_PATH))
 	battle_scene.set_rewards(drops["tables"], drops["fixed"], Callable(), drops["gold"])
 	battle_scene.set_item_names(_item_names())
-	# 敵のスキル選びと戦闘中の乱数は未接続のため、通常攻撃と実乱数を使います。
-	var started: Dictionary = battle_scene.start(
-		battle, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", roll, inventory
-	)
+	# 敵の行動は、こうげき・ぼうぎょ・覚えた特技から性格に従って選びます。特技の定義は戦闘開始時に一度だけ読みます。
+	var enemy_ai: Dictionary = built["record"]["ai"]
+	var skill_document: Dictionary = repository.load_skills().get("value", {})
+	var enemy_skill := func(state: Dictionary, ticket: Dictionary) -> String:
+		return EnemyAction.choose(
+			state, ticket, battle, enemy_ai, skill_document, bool(ticket.get("non_attack_used", false)), roll
+		)
+	var started: Dictionary = battle_scene.start(battle, enemy_skill, roll, inventory)
 	if not started["ok"]:
 		_close_battle_scene()
 		status.text = previous_status

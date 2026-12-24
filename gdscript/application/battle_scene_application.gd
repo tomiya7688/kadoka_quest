@@ -43,6 +43,7 @@ const View = preload("res://ui/battle_view.gd")
 const Style = preload("res://ui/pixel_theme.gd")
 const Order = preload("res://engine/turn_order.gd")
 const Numbers = preload("res://engine/attack_numbers.gd")
+const EnemyAction = preload("res://application/enemy_action.gd")
 const COMMANDS := ["こうげき", "ぼうぎょ"]
 const COMMAND_SKILLS := ["attack", "defend"]
 # 道具はスキルではないため、スキルidを持たないコマンドとして末尾へ足します。
@@ -79,6 +80,8 @@ var _menu_items: Array = []
 var _menu_skill: Dictionary = {}
 var _ticket: Dictionary = {}
 var _started := false
+# この戦闘で敵が攻撃しない行動を実行したかを、行動者のidごとに覚えます。戦闘ごとに空へ戻します。
+var _enemy_non_attacks: Dictionary = {}
 var _waiting := false
 var _winner := ""
 var _returned := false
@@ -152,6 +155,7 @@ func start(session: RefCounted, enemy_skill: Callable, roll: Callable, inventory
 	if session.snapshot()["phase"] == "not_started":
 		return {"ok": false, "reason": "session_not_started"}
 	_started = true
+	_enemy_non_attacks = {}
 	_session = session
 	_enemy_skill = enemy_skill
 	_roll = roll
@@ -190,8 +194,23 @@ func _advance() -> void:
 					_menu = ""
 					_show(_commands())
 					return
-				var skill := str(_enemy_skill.call(_session.snapshot(), ticket.duplicate(true)))
+				# 行動選択へは、この戦闘で攻撃しない行動を使い終えたかを印として渡します。
+				var enemy_ticket: Dictionary = ticket.duplicate(true)
+				enemy_ticket["non_attack_used"] = _enemy_non_attacks.has(str(ticket["actor"]["id"]))
+				var skill := str(_enemy_skill.call(_session.snapshot(), enemy_ticket))
+				var route := "defend" if skill == "defend" else _listed_route(ticket, skill)
 				var enemy_result := _resolve(ticket, skill)
+				# 実行できた攻撃しない行動だけを数えます。断られた分と、こうげきへの切替は数えません。
+				if (
+					enemy_result["ok"]
+					and enemy_result.get("executed", false)
+					and route != ""
+					and EnemyAction.is_non_attack(route)
+				):
+					_enemy_non_attacks[str(ticket["actor"]["id"])] = true
+				# 覚えた特技が断られ、番がまだ残っている時だけ、同じ番でこうげきへ1回だけ切り替えます。
+				if not enemy_result["ok"] and _listed_route(ticket, skill) != "" and _offer_open():
+					enemy_result = _resolve(ticket, "attack")
 				if not enemy_result["ok"]:
 					# 敵の拒否は同じ要求を繰り返すだけなので、進行を止めます。
 					_halt(_reason_of(enemy_result))
@@ -437,7 +456,7 @@ func _apply_skill_menu(index: int) -> void:
 func _use_skill(entry: Dictionary, target_id: String) -> void:
 	var before: Dictionary = _session.snapshot()
 	var speeds: Dictionary = _session.speeds()
-	var result := _resolve_skill(entry, target_id, before)
+	var result := _resolve_skill(_ticket, entry, target_id, before)
 	if not result["ok"]:
 		var reason := _reason_of(result)
 		var line := NO_MP_LINE if reason == "insufficient_mp" else "こうどうできません（%s）" % reason
@@ -456,19 +475,20 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 #   責務: [_resolve_skill: 特技の振り分け先に合わせた要求を作り、Sessionの入口を一回呼びます]
 #   処理: [
 #     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します
-#     2: 回復は指定の味方を対象にし、治療の判定値は1未満に抑えます
+#     2: 回復は指定の個体を対象にし、治療の判定値は1未満に抑えます
 #     3: 強化は対象を指定せず、速度強化の期間が範囲の場合だけ範囲内の整数を渡します（攻撃力の強化は乱数を使いません）
 #   ]
 #   引数: [
+#     ticket: 行動予約（Dictionary）
 #     entry: 特技の項目（Dictionary）
-#     target_id: 回復する味方の個体id（String）
+#     target_id: 回復する個体のid。味方なら選んだ味方、敵なら行動する敵自身のid（String）
 #     state: 行動前のsnapshot（Dictionary）
 #   ]
 #   戻り値: [result: Sessionの結果（Dictionary）]
 # }
-func _resolve_skill(entry: Dictionary, target_id: String, state: Dictionary) -> Dictionary:
-	var request := {"ticket": _ticket, "skill_id": entry["id"]}
-	var side: String = _ticket["actor"]["side"]
+func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, state: Dictionary) -> Dictionary:
+	var request := {"ticket": ticket, "skill_id": entry["id"]}
+	var side: String = ticket["actor"]["side"]
 	if entry["target"] == "enemy":
 		request["target"] = _first_opponent(state, side)
 	elif entry["target"] == "ally":
@@ -927,7 +947,8 @@ func _wait_again(line: String, reason: String) -> void:
 #   責務: [_resolve: 一回の行動をSessionの入口へ渡し、実行した場合はログへ一行足します。]
 #   処理: [
 #     1: こうげきは対象と乱数を、ぼうぎょは予約とスキルidだけを渡します
-#     2: 実行された行動の内容を日本語の一行にします
+#     2: それ以外は敵の覚えた特技として、_resolve_listed_skillへ渡します
+#     3: 実行された行動の内容を日本語の一行にします
 #   ]
 #   引数: [
 #     ticket: 現在の行動予約
@@ -945,7 +966,7 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 			log_lines.append("%sはぼうぎょした。" % actor_name)
 		return defended
 	if skill != "attack":
-		return {"ok": false, "reason": "unsupported_action"}
+		return _resolve_listed_skill(ticket, skill, before)
 	var target := _first_opponent(before, actor["side"])
 	var request := {
 		"ticket": ticket,
@@ -959,6 +980,67 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 		var hurt := _member(before, target["side"], target["id"])
 		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), int(attacked["numbers"]["dealt"])])
 	return attacked
+
+
+# {
+#   責務: [_resolve_listed_skill: 行動者が覚えていて戦闘で実行できる特技を、一回実行しログへ一行足します]
+#   処理: [
+#     1: 行動者の実行できる特技の一覧から、idが一致する項目を探します。無ければ未対応として拒否します
+#     2: 行動前の速度を読み、対象を行動者自身（回復・強化）または相手の先頭（攻撃）にして_resolve_skillへ渡します
+#     3: 実行できたら、結果の文をログへ足します。実行されなかった時は行動できなかった旨を足します
+#   ]
+#   引数: [
+#     ticket: 現在の行動予約（Dictionary）
+#     skill_id: 特技のid（String）
+#     state: 行動前のsnapshot（Dictionary）
+#   ]
+#   戻り値: [result: Sessionの結果（Dictionary）。一覧に無い特技はunsupported_actionの拒否]
+# }
+func _resolve_listed_skill(ticket: Dictionary, skill_id: String, state: Dictionary) -> Dictionary:
+	var actor: Dictionary = ticket["actor"]
+	var entry := {}
+	for listed: Dictionary in _session.battle_skills(actor):
+		if listed["id"] == skill_id:
+			entry = listed
+	if entry.is_empty():
+		return {"ok": false, "reason": "unsupported_action"}
+	var speeds: Dictionary = _session.speeds()
+	var result := _resolve_skill(ticket, entry, str(actor["id"]), state)
+	if not result["ok"]:
+		return result
+	var actor_name := _name_of(_member(state, actor["side"], actor["id"]))
+	if not result["executed"]:
+		log_lines.append("%sは行動できなかった。" % actor_name)
+	else:
+		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, state, speeds)])
+	return result
+
+
+# {
+#   責務: [_listed_route: 敵の行動が、その敵の覚えた特技の一覧にある場合の振り分け先を読み取ります]
+#   処理: [1: 行動者の実行できる特技の一覧を見て、idが一致する項目の振り分け先を返します]
+#   引数: [
+#     ticket: 現在の行動予約（Dictionary）
+#     skill_id: 行動のid（String）
+#   ]
+#   戻り値: [result: 振り分け先の区分。覚えた特技でなければ空文字（String）]
+# }
+func _listed_route(ticket: Dictionary, skill_id: String) -> String:
+	for listed: Dictionary in _session.battle_skills(ticket["actor"]):
+		if listed["id"] == skill_id:
+			return str(listed["route"])
+	return ""
+
+
+# {
+#   責務: [_offer_open: 行動の予約が提示中のまま残っているかを、読み取りだけで判定します]
+#   処理: [1: 予約の段階がofferedなら真を返します。予約が無い時は偽を返します]
+#   引数: []
+#   戻り値: [result: 提示中の予約が残っていれば真（bool）]
+# }
+func _offer_open() -> bool:
+	var pending: Variant = _session.snapshot()["pending"]
+	return pending != null and pending["stage"] == "offered"
 
 
 # {
