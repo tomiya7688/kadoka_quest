@@ -2,12 +2,12 @@
 
 - 目的: 宿屋などの回復施設で、味方のHP・MPを全快にし、保存・読込で保ちます（Issue #359）。
 - 状態: 実装済み（設計どおり）
-- 最終確認日: 2026-12-21
-- 関連: [GDScript戦闘後HP持ち越し設計](GDScript戦闘後HP持ち越し設計.md)、[GDScript教会登録契約](GDScript教会登録契約.md)、[RPG最低限機能](RPG最低限機能.md)
+- 最終確認日: 2026-12-25
+- 関連: [戦闘不能と宿屋](GDScript戦闘不能と宿屋設計.md)、[GDScript戦闘後HP持ち越し設計](GDScript戦闘後HP持ち越し設計.md)、[GDScript教会登録契約](GDScript教会登録契約.md)、[RPG最低限機能](RPG最低限機能.md)
 
 ## 要約
 
-マップのイベント種別 `inn` に話しかけると、セーブ済みの全味方の保存値（`party_resources`）を消します。保存値が無い味方は戦闘で全快から始まるため、消すことが全快になります。何度でも使えて、利用料は無料です。
+マップのイベント種別 `inn` に話しかけると、セーブ済みの全味方の保存値（`party_resources`）を消します。保存値が無い味方は戦闘で全快から始まるため、消すことが全快になります。倒れた仲間（HP0）もこれで起き上がります。何度でも使えて、利用料は無料です。
 
 ## 範囲
 
@@ -52,11 +52,11 @@ flowchart TD
 
 ## テスト
 
-- `tests/test_gdscript_inn_heal.py`: 純粋関数（全員消える、未保存・不正な項目は変わらない）と、実Godotで「宿屋で全快、保存、読み直した保存から再戦が全快で始まる、二回目も使える」を確認します。
-- 探針: `gdscript/tests/run_inn_heal_contract_probe.gd`、`gdscript/tests/run_inn_heal_probe.gd`。
+- `tests/test_gdscript_inn_heal.py`: 純粋関数（全員消える、未保存・不正な項目は変わらない）と、実Godotで「宿屋で全快、保存、読み直した保存から再戦が全快で始まる、二回目も使える」「全員が倒れている間は野生戦が起こらず、宿屋の後は全快で出られる」を確認します。
+- 探針: `gdscript/tests/run_inn_heal_contract_probe.gd`、`gdscript/tests/run_inn_heal_probe.gd`、`gdscript/tests/run_inn_revive_probe.gd`。
 
 ## 制約・未決事項
 
 - 利用料と所持金は #358 で決めます。
-- 戦闘不能（HP 0）の復活は別の機能です。保存値は1以上で持ち越すため、宿屋の対象に含めていません。
+- 戦闘不能（HP0）の仲間は、宿屋の全快で起き上がります（[戦闘不能と宿屋](GDScript戦闘不能と宿屋設計.md)）。
 - 施設は、マスの目印で表します（[地図の目印設計](GDScript地図の目印設計.md)）。複数マスの建物は #215 で扱います。
