@@ -1,5 +1,5 @@
 # {
-#   責務: [battle_session: 戦闘個体の資源・行動予約・物理防御と、専用開始時の状態/速度所有者を保持します。攻撃計算や勝敗判定は行いません]
+#   責務: [battle_session: 戦闘個体の資源・行動予約・物理防御と、攻撃倍率の所有者と、専用開始時の状態/速度所有者を保持します。攻撃計算や勝敗判定は行いません]
 #   フィールド: [
 #     _teams: allies/enemies別に保持する戦闘個体の資源所有者列（Dictionary）
 #     _by_id: 陣営sideと個体idから資源所有者を検索する索引（Dictionary）
@@ -13,6 +13,7 @@
 #     _speeds: 専用開始でだけ保持する参加者別の速度所有者集合（RefCounted）
 #     _status_updates: 取得済み予約の治療/付与を種類別一回に制限する内部所有者（RefCounted）
 #     _speed_update: 取得済み予約の速度付与を一回に制限する内部所有者（RefCounted）
+#     _attack_boosts: 全ての開始方法で保持する個体ごとの攻撃倍率。snapshotとは別に読み取ります（RefCounted）
 #   ]
 # }
 extends RefCounted
@@ -28,6 +29,7 @@ const Speeds = preload("res://engine/battle_speed_state.gd")
 const SpeedUpdate = preload("res://engine/claimed_speed_update.gd")
 const StatusUpdates = preload("res://engine/claimed_status_updates.gd")
 const EndTurn = preload("res://engine/status_end_turn_contract.gd")
+const AttackBoosts = preload("res://engine/battle_attack_boost_state.gd")
 var _teams: Dictionary = {"allies": [], "enemies": []}
 var _by_id: Dictionary = {"allies": {}, "enemies": {}}
 var _phase := "not_started"
@@ -40,6 +42,7 @@ var _statuses: RefCounted
 var _speeds: RefCounted
 var _status_updates: RefCounted
 var _speed_update: RefCounted
+var _attack_boosts: RefCounted
 var _end_turn_rounds: Dictionary = {"allies": {}, "enemies": {}}
 
 
@@ -122,7 +125,7 @@ func _prepare_start(allies: Variant, enemies: Variant) -> Dictionary:
 
 # {
 #   責務: [_commit_start: 全成功した開始候補だけをSessionへ保持し、初期防御倍率と開始段階を設定します]
-#   処理: [1: 数値/状態/速度所有者を保持し、全物理防御倍率を1にしてラウンド開始待ちへ進みます]
+#   処理: [1: 数値/状態/速度/攻撃倍率の所有者を保持し、全物理防御倍率と攻撃倍率を1にしてラウンド開始待ちへ進みます]
 #   引数: [
 #     prepared: _prepare_startが作った内部専用の資源所有者/索引（Dictionary）
 #     statuses: 初期化済み状態所有者、または従来開始を示すnull（RefCounted）
@@ -138,6 +141,7 @@ func _commit_start(prepared: Dictionary, statuses: RefCounted, speeds: RefCounte
 	# 全成功した開始候補にだけ、独立した種類別の一回判定記録を構築します。
 	_status_updates = StatusUpdates.new(_by_id, statuses)
 	_speed_update = SpeedUpdate.new(_by_id, speeds)
+	_attack_boosts = AttackBoosts.new(_by_id)
 	for side in Order.SIDES:
 		for id: String in _by_id[side]:
 			_guards[side][id] = 1.0
@@ -263,6 +267,66 @@ func apply_speed_multiplier(ticket: Variant, target: Variant, request: Variant) 
 		request,
 		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
 	)
+
+
+# {
+#   責務: [attack_boosts: 全参加者の攻撃倍率を、数値資源とは別の独立コピーで返します]
+#   処理: [1: 未開始なら空辞書、開始済みなら所有者のコピーを返します]
+#   引数: []
+#   戻り値: [result: side/id別teamsとscope=battle_attack_boost_only、または未開始の空辞書（Dictionary）]
+# }
+func attack_boosts() -> Dictionary:
+	return {} if _attack_boosts == null else _attack_boosts.snapshot()
+
+
+# {
+#   責務: [attack_multiplier: 指定した参加者の次の物理攻撃の倍率を返します]
+#   処理: [1: 所有者から読み取り、未開始や不明な参加者は1にします]
+#   引数: [key: 参加者のside/id（Dictionary）]
+#   戻り値: [result: 攻撃倍率（float）]
+# }
+func attack_multiplier(key: Dictionary) -> float:
+	return 1.0 if _attack_boosts == null else _attack_boosts.multiplier(key)
+
+
+# {
+#   責務: [apply_attack_multiplier: 取得済みの予約から、生存対象の攻撃倍率を一回だけ強化します]
+#   処理: [1: 予約の段階・対象の生存・行動可否・倍率を確認し、大きい方を残す更新を所有者へ委譲します]
+#   引数: [
+#     ticket: 現在の取得済み行動票（Variant）
+#     target: 生存する対象のside/id（Variant）
+#     multiplier: 正の有限な倍率（Variant）
+#   ]
+#   戻り値: [result: 更新前後の倍率previous/multiplier、または何も変えない理由付き拒否（Dictionary）]
+# }
+func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Variant) -> Dictionary:
+	var checked := _check_claimed_update_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	var found := _resolve(target)
+	if not found["ok"]:
+		return found
+	if not _by_id[target["side"]][target["id"]].alive():
+		return _failure("target_not_alive")
+	if not (_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()):
+		return _failure("actor_cannot_apply_attack_boost")
+	if not (multiplier is int or multiplier is float) or not is_finite(float(multiplier)) or float(multiplier) <= 0:
+		return _failure("invalid_attack_multiplier")
+	return _attack_boosts.apply(_pending["ticket"], target, float(multiplier))
+
+
+# {
+#   責務: [consume_attack_multiplier: 実行した物理攻撃の行動者の倍率を1へ戻します]
+#   処理: [1: 取得済みの現在予約を確認し、その行動者の倍率だけを使い切ります]
+#   引数: [ticket: 現在の取得済み行動票（Variant）]
+#   戻り値: [result: ok=true、または何も変えない理由付き拒否（Dictionary）]
+# }
+func consume_attack_multiplier(ticket: Variant) -> Dictionary:
+	var checked := _check_claimed_update_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	_attack_boosts.consume(_pending["ticket"]["actor"])
+	return {"ok": true}
 
 
 # {
