@@ -24,7 +24,10 @@ const USABLE_ALL := [
 	"poke",
 	"metal_burst",
 	"possess",
+	"focus",
 	"healy",
+	"cheer",
+	"baishiru",
 	"spirit_recover",
 	"heavy_strike",
 	"fireball",
@@ -41,11 +44,8 @@ const EXCLUDED := [
 	"pick_up_kadoka",
 	"dice_strike",
 	"dice_magic",
-	"focus",
 	"counter",
 	"protect",
-	"cheer",
-	"baishiru",
 ]
 var failures: PackedStringArray = []
 var _save_root := ""
@@ -301,7 +301,7 @@ func _check_list() -> void:
 	_check(_labels(scene) == ["こうげき", "ぼうぎょ", "とくぎ", "にげる"], "とくぎを出す: " + str(_labels(scene)))
 	await _choose(scene, "とくぎ")
 	_check(
-		_labels(scene) == ["たいあたり（MP 3）", "強打（MP 5）", "小回復（MP 6）", "小氷弾（MP 5）", "もどる"],
+		_labels(scene) == ["たいあたり（MP 3）", "強打（MP 5）", "小回復（MP 6）", "小氷弾（MP 5）", "バイシル（MP 5）", "もどる"],
 		"覚えた特技をMPつきで覚えた順に並べる: " + str(_labels(scene))
 	)
 	await _close(scene)
