@@ -455,7 +455,7 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 #   処理: [
 #     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します
 #     2: 回復は指定の味方を対象にし、治療の判定値は1未満に抑えます
-#     3: 速度強化は対象を指定せず、期間が範囲の場合だけ範囲内の整数を渡します
+#     3: 強化は対象を指定せず、速度強化の期間が範囲の場合だけ範囲内の整数を渡します（攻撃力の強化は乱数を使いません）
 #   ]
 #   引数: [
 #     entry: 特技の項目（Dictionary）
@@ -493,6 +493,8 @@ func _resolve_skill(entry: Dictionary, target_id: String, state: Dictionary) -> 
 		"cure_heal":
 			request["roll"] = _chance_roll()
 			return _session.resolve_cure_heal_skill(request)
+		"attack_boost":
+			return _session.resolve_attack_boost_skill(request)
 		"speed":
 			var duration: Dictionary = entry["duration"]
 			if duration["mode"] == "range":
@@ -526,7 +528,7 @@ func _chance_roll() -> float:
 #   責務: [_outcome: 実行した特技の結果を日本語の文にします]
 #   処理: [
 #     1: 攻撃は与えたダメージ、吸収、反動、吸ったMP、状態の付与を示します
-#     2: 回復は回復量と治療した状態を示し、速度強化は素早さの変化を示します
+#     2: 回復は回復量と治療した状態を示し、強化は素早さや次の攻撃の変化を示します
 #     3: 効果が無い場合は、無いことが分かる文にします
 #   ]
 #   引数: [
@@ -545,6 +547,10 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		if float(result["speed"]["speed_multiplier"]) <= previous:
 			return "%sの素早さはこれ以上上がらなかった。" % target_name
 		return "%sの素早さが上がった。" % target_name
+	if entry["route"] == "attack_boost":
+		if float(result["multiplier"]) <= float(result["previous_multiplier"]):
+			return "これ以上強くならなかった。"
+		return "%sの次の攻撃が強くなった。" % target_name
 	if entry["target"] == "ally":
 		var healed := int(result["healed"])
 		var text := "%sのHPが%d回復した。" % [target_name, healed]
