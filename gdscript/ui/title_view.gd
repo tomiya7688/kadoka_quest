@@ -22,12 +22,15 @@
 #     recovery_back: 復旧の確認を取り消して一覧へ戻るボタン。最初のフォーカス先です
 #     recovery_name: 復旧の確認中のセーブ名（String）
 #     page: 表示中の操作枠の名前。home・profiles・new・recovery・settingsのいずれかです
+#     backdrop: 夜の丘の背景（TitleBackdrop）。最初の子として全面に置き、クリックとフォーカスを受け取りません
+#     images: 種族の絵を読む窓口（ContentImages）。背景のキャラクターに使います。nullなら絵を描きません
 #   ]
 # }
 extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
 const SettingsView = preload("res://ui/settings_view.gd")
+const TitleBackdrop = preload("res://ui/title_backdrop.gd")
 signal continue_requested(name: String)
 signal new_requested(name: String)
 signal recover_requested(name: String)
@@ -61,25 +64,36 @@ var recover_button: Button
 var recovery_back: Button
 var recovery_name := ""
 var page := "home"
+var backdrop: Control
+var images: RefCounted
 
 
 # {
-#   責務: [_ready: ゲーム名・五つの操作枠（ホーム・セーブ一覧・セーブ名入力・復旧・設定）・結果欄を960×540の基準画面へ配置し、最初の操作枠を表示します]
+#   責務: [_ready: 夜の丘の背景を最初の子として全面に置き、ゲーム名・五つの操作枠（ホーム・セーブ一覧・セーブ名入力・復旧・設定）・結果欄を960×540の基準画面へ配置し、最初の操作枠を表示します]
 #   処理: [
-#     1: 画面全体へ広げ、ゲーム名と補助の見出しを上部中央へ置きます
-#     2: 最初の操作枠・セーブ一覧・セーブ名入力・復旧・設定の枠を同じ位置へ作ります
-#     3: 結果欄を下部へ置き、最初の操作枠を表示します
+#     1: 背景を最初の子として置き、種族の絵を渡します
+#     2: 画面全体へ広げ、ゲーム名と補助の見出しを上部中央へ置きます
+#     3: 最初の操作枠・セーブ一覧・セーブ名入力・復旧・設定の枠を同じ位置へ作ります
+#     4: 結果欄を下部へ置き、最初の操作枠を表示します
 #   ]
 #   引数: []
 #   戻り値: [result: なし]
 # }
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 背景は全面の最初の子にし、後から置く題字・パネル・結果欄がその上に重なるようにします。
+	backdrop = TitleBackdrop.new()
+	add_child(backdrop)
+	backdrop.setup(images)
 	# ゲーム名は16pxの字形の3倍で描き、ドット絵と同じ格子に揃えます。
 	logo = Label.new()
 	logo.text = "KADOKA QUEST"
 	logo.add_theme_font_size_override("font_size", 48)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 題字の影は同じ文字を右下へ3px（格子1つ分）ずらして描き、暗い色で1段の影にします。
+	logo.add_theme_color_override("font_shadow_color", Color("#000000"))
+	logo.add_theme_constant_override("shadow_offset_x", 3)
+	logo.add_theme_constant_override("shadow_offset_y", 3)
 	add_child(logo)
 	logo.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	logo.offset_left = -300
@@ -104,6 +118,9 @@ func _ready() -> void:
 	# 結果欄は操作説明と拒否理由だけを表示し、保存先のパスなど開発用情報は出しません。
 	message = Label.new()
 	message.add_theme_color_override("font_color", Style.MUTED)
+	# 結果欄は丘の上にも重なるため、黒い1格子の縁取りで文字を読めるようにします。
+	message.add_theme_color_override("font_outline_color", Style.INK)
+	message.add_theme_constant_override("outline_size", 3)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(message)
