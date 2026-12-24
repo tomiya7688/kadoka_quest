@@ -78,9 +78,25 @@ func resolve(request: Variant) -> Dictionary:
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _failure("action_finish_failed")
-	return {"ok": true, "executed": true, "scope": "explicit_normal_attack_only",
-		"ticket": request["ticket"].duplicate(true), "target": request["target"].duplicate(true),
-		"numbers": checked["numbers"], "session": finished["session"]}
+	return {
+		"ok": true,
+		"executed": true,
+		"scope": "explicit_normal_attack_only",
+		"ticket": request["ticket"].duplicate(true),
+		"target": request["target"].duplicate(true),
+		"numbers": checked["numbers"],
+		"session": finished["session"]
+	}
+
+
+# {
+#   責務: [preview: 行動を実行した場合の検査と数値を、予約・HP・MPを変えずに返します]
+#   処理: [1: 実行時と同じ検査と数値計算(_validate)を呼びます]
+#   引数: [request: resolveと同じ形式の要求（Variant）]
+#   戻り値: [result: _validateの結果。行動できる場合はnumbersを持ちます（Dictionary）]
+# }
+func preview(request: Variant) -> Dictionary:
+	return _validate(request)
 
 
 # {
@@ -129,10 +145,20 @@ func _validate(request: Variant) -> Dictionary:
 	var guarded: Dictionary = _session.guard(target)
 	if not guarded["ok"]:
 		return guarded
-	var numbers := Numbers.normal_attack({"attack": attacker["stats"]["attack"], "defense": defender["stats"]["defense"],
-		"target_hp": defender["hp"], "guard": guarded["guard"], "equipment": equipment, "power": skill["power"],
-		"critical_multiplier": skill["critical_multiplier"], "critical_roll": request["critical_roll"], "variance": request["variance"],
-		"attack_multiplier": _session.attack_multiplier(actor)})
+	var numbers := Numbers.normal_attack(
+		{
+			"attack": attacker["stats"]["attack"],
+			"defense": defender["stats"]["defense"],
+			"target_hp": defender["hp"],
+			"guard": guarded["guard"],
+			"equipment": equipment,
+			"power": skill["power"],
+			"critical_multiplier": skill["critical_multiplier"],
+			"critical_roll": request["critical_roll"],
+			"variance": request["variance"],
+			"attack_multiplier": _session.attack_multiplier(actor)
+		}
+	)
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
 
 
