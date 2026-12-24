@@ -10,20 +10,30 @@ const FIELD_SCENE := "res://scenes/field.tscn"
 # {
 #   責務: [_initialize: 指定の地図を開き、宿屋イベントを処理して、前後の保存内容と表示文を結果として出力します]
 #   処理: [
-#     1: KADOKA_INN_MAP の地図を開き、宿屋イベントを探します。
-#     2: 宿屋イベントを処理し、表示文と保存内容を記録します。
-#     3: 結果をbase64のJSONで出力し、終了コード0で終了します。
+#     1: KADOKA_GDSCRIPT_SAVE_ROOT が空、または user:// で始まる時は、場面を作る前に失敗として終了します。
+#     2: KADOKA_INN_MAP の地図を開き、失敗したら終了コード1で終了します。宿屋イベントを探します。
+#     3: 宿屋イベントを処理し、表示文と保存内容を記録します。
+#     4: 結果をbase64のJSONで出力し、終了コード0で終了します。
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
 func _initialize() -> void:
+	var save_root := OS.get_environment("KADOKA_GDSCRIPT_SAVE_ROOT")
+	# 一般のプロフィール（user://）へ書き込まないよう、成果物内の保存先だけを許可します。
+	if save_root.is_empty() or save_root.begins_with("user://"):
+		push_error("宿屋の検査には KADOKA_GDSCRIPT_SAVE_ROOT に成果物内の保存先（user://以外）を指定してください。")
+		quit(1)
+		return
 	var map_id := OS.get_environment("KADOKA_INN_MAP")
 	var result := {"map_id": map_id}
 	var field: Control = load(FIELD_SCENE).instantiate()
 	root.add_child(field)
 	await process_frame
-	field.open_map(map_id)
+	if not field.open_map(map_id):
+		push_error("地図を開けませんでした: " + map_id)
+		quit(1)
+		return
 	var inn := {}
 	for event: Dictionary in field.session.world.get("events", []):
 		if event.get("type") == "inn":

@@ -123,18 +123,25 @@ def is_walkable(world: dict, cell: tuple) -> bool:
 #   引数: [
 #     world: 地図データ（dict）
 #     start: 開始座標（tuple）
-#     removed: ふさぐ座標（tuple | None）
+#     removed: ふさぐ座標の1つ（tuple）、複数の座標の集合（set of tuple）、またはなし（None）
 #   ]
 #   戻り値: [result: 届いた座標の集合（set of tuple）]
 # }
-def reachable(world: dict, start: tuple, removed: tuple | None = None) -> set:
+def reachable(world: dict, start: tuple, removed: tuple | set | None = None) -> set:
+    # 1つの座標は tuple、複数はsetで受けます。どちらも探索の中で通らないマスとして扱います。
+    if removed is None:
+        blocked = set()
+    elif isinstance(removed, tuple):
+        blocked = {removed}
+    else:
+        blocked = set(removed)
     seen = {start}
     queue = deque([start])
     while queue:
         x, y = queue.popleft()
         for dx, dy in DIRECTIONS:
             nxt = (x + dx, y + dy)
-            if nxt in seen or nxt == removed or not is_walkable(world, nxt):
+            if nxt in seen or nxt in blocked or not is_walkable(world, nxt):
                 continue
             seen.add(nxt)
             queue.append(nxt)
@@ -218,7 +225,7 @@ class MountainLayoutTests(unittest.TestCase):
 
     # {
     #   責務: [test_branch_rejoins_main_road: 検証: 脇道は本道から出て本道へ合流し、本道の一部がふさがっても脇道から先へ進めます]
-    #   処理: [1: 脇道の両端が本道に接すること、合流点が入口側より先にあること、本道の1マスを除いても合流点へ届くことを確かめます]
+    #   処理: [1: 脇道の両端が本道に接すること、合流点が入口側より先にあること、本道の1マスを除いても合流点へ届くことを確かめます。本道の接続は探索の段階で脇道のマスを除きます]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -226,8 +233,8 @@ class MountainLayoutTests(unittest.TestCase):
         self.assertEqual(sorted(BRANCH), sorted(cell for cell in BRANCH if MOUNTAIN["tiles"][cell[1]][cell[0]] == "path"))
         branch = set(BRANCH)
         main_start, main_end = (20, 18), (25, 16)
-        self.assertIn(main_start, reachable(MOUNTAIN, ENTRANCE) - branch)
-        self.assertIn(main_end, reachable(MOUNTAIN, ENTRANCE) - branch)
+        self.assertIn(main_start, reachable(MOUNTAIN, ENTRANCE, removed=branch))
+        self.assertIn(main_end, reachable(MOUNTAIN, ENTRANCE, removed=branch))
         self.assertLess(main_end[1], main_start[1], "合流点は入口側より先（北）にあります")
         self.assertLessEqual(len(BRANCH), 6, "脇道は短いままです")
         self.assertIn(
@@ -294,7 +301,7 @@ class MountainLayoutTests(unittest.TestCase):
 
     # {
     #   責務: [test_safe_zone_edges_only_touch_the_road: 検証: 安全地帯の縁は、本道の入口側の道に接するマスだけです]
-    #   処理: [1: 敵の通れるマスに接する安全地帯のマスを集め、その隣の敵の通れるマスが道（path）であることを確かめます]
+    #   処理: [1: 安全地帯の各マスの隣のうち、ブロック定義で敵が通れるマスを集め、期待する縁の組と一致することを確かめます]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -303,14 +310,14 @@ class MountainLayoutTests(unittest.TestCase):
         for cell in SAFE_POCKETS + tuple(SUMMIT_POCKET):
             for dx, dy in DIRECTIONS:
                 nxt = (cell[0] + dx, cell[1] + dy)
-                if MOUNTAIN["tiles"][nxt[1]][nxt[0]] in ("path",) and BLOCKS["path"]["enemy_walkable"]:
+                if BLOCKS[MOUNTAIN["tiles"][nxt[1]][nxt[0]]]["enemy_walkable"]:
                     edges.append((cell, nxt))
         # 村への出口(15,35)は地図の外縁にあり、敵の通れるマスからは届かない行き止まりです。
         self.assertEqual(sorted(edges), sorted([((15, 34), (15, 35)), ((19, 34), (20, 34))]))
 
     # {
     #   責務: [test_no_monster_spawns_near_safe_zones: 検証: 入口と山小屋の近く（四マス以内）には、敵が湧くマスがありません]
-    #   処理: [1: 乱数の種を変えて敵を湧かせ、どの敵も安全地帯から四マス以内にいないことを確かめます]
+    #   処理: [1: 乱数の種を変えて敵を湧かせ、敵が1体以上湧いたうえで、どの敵も安全地帯から四マス以内にいないことを確かめます]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -319,6 +326,9 @@ class MountainLayoutTests(unittest.TestCase):
             for start in (ENTRANCE, SUMMIT_INN):
                 controller = controller_for(MOUNTAIN, seed)
                 controller.reset(start, {}, 0)
+                self.assertTrue(
+                    controller.monsters, f"seed={seed} start={start} 敵が湧いていません（距離の検査が空になるため）"
+                )
                 for monster in controller.monsters:
                     distance = abs(monster["x"] - start[0]) + abs(monster["y"] - start[1])
                     self.assertGreater(distance, 4, f"seed={seed} start={start} monster={monster['x'], monster['y']}")
@@ -354,6 +364,7 @@ class MountainLayoutTests(unittest.TestCase):
         self.assertIn("メタル渓谷", sign["text"])
         chest = event_by_id(MOUNTAIN, "treasure_chest_rokuta_mountain")
         self.assertEqual((chest["x"], chest["y"], chest["marker"]), (22, 15, "chest"))
+        self.assertEqual(chest["then"]["type"], "give_item")
         self.assertEqual(chest["then"]["item_id"], "herb_plus")
         self.assertEqual(chest["then"]["quantity"], 1)
         self.assertTrue(chest["then"]["once"])
@@ -434,7 +445,7 @@ class MountainGodotTests(unittest.TestCase):
 
     # {
     #   責務: [test_inn_in_each_town_heals_the_party: 検証: 3つの地図の宿屋で、減ったHPが保存で全快に戻ります]
-    #   処理: [1: 地図ごとに減ったHPの保存を作り、宿屋イベントを処理して、保存内容と表示文を照合します]
+    #   処理: [1: 地図ごとに減ったHPの保存を作り、宿屋イベントを処理して、実Godotが処理した宿屋が地図データの宿屋と一致するか、保存内容と表示文を照合します]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -454,13 +465,15 @@ class MountainGodotTests(unittest.TestCase):
                 self.assertTrue(lines, result.stdout[-1200:] + result.stderr)
                 payload = json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))
                 self.assertEqual(payload["map_id"], map_id)
+                expected_inn = next(event for event in load_map(map_id)["events"] if event.get("type") == "inn")
+                self.assertEqual(payload["inn"], expected_inn, "実Godotが処理した宿屋が地図データの宿屋と一致する")
                 self.assertEqual(payload["saved_before"]["party_resources"], {"m1": {"hp": 3, "mp": 0}})
                 self.assertEqual(payload["status_first"], payload["inn"]["text"], "各地図の宿屋の文言を表示する")
                 self.assertEqual(payload["saved_after"]["party_resources"], {}, "保存値が消えて全快に戻る")
 
     # {
     #   責務: [test_mountain_chest_gives_one_upper_medicine_once: 検証: 山道の宝箱は上やくそうを1個だけ入手でき、読み直した後は入手できません]
-    #   処理: [1: 宝箱のイベントを実Godotで処理し、個数1と取得済みを確かめます。別の処理で読み直しても二度目は入手できません]
+    #   処理: [1: 宝箱の then.type が give_item であることを確かめ、宝箱のイベントを実Godotで処理して、個数1と取得済みを確かめます。別の処理で読み直しても二度目は入手できません]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -471,6 +484,7 @@ class MountainGodotTests(unittest.TestCase):
         profile = SaveDataManager(self.root / "saves").create("default")
         items = profile / "items" / "items.json"
         spec = event_by_id(MOUNTAIN, "treasure_chest_rokuta_mountain")["then"]
+        self.assertEqual(spec["type"], "give_item")
         actions = [{"kind": "give_once", "spec": spec, "claim_key": "rokuta_mountain/treasure_chest_rokuta_mountain"}]
         first = self.run_actions(profile, actions)
         self.assertTrue(first[0]["ok"] and not first[0]["already_claimed"] and first[0]["quantity"] == 1, first)
