@@ -135,7 +135,7 @@ func _initialize() -> void:
 #     1: フィールド画面を開き、所持品の担当と果物の定義を用意します
 #     2: 戦闘と同じ最大HPになるかを確認します
 #     3: 回復量・好物・上限・まとめたみかんを、保存の読み直しで確認します
-#     4: 使えない場合は何も書かないことを確認します
+#     4: 使えない場合と、戦闘不能の仲間には何も書かないことを確認します
 #     5: 保存と消費の失敗で、元に戻ることを確認します
 #     6: 所持品画面を、メニューとキーから操作して確認します
 #     7: 結果をbase64のJSONで出力します
@@ -156,6 +156,7 @@ func _run() -> void:
 	await _check_max_matches_battle()
 	await _check_heal_and_save()
 	await _check_refusals()
+	await _check_fallen()
 	await _check_save_and_consume_failures()
 	await _check_screen()
 	print(
@@ -285,6 +286,60 @@ func _check_refusals() -> void:
 	var none: Dictionary = service.use_on("apple", "m1")
 	_check(not none["ok"], "0個のりんごは使えない")
 	_check(_state_bytes() == empty_state and _items_bytes() == empty_items, "0個の拒否でファイルが変わらない")
+
+
+# {
+#   責務: [_check_fallen: 戦闘不能の仲間には果物・MPの薬・まとめたみかんが効かず、道具も保存値も変わらないことを確認します]
+#   処理: [
+#     1: 倒れた仲間へ果物とMPだけの薬を使い、理由と、ファイルが変わらないことを確認します
+#     2: まとめたみかんは、残りが満タンの場合と全員が倒れた場合に拒否することを確認します
+#     3: まとめたみかんは、倒れた仲間を除いて回復することを確認します
+#     4: 仲間を選ぶ一覧に「戦闘不能」が出ることを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_fallen() -> void:
+	var mp_item := ""
+	for item_id: String in service.fruit_items:
+		var rate: Dictionary = FruitCatalog.heal_rate_for(service.fruit_items, item_id, "slime")
+		if FruitCatalog.mp_rate_for(service.fruit_items, item_id) > 0.0 and float(rate.get("rate", 1.0)) == 0.0:
+			mp_item = item_id
+	_check(not mp_item.is_empty(), "MPだけの薬がある")
+	_set_items({"apple": 1, "orange_bundle": 1, mp_item: 1})
+	_save_resources({"m1": {"hp": 0, "mp": 0}, "m2": null})
+	var state_before := _state_bytes()
+	var items_before := _items_bytes()
+	for item_id: String in ["apple", mp_item]:
+		var refused: Dictionary = service.use_on(item_id, "m1")
+		_check(
+			not refused["ok"] and str(refused["message"]).ends_with("は倒れています。宿屋で休むと元気になります。"),
+			"倒れた仲間へは使えない: %s %s" % [item_id, refused.get("message", "")]
+		)
+	var rest_full: Dictionary = service.use_all("orange_bundle")
+	_check(not rest_full["ok"] and rest_full["message"] == "倒れていない仲間は満タンです。", "残りが満タン: %s" % [rest_full])
+	_check(_state_bytes() == state_before and _items_bytes() == items_before, "倒れた仲間の拒否でファイルが変わらない")
+	_save_resources({"m2": {"hp": 0, "mp": 0}})
+	state_before = _state_bytes()
+	var all_down: Dictionary = service.use_all("orange_bundle")
+	_check(not all_down["ok"] and str(all_down["message"]).begins_with("仲間は全員倒れています。"), "全員戦闘不能: %s" % [all_down])
+	_check(_state_bytes() == state_before and _items_bytes() == items_before, "全員戦闘不能の拒否でファイルが変わらない")
+	_save_resources({"m2": {"hp": 1, "mp": 0}})
+	var partial: Dictionary = service.use_all("orange_bundle")
+	_check(partial["ok"] and str(partial["message"]).begins_with("倒れていない仲間のHPを回復しました。"), "一部戦闘不能: %s" % [partial])
+	_check(_saved("m1") == {"hp": 0, "mp": 0}, "まとめたみかんでも倒れた仲間は起きない: %s" % [_saved("m1")])
+	_check(_saved("m2").get("hp", 0) > 1, "立っている仲間は回復する")
+	_set_items({"apple": 1})
+	await _open_from_menu()
+	var view = field.inventory_view
+	view.use_button.pressed.emit()
+	await process_frame
+	_check(view.member_list.get_item_text(0).ends_with("戦闘不能"), "倒れた仲間の表示: " + view.member_list.get_item_text(0))
+	_check(not view.member_list.get_item_text(1).contains("戦闘不能"), "立っている仲間には付けない")
+	await _tap(KEY_ESCAPE)
+	await _tap(KEY_ESCAPE)
+	_check(not view.visible, "所持品画面を閉じる")
+	_save_resources({"m1": null, "m2": null})
 
 
 # {

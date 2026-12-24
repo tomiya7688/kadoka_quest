@@ -157,7 +157,7 @@ func use_all(item_id: String) -> Dictionary:
 #   責務: [_use: 道具を使えるかを確かめ、HPの保存、道具の消費の順に行い、消費が失敗したらHPを元の保存値へ戻します]
 #   処理: [
 #     1: 所持品を読み、道具の使える理由と果物の定義を確かめます
-#     2: 仲間を読み、対象ごとにHPとMPの回復量を求めます。増えない対象は除きます。対象が無ければ何も書かずに拒否します
+#     2: 仲間を読み、戦闘不能（HP0）の仲間を対象から除きます（1体指定なら拒否します）。対象ごとにHPとMPの回復量を求め、増えない対象は除きます。対象が無ければ何も書かずに拒否します
 #     3: 回復するHPとMPを、保存値の元の内容（なければnull）と一緒に保存します。失敗したら何も減らさずに拒否します
 #     4: 道具を1個減らします。失敗したら、元の保存値へHPを戻します。戻せなければ、回復したまま残ったことを理由に書きます
 #   ]
@@ -187,6 +187,13 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 			targets.append(member)
 	if targets.is_empty():
 		return _failure("対象の仲間が見つかりません。")
+	# 倒れた仲間を起こせるのは宿屋などだけなので、HPだけでなくMPの回復も行いません。
+	var standing: Array = targets.filter(func(member: Dictionary) -> bool: return member["hp"] > 0)
+	var fallen := targets.size() - standing.size()
+	if standing.is_empty():
+		var who: String = "仲間は全員" if everyone else "%sは" % targets[0]["name"]
+		return _failure("%s倒れています。宿屋で休むと元気になります。" % who)
+	targets = standing
 	# 戦闘と同じ計算で回復量を求め、最大HPを超えないように、満タンの対象は除きます。
 	var plans: Array = []
 	var mp_rate := FruitCatalog.mp_rate_for(fruit_items, item_id)
@@ -207,7 +214,9 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 			continue
 		plans.append({"member": member, "healed": healed, "restored": restored})
 	if plans.is_empty():
-		return _failure("全員が満タンです。" if everyone else "%sは満タンです。" % targets[0]["name"])
+		if not everyone:
+			return _failure("%sは満タンです。" % targets[0]["name"])
+		return _failure("倒れていない仲間は満タンです。" if fallen > 0 else "全員が満タンです。")
 	# 保存の更新と、失敗した時に戻すための元の保存値を、同じ対象の並びから作ります。
 	var updates: Dictionary = {}
 	var restore: Dictionary = {}
@@ -232,7 +241,8 @@ func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 	var remaining := int(consumed["count"])
 	var message := ""
 	if everyone:
-		message = "全員のHPを回復しました。残り%d個です。" % remaining
+		var who := "倒れていない仲間" if fallen > 0 else "全員"
+		message = "%sのHPを回復しました。残り%d個です。" % [who, remaining]
 	else:
 		var plan: Dictionary = plans[0]
 		var gained := ""

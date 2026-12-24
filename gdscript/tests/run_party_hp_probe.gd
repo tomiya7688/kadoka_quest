@@ -27,8 +27,10 @@ func _initialize() -> void:
 	result["party_resources_before"] = field.owned_snapshot.get("party_resources", {})
 	result["opened_first"] = field.start_wild_battle(0.0, 0.0)
 	result["first_start"] = _allies(field)
-	var winner: String = await _fight(field)
+	var actors: Array = []
+	var winner: String = await _fight(field, actors)
 	result["winner"] = winner
+	result["actors"] = actors
 	if winner != "allies" and winner != "enemies":
 		result["error"] = "battle_not_finished: winner=" + winner
 		push_error("戦闘が決着しませんでした（勝者: %s）。" % winner)
@@ -49,14 +51,18 @@ func _initialize() -> void:
 
 # {
 #   責務: [_fight: こうげきを押して戦闘を決着まで進め、勝者を返します]
-#   処理: [1: コマンドが残る間こうげきを押し続けます（上限で打ち切ります）。2: 戻るボタンの有無から決着を判定します。未決着なら "unfinished" を返します]
-#   引数: [field: 戦闘シーンを開いているフィールド]
+#   処理: [1: コマンドが残る間、番の来た味方のidを記録してこうげきを押し続けます（上限で打ち切ります）。2: 戻るボタンの有無から決着を判定します。未決着なら "unfinished" を返します]
+#   引数: [
+#     field: 戦闘シーンを開いているフィールド
+#     actors: 番の来た味方のidを追記する配列（Array）
+#   ]
 #   戻り値: [result: 決着していれば勝者（"allies" か "enemies"）、上限で打ち切られ未決着なら "unfinished"（String）]
 # }
-func _fight(field: Control) -> String:
+func _fight(field: Control, actors: Array) -> String:
 	var battle: Control = field.battle_scene
 	var presses := 0
 	while not battle.view.command_buttons.is_empty() and presses < 200:
+		actors.append(battle._ticket["actor"]["id"])
 		(battle.view.command_buttons[0] as Button).pressed.emit()
 		await process_frame
 		await process_frame

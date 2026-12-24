@@ -321,7 +321,7 @@ func configure_use(service: RefCounted) -> void:
 #   処理: [
 #     1: 担当か道具が無ければ、理由を結果の文に出します
 #     2: まとめたみかんは全員へ使い、結果を表示します
-#     3: 果物は編成中の仲間の一覧を作り、選ぶ画面を出します
+#     3: 果物は編成中の仲間の一覧（倒れた仲間には「戦闘不能」を付けます）を作り、選ぶ画面を出します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -342,9 +342,13 @@ func _on_use_pressed() -> void:
 	member_list.clear()
 	for member: Dictionary in roster["members"]:
 		_member_ids.append(member["id"])
-		member_list.add_item(
+		var line := (
 			"%s  HP %d / %d  MP %d / %d" % [member["name"], member["hp"], member["max_hp"], member["mp"], member["max_mp"]]
 		)
+		# 倒れた仲間には道具を使えないので、選ぶ前に分かるようにします。
+		if member["hp"] <= 0:
+			line += "  戦闘不能"
+		member_list.add_item(line)
 	if _member_ids.is_empty():
 		use_note.text = "使えません: 仲間がいません。"
 		return

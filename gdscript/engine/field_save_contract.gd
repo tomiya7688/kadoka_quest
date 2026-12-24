@@ -126,7 +126,7 @@ static func party_resources(state: Dictionary) -> Dictionary:
 #   責務: [battle_updates: 戦闘の終わりの味方の状態から、セーブへ反映する現在HP・MPの更新を作ります]
 #   処理: [
 #     1: 敗北では、教会復活が未移植のため、参加した味方の保存値を消して全快に戻す更新（null）にします
-#     2: 勝利と逃走では、各味方の現在HPを1以上、現在MPをそのまま保存する更新にします（戦闘不能は1で持ち越します）
+#     2: 勝利と逃走では、各味方の現在HPと現在MPをそのまま保存する更新にします（戦闘不能はHP0のまま持ち越します）
 #   ]
 #   引数: [
 #     allies: 戦闘終了時の味方のsnapshot（identity・hp・mpを持つ辞書）の配列（Array）
@@ -141,7 +141,7 @@ static func battle_updates(allies: Array, winner: String) -> Dictionary:
 		if winner == "enemies":
 			updates[id] = null
 		else:
-			updates[id] = {"hp": maxi(1, int(member["hp"])), "mp": maxi(0, int(member["mp"]))}
+			updates[id] = {"hp": maxi(0, int(member["hp"])), "mp": maxi(0, int(member["mp"]))}
 	return updates
 
 

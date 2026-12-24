@@ -1534,7 +1534,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 # {
 #   責務: [start_wild_battle: 現在のマップの出現表から野生の敵を一体決め、戦闘シーンを開いて戦闘を始めます]
 #   処理: [
-#     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）
+#     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）。戦闘に出る仲間が全員戦闘不能なら「戦える仲間がいません。」を出してfalseを返します
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
@@ -1557,6 +1557,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	var spawns: Variant = session.world.get("spawns", [])
 	var allies: Array = _party_records()
 	if not spawns is Array or spawns.is_empty() or allies.is_empty():
+		return false
+	# 全員が倒れたまま戦闘に入ると即敗北して全快するため、宿屋を通らずに起き上がれないようここで止めます。
+	if not _has_standing_ally(allies):
+		status.text = "戦える仲間がいません。"
 		return false
 	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
 	if not picked["ok"]:
@@ -1648,6 +1652,21 @@ func _party_records() -> Array:
 			var member := {"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)}
 			records.append(member)
 	return records
+
+
+# {
+#   責務: [_has_standing_ally: 戦闘に出る仲間に、戦闘不能でない個体が一体でもいるかを返します]
+#   処理: [1: 保存値がないか、保存されたHPが1以上の仲間がいれば真にします]
+#   引数: [allies: _party_recordsが返した個体レコードの配列（Array）]
+#   戻り値: [result: 立っている仲間がいれば真（bool）]
+# }
+func _has_standing_ally(allies: Array) -> bool:
+	var resources: Dictionary = owned_snapshot.get("party_resources", {})
+	for entry: Dictionary in allies:
+		var saved: Variant = resources.get(entry["monster"]["id"])
+		if not saved is Dictionary or int(saved["hp"]) > 0:
+			return true
+	return false
 
 
 # {
