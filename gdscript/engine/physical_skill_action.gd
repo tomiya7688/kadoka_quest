@@ -98,6 +98,16 @@ func resolve(request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [preview: 行動を実行した場合の検査と数値を、予約・HP・MPを変えずに返します]
+#   処理: [1: 実行時と同じ検査と数値計算(_validate)を呼びます]
+#   引数: [request: resolveと同じ形式の要求（Variant）]
+#   戻り値: [result: _validateの結果。行動できる場合はnumbersを持ちます（Dictionary）]
+# }
+func preview(request: Variant) -> Dictionary:
+	return _validate(request)
+
+
+# {
 #   責務: [_validate: 行動権と資源を消費せず習得・対象・MP・数値を検証する]
 #   処理: [
 #     1: 五キー要求と現在提示中の予約ticketが一致することを確認します
