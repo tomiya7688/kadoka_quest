@@ -112,7 +112,7 @@ class PartyHpTests(unittest.TestCase):
         self.assertEqual(saved["flags"], {**seeded["flags"], "story.main_complete": False}, "戦闘後の保存で他の印を変えない")
         self.assertEqual(set(saved["party_resources"]), {"m1", "m2"})
         for member_id, member in payload["first_end"].items():
-            self.assertEqual(saved["party_resources"][member_id], {"hp": max(1, member["hp"]), "mp": member["mp"]})
+            self.assertEqual(saved["party_resources"][member_id], {"hp": member["hp"], "mp": member["mp"]})
         self.assertEqual(saved["party_resources"], payload["snapshot_after_finish"])
         self.assertTrue(payload["closed"], payload)
         self.assertTrue(payload["opened_second"], payload)
@@ -136,9 +136,31 @@ class PartyHpTests(unittest.TestCase):
         self.assertEqual(first["m2"]["mp"], first["m2"]["max_mp"])
         saved = payload["saved_after_finish"]["party_resources"]
         self.assertLessEqual(saved["m1"]["hp"], 3, "戦闘後も減ったHPが残る")
-        self.assertGreaterEqual(saved["m1"]["hp"], 1)
+        end = payload["first_end"]["m1"]
+        self.assertEqual(saved["m1"], {"hp": end["hp"], "mp": end["mp"]}, "戦闘の終わりの値をそのまま保存する")
         second = payload["second_start"]
         self.assertEqual({"hp": second["m1"]["hp"], "mp": second["m1"]["mp"]}, saved["m1"])
+
+    # {
+    #   責務: [test_fallen_member_stays_down_without_turn_or_experience: 倒れた先頭の仲間がHP0のまま持ち越され、番が来ず、経験値を得ず、残りの仲間で勝てることを確認します]
+    #   処理: [1: m1をHP0で保存して戦い、開始値・番の来た味方・保存値・経験値・再戦の開始値を照合する]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_fallen_member_stays_down_without_turn_or_experience(self):
+        self.seed_party(party_resources={"m1": {"hp": 0, "mp": 0}})
+        payload = self.run_probe()
+        self.assertTrue(payload["opened_first"], payload)
+        self.assertEqual(payload["first_start"]["m1"]["hp"], 0)
+        self.assertTrue(payload["actors"], payload)
+        self.assertEqual(set(payload["actors"]), {"m2"}, "倒れた仲間に番は来ない")
+        self.assertEqual(payload["winner"], "allies", payload)
+        self.assertEqual(payload["saved_after_finish"]["party_resources"]["m1"], {"hp": 0, "mp": 0})
+        self.assertEqual(payload["second_start"]["m1"]["hp"], 0, "読み直しても倒れたまま")
+        fallen = json.loads((self.profile / "monsters" / "m1" / "monster.json").read_text(encoding="utf-8"))
+        standing = json.loads((self.profile / "monsters" / "m2" / "monster.json").read_text(encoding="utf-8"))
+        self.assertEqual((fallen["level"], fallen["experience"]), (42, 17), "倒れた仲間は経験値を得ない")
+        self.assertNotEqual((standing["level"], standing["experience"]), (42, 17), "立っている仲間は得る")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,7 @@ func _init(repository: RefCounted, persistence: RefCounted) -> void:
 #   処理: [
 #     1: セーブが未作成（not_found）なら、何も保存しません
 #     2: 味方の現在HP・MPの更新を作ります
-#     3: 倒した敵の経験値を合計し、保存されている味方ごとに、今の保存値から書いた後のレベルと経験値を計算します
+#     3: 倒した敵の経験値を合計し、倒れていない（HPが1以上の）保存されている味方ごとに、今の保存値から書いた後のレベルと経験値を計算します
 #   ]
 #   引数: [
 #     teams: 戦闘Sessionのsnapshotのteams（Dictionary）
@@ -73,7 +73,9 @@ func prepare(teams: Dictionary, enemies: Dictionary) -> void:
 	if gained <= 0:
 		return
 	for member: Dictionary in teams["allies"]:
-		_plan_member(rules, member["identity"])
+		# 倒れている仲間には経験値を渡しません。
+		if int(member["hp"]) > 0:
+			_plan_member(rules, member["identity"])
 
 
 # {
