@@ -7,6 +7,7 @@ extends SceneTree
 const Style = preload("res://ui/pixel_theme.gd")
 var failures: PackedStringArray = []
 
+
 # {
 #   責務: [_initialize: UI検査をSceneTreeの初期化後へ予約します。]
 #   処理: [1: 検査本体を遅延実行します。]
@@ -15,6 +16,7 @@ var failures: PackedStringArray = []
 # }
 func _initialize() -> void:
 	_run.call_deferred()
+
 
 # {
 #   責務: [_run: 最小画面での共通テーマと各モーダルの操作契約を検証します。]
@@ -48,8 +50,12 @@ func _run() -> void:
 	chrome.close_menu()
 	_check(not chrome.menu.visible and root.gui_get_focus_owner() == null, "メニューを閉じるとフォーカスを解放")
 	chrome.show_dialogue("町のひと", "こんにちは。".repeat(80))
+	# 本文は全文を出してから、スクロールと操作を確かめます。
+	chrome.dialogue_frame.reveal_all()
 	await process_frame
-	var dialogue_scroll := chrome.dialogue.get_child(0) as ScrollContainer
+	await process_frame
+	# 本文のスクロールは会話枠の本文の枠の中にあり、構造を変えたため、会話枠の部品から取ります。
+	var dialogue_scroll: ScrollContainer = chrome.dialogue_frame.scroll
 	_check(dialogue_scroll.get_v_scroll_bar().max_value > dialogue_scroll.size.y, "長い会話をスクロール可能")
 	chrome.dialogue.hide()
 	_check_notice(chrome)
@@ -59,10 +65,13 @@ func _run() -> void:
 	await _check_presets(surface)
 	await _check_password(surface)
 	print("KADOKA_PIXEL_UI_RESULT=" + JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
-	print("KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"ok": failures.is_empty(), "failures": failures})))
+	print(
+		"KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify({"ok": failures.is_empty(), "failures": failures}))
+	)
 	surface.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)
+
 
 # {
 #   責務: [_check_dialogue_choices: 会話枠が話者名なしの本文と、選択肢の表示・フォーカス・選択通知に対応することを確認します。]
@@ -77,10 +86,15 @@ func _run() -> void:
 func _check_dialogue_choices(chrome: Control) -> void:
 	chrome.show_dialogue("", "風がふいている。")
 	await process_frame
+	# 文字送りを全文まで進めてから、全文の後の操作（閉じるボタン・選択肢）を確かめます。
+	chrome.dialogue_frame.reveal_all()
+	await process_frame
 	_check(not chrome.dialogue_name.visible and chrome.dismiss_button.visible, "話者名なしでは名前の行を隠し閉じるボタンを出す")
 	var picked: Array[int] = []
 	chrome.choice_selected.connect(func(index: int): picked.append(index))
 	chrome.show_dialogue("まる", "どうする？", ["はなす", "たたかう", "にげる"])
+	await process_frame
+	chrome.dialogue_frame.reveal_all()
 	await process_frame
 	_check(chrome.dialogue_name.visible and not chrome.dismiss_button.visible, "選択肢があるときは話者名を出し閉じるボタンを隠す")
 	_check(chrome.dialogue_choices.get_child_count() == 3, "選択肢を三つ並べる")
@@ -91,8 +105,11 @@ func _check_dialogue_choices(chrome: Control) -> void:
 	_check(picked == [1] and not chrome.dialogue.visible, "二番目の選択を通知して会話枠を閉じる")
 	chrome.show_dialogue("まる", "また会ったね。")
 	await process_frame
+	chrome.dialogue_frame.reveal_all()
+	await process_frame
 	_check(chrome.dialogue_choices.get_child_count() == 0 and chrome.dismiss_button.visible, "次の会話へ前回の選択肢を持ち越さない")
 	chrome.dialogue.hide()
+
 
 # {
 #   責務: [_check_notice: フィールドの結果欄が通知を一時表示し、新しい通知で表示時間が延びることを確認します。]
@@ -124,6 +141,7 @@ func _check_notice(chrome: Control) -> void:
 	chrome.advance_notice(1.5)
 	_check(chrome.status.text.is_empty(), "同じ文字列の再通知は表示時間を数え直さない")
 
+
 # {
 #   責務: [_check_roster: 空の台帳から編成ボタンへフォーカスでき、Tabを阻害しないことを確認します。]
 #   処理: [
@@ -145,6 +163,7 @@ func _check_roster(surface: Control) -> void:
 	_check(view.size.x <= 960 and view.size.y <= 540, "台帳モーダルが最小画面内")
 	view.queue_free()
 	await process_frame
+
 
 # {
 #   責務: [_check_party: 多数の仲間のページ選択と割当要求が既存の識別子を維持することを確認します。]
@@ -178,6 +197,7 @@ func _check_party(surface: Control) -> void:
 	view.queue_free()
 	await process_frame
 
+
 # {
 #   責務: [_check_presets: プリセットの末尾選択が名前入力のカーソル操作と混ざらないことを確認します。]
 #   処理: [
@@ -202,6 +222,7 @@ func _check_presets(surface: Control) -> void:
 	_check(not view.handle_navigation(KEY_HOME), "名前入力のHomeキーを一覧が横取りしない")
 	view.queue_free()
 	await process_frame
+
 
 # {
 #   責務: [_check_password: かなボタンのEnterを確定処理が横取りせず、長いキー配列をスクロールできることを確認します。]
@@ -233,6 +254,7 @@ func _check_password(surface: Control) -> void:
 	_check(view.slots[2].text == "う" and view.slots[3].text == "＿", "7文字枠に入力状態を表示")
 	view.queue_free()
 	await process_frame
+
 
 # {
 #   責務: [_check: 失敗した期待動作だけを検査結果へ記録します。]

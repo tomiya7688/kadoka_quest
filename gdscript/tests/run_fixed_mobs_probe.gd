@@ -9,6 +9,7 @@ const Rules = preload("res://engine/field_engine.gd")
 const Controller = preload("res://engine/fixed_mob_controller.gd")
 const Dialogue = preload("res://engine/dialogue_deck.gd")
 
+
 # {
 #   責務: [TapeRandom: tape・乱数の状態と振る舞いを担当する]
 #   フィールド: [
@@ -17,7 +18,8 @@ const Dialogue = preload("res://engine/dialogue_deck.gd")
 #     shuffle_index: 並べ替え・位置番号
 #   ]
 # }
-class TapeRandom extends RefCounted:
+class TapeRandom:
+	extends RefCounted
 	var rolls: Array = [0]
 	var roll_index := 0
 	var shuffle_index := 0
@@ -105,8 +107,14 @@ func _dialogue(request: Dictionary) -> Dictionary:
 	var observations: Array = []
 	for index in int(request["count"]):
 		var result: Dictionary = Dialogue.next_line(state, rng)
-		observations.append({"result": result, "remaining": state.get("remaining", []).duplicate(),
-			"last": state.get("last"), "shuffles": rng.shuffle_index})
+		observations.append(
+			{
+				"result": result,
+				"remaining": state.get("remaining", []).duplicate(),
+				"last": state.get("last"),
+				"shuffles": rng.shuffle_index
+			}
+		)
 	return {"selections": observations, "source_unchanged": original == JSON.stringify(request["source"])}
 
 
@@ -207,12 +215,22 @@ func _scene(request: Dictionary) -> Array:
 				key.echo = false
 				Input.parse_input_event(key.duplicate())
 				Input.flush_buffered_events()
+			"reveal":
+				# 会話の文字送りを読み終えた状態にします。実時間の文字送りに頼らず、手順を決めるために全文を出します。
+				scene.chrome.dialogue_frame.reveal_all()
 			"refresh":
 				scene._refresh_view()
 		await process_frame  # Exercise actual renderer without advancing the field clock.
-		result.append({"clock": scene.session.clock_ms, "npcs": scene.session.character_snapshot(),
-			"player": [scene.session.x, scene.session.y], "outcome": outcome,
-			"drawn": scene.view.model.get("characters", []).duplicate(true), "status": scene.status.text})
+		result.append(
+			{
+				"clock": scene.session.clock_ms,
+				"npcs": scene.session.character_snapshot(),
+				"player": [scene.session.x, scene.session.y],
+				"outcome": outcome,
+				"drawn": scene.view.model.get("characters", []).duplicate(true),
+				"status": scene.status.text
+			}
+		)
 	return result
 
 
@@ -251,6 +269,11 @@ func _performance(request: Dictionary) -> Dictionary:
 			controller.talk(npc, "left")
 		samples.append(float(Time.get_ticks_usec() - started) / int(request["iterations"]))
 	samples.sort()
-	return {"microseconds": movement_us, "dialogue_microseconds": samples[samples.size() / 2],
+	return {
+		"microseconds": movement_us,
+		"dialogue_microseconds": samples[samples.size() / 2],
 		"actors": controller.npcs.size(),
-		"iterations": request["iterations"], "samples": request["samples"], "warmup": request["warmup"]}
+		"iterations": request["iterations"],
+		"samples": request["samples"],
+		"warmup": request["warmup"]
+	}
