@@ -54,6 +54,32 @@ func species_ids() -> Array:
 
 
 # {
+#   責務: [prepare_measure: 主人公との1対1の測定に必要な種族定義と特技定義を読み込みます]
+#   処理: [1: 読める全種族の定義とスキル定義を読み込み、失敗ならその理由を返します]
+#   引数: []
+#   戻り値: [result: okまたは理由reason（Dictionary）]
+# }
+func prepare_measure() -> Dictionary:
+	return _load_all(species_ids())
+
+
+# {
+#   責務: [measure_fight: 左側（主人公）の通常攻撃を毎回固定して1対1を1戦行い、勝者・ラウンド数・左右の残りHP割合を返します]
+#   処理: [1: _fight を左側だけ通常攻撃に固定して呼びます]
+#   引数: [
+#     left_id: 左側の種族ID（String）
+#     right_id: 右側の種族ID（String）
+#     level: レベル（int）
+#     battle_seed: 戦闘のseed（int）
+#     max_rounds: 最大ラウンド数（int）
+#   ]
+#   戻り値: [result: _fightと同じ結果（Dictionary）]
+# }
+func measure_fight(left_id: String, right_id: String, level: int, battle_seed: int, max_rounds: int) -> Dictionary:
+	return _fight(left_id, right_id, level, battle_seed, max_rounds, true)
+
+
+# {
 #   責務: [analyze: 設定を検証し、全組合せの戦闘を実行して分析結果の辞書を返します]
 #   処理: [
 #     1: 設定と種族を検証し、定義とLv100能力値・スキル定義を読み込みます。店・果物・ドロップ表が読めなければ戦闘の前に失敗にします
@@ -319,10 +345,13 @@ func _run_matchup(
 #     level: レベル（int）
 #     battle_seed: この戦闘の乱数seed（int）
 #     max_rounds: 最大ラウンド数（int）
+#     left_attack_only: trueなら左側（味方側）を通常攻撃に固定します（bool）
 #   ]
 #   戻り値: [result: ok・winner（引分は空文字）・rounds、または進行不能の理由（Dictionary）]
 # }
-func _fight(left_id: String, right_id: String, level: int, battle_seed: int, max_rounds: int) -> Dictionary:
+func _fight(
+	left_id: String, right_id: String, level: int, battle_seed: int, max_rounds: int, left_attack_only: bool = false
+) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = battle_seed
 	var left := _record(left_id, level, "left")
@@ -351,7 +380,16 @@ func _fight(left_id: String, right_id: String, level: int, battle_seed: int, max
 				if pending["stage"] != "offered":
 					return {"ok": false, "reason": "action_not_finished"}
 				var side: String = pending["ticket"]["actor"]["side"]
-				var acted := _act(session, rng, pending["ticket"], learned[side], ais[side], species[side], excluded[side])
+				var acted := _act(
+					session,
+					rng,
+					pending["ticket"],
+					learned[side],
+					ais[side],
+					species[side],
+					excluded[side],
+					left_attack_only and side == "allies"
+				)
 				if not acted["ok"]:
 					return acted
 			"round_finished", "between_rounds":
@@ -391,6 +429,7 @@ func _fight(left_id: String, right_id: String, level: int, battle_seed: int, max
 #     ai: 行動者の非学習の既定AI設定（Dictionary）
 #     species_id: 行動者の種族ID（String）
 #     excluded: 行動者について候補から外したスキルIDの集合。更新されます（Dictionary）
+#     attack_only: trueなら選択契約を使わず通常攻撃を選びます（bool）
 #   ]
 #   戻り値: [result: okまたは進行不能の理由（Dictionary）]
 # }
@@ -401,7 +440,8 @@ func _act(
 	skill_ids: Array,
 	ai: Dictionary,
 	species_id: String,
-	excluded: Dictionary
+	excluded: Dictionary,
+	attack_only: bool = false
 ) -> Dictionary:
 	var actor_key: Dictionary = ticket["actor"]
 	while true:
@@ -433,6 +473,9 @@ func _act(
 				"draws": draws
 			}
 		)
+		# 主人公の固定攻撃では、選択契約の結果を使わず通常攻撃にします。
+		if attack_only:
+			choice = {"ok": true, "skill_id": null}
 		if not choice["ok"]:
 			return {"ok": false, "reason": "choice_failed:%s" % str(choice.get("reason", "unknown"))}
 		var chosen: String = str(choice["skill_id"]) if choice["skill_id"] != null else "attack"

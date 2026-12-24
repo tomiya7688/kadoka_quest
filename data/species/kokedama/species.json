@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "kokedama",
+  "display_name": "こけだま",
+  "description": "固いこけに包まれた植物の敵で、動きは遅いが守りを固めて粘る。",
+  "family": "plant",
+  "appearance": {
+    "type": "color",
+    "value": "#7CB342",
+    "symbol": "K"
+  },
+  "ai_profile": "support",
+  "field_ai_weights": {"random": 35, "chase": 10, "idle": 55},
+  "experience_curve": "normal",
+  "recruit": {
+    "scoutable": true,
+    "boss": false
+  },
+  "resistances": {
+    "fire": "weak",
+    "water": "strong",
+    "earth": "strong"
+  },
+  "defeat_message": null,
+  "portrait_path": "characters/kokedama/portrait.png",
+  "field_sprite_path": "characters/kokedama/field.png",
+  "field_sprites": {
+    "front": "characters/kokedama/field_front.png",
+    "right": "characters/kokedama/field_right.png",
+    "left": "characters/kokedama/field_left.png",
+    "back": "characters/kokedama/field_back.png"
+  }
+}

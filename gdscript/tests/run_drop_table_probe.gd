@@ -67,7 +67,9 @@ func _check_real_file(root: String) -> void:
 	var loaded: Dictionary = DropTable.load_file(root.path_join(DropTable.DROPS_PATH))
 	var tables: Dictionary = loaded["tables"]
 	# ゴーストは、まほうのしずく10%ときせきの水2%を落とします。
-	_check(tables.keys() == ["slime", "ghost"], "実ファイルの種族はslimeとghost: " + str(tables.keys()))
+	var species_keys: Array = tables.keys()
+	species_keys.sort()
+	_check(species_keys == ["ghost", "hane_nezumi", "hidaneko", "kokedama", "slime"], "実ファイルの種族は5種: " + str(species_keys))
 	var ghost_rows: Array = tables.get("ghost", [])
 	_check(ghost_rows.size() == 3, "ghostの行は3件: " + str(ghost_rows))
 	if ghost_rows.size() == 3:
@@ -81,7 +83,21 @@ func _check_real_file(root: String) -> void:
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")
 		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
-	_check(loaded["gold"] == {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8}, "実ファイルの所持金の表: " + str(loaded["gold"]))
+	_check(
+		loaded["gold"] == {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8, "kokedama": 9, "hane_nezumi": 8, "hidaneko": 12},
+		"実ファイルの所持金の表: " + str(loaded["gold"])
+	)
+	# 森の新しい3種は、設計書の表どおりの落とす物と確率を持つことを確かめます。
+	var new_drops := {"kokedama": ["herb", 0.15], "hane_nezumi": ["pear", 0.25], "hidaneko": ["herb", 0.12]}
+	for species_id in new_drops:
+		var expected: Array = new_drops[species_id]
+		var got: Array = tables.get(species_id, [])
+		_check(got.size() == 1, species_id + "の行は1件: " + str(got))
+		if got.size() == 1:
+			_check(
+				got[0]["item_id"] == expected[0] and is_equal_approx(got[0]["chance"], expected[1]),
+				species_id + "の落とす物と確率が設計書と違う: " + str(got)
+			)
 
 
 # {

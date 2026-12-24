@@ -21,8 +21,12 @@ from kadoka_quest.data.repository import GameRepository
 
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 EARLY_MAPS = (
-    "starting_town", "starting_ranch", "greenwood",
-    "fresh_forest", "rokuta_village", "ghost_home",
+    "starting_town",
+    "starting_ranch",
+    "greenwood",
+    "fresh_forest",
+    "rokuta_village",
+    "ghost_home",
 )
 MIDGAME_PRESET = "midgame_field"
 
@@ -66,25 +70,45 @@ def test_early_maps_never_offer_metal_slime(map_id, story_complete):
 #   ]
 #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
 # }
-@pytest.mark.parametrize("map_id,expected", [
-    ("greenwood", [("slime", 72, 2, 5), ("ghost", 23, 3, 6)]),
-    ("fresh_forest", [("slime", 48, 5, 9), ("ghost", 42, 6, 10)]),
-])
+@pytest.mark.parametrize(
+    "map_id,expected",
+    [
+        ("greenwood", [("slime", 72, 2, 5), ("ghost", 23, 3, 6), ("kokedama", 30, 2, 5), ("hane_nezumi", 25, 3, 6)]),
+        (
+            "fresh_forest",
+            [
+                ("slime", 48, 5, 9),
+                ("ghost", 42, 6, 10),
+                ("kokedama", 20, 5, 9),
+                ("hane_nezumi", 25, 6, 9),
+                ("hidaneko", 30, 6, 10),
+            ],
+        ),
+    ],
+)
 def test_ordinary_enemy_weights_and_levels_are_preserved(map_id, expected):
     assert [
-        (entry["species_id"], entry["weight"], entry["min_level"], entry["max_level"])
-        for entry in read_map(map_id)["spawns"]
+        (entry["species_id"], entry["weight"], entry["min_level"], entry["max_level"]) for entry in read_map(map_id)["spawns"]
     ] == expected
 
 
 # {
 #   責務: [test_repeated_field_population_contains_no_metal_slime: 検証: repeated field population contains no metal slime]
 #   処理: [1: 検証: repeated field population contains no metal slime]
-#   引数: [map_id: マップ・識別子]
+#   引数: [
+#     map_id: マップ・識別子
+#     expected_species: 出現してよい種族IDの集合（set[str]）
+#   ]
 #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
 # }
-@pytest.mark.parametrize("map_id", ["greenwood", "fresh_forest"])
-def test_repeated_field_population_contains_no_metal_slime(map_id):
+@pytest.mark.parametrize(
+    "map_id,expected_species",
+    [
+        ("greenwood", {"slime", "ghost", "kokedama", "hane_nezumi"}),
+        ("fresh_forest", {"slime", "ghost", "kokedama", "hane_nezumi", "hidaneko"}),
+    ],
+)
+def test_repeated_field_population_contains_no_metal_slime(map_id, expected_species):
     world = read_map(map_id)
     blocks = {}
     for path in (DATA_ROOT / "blocks").glob("*.json"):
@@ -95,7 +119,7 @@ def test_repeated_field_population_contains_no_metal_slime(map_id):
         controller.set_world(world, blocks)
         controller.reset((world["start"]["x"], world["start"]["y"]), {}, 0)
         assert controller.monsters
-        assert {enemy["spawn"]["species_id"] for enemy in controller.monsters} <= {"slime", "ghost"}
+        assert {enemy["spawn"]["species_id"] for enemy in controller.monsters} <= expected_species
 
 
 # {

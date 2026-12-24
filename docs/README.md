@@ -10,6 +10,7 @@
 | ゲーム画面の見た目と操作 | [GAME_GUI.md](GAME_GUI.md) |
 | Godot版の会話枠（本文・名札・選択肢・文字送り） | [GDScript会話枠設計.md](GDScript会話枠設計.md) |
 | キャラクターの絵 | [キャラクターの絵の設計.md](キャラクターの絵の設計.md) |
+| 森の新しいモンスター | [森の新しいモンスター設計.md](森の新しいモンスター設計.md) |
 | Godot版のステータス画面 | [GDScriptステータス画面設計.md](GDScriptステータス画面設計.md) |
 | Godot版の戦闘シーン接続 | [戦闘シーン接続設計.md](戦闘シーン接続設計.md) |
 | Godot版の戦闘Session | [GDScript戦闘Session契約.md](GDScript戦闘Session契約.md) |

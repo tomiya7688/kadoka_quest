@@ -8,8 +8,17 @@
       {"item_id": "magic_drop", "chance": 0.1},
       {"item_id": "miracle_water", "chance": 0.02},
       {"item_id": "light_ward", "chance": 0.04}
+    ],
+    "kokedama": [
+      {"item_id": "herb", "chance": 0.15}
+    ],
+    "hane_nezumi": [
+      {"item_id": "pear", "chance": 0.25}
+    ],
+    "hidaneko": [
+      {"item_id": "herb", "chance": 0.12}
     ]
   },
   "fixed": [],
-  "gold": {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8}
+  "gold": {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8, "kokedama": 9, "hane_nezumi": 8, "hidaneko": 12}
 }

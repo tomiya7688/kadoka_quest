@@ -27,6 +27,8 @@ const LEVEL_ORDER := ["strong", "weak", "immune", "absorb"]
 # 属性と系統の表示名です。表に無いIDは、そのままIDを表示します（MODの追加分のため）。
 const ELEMENT_LABELS := {
 	"fire": "火",
+	"water": "水",
+	"earth": "土",
 	"ice": "氷",
 	"wind": "風",
 	"thunder": "雷",
@@ -36,7 +38,9 @@ const ELEMENT_LABELS := {
 	"poison": "毒",
 	"paralysis": "まひ",
 }
-const FAMILY_LABELS := {"slime": "スライム", "ghost": "おばけ", "round_ghost": "丸いおばけ", "human": "人間"}
+const FAMILY_LABELS := {
+	"slime": "スライム", "ghost": "おばけ", "round_ghost": "丸いおばけ", "human": "人間", "plant": "植物", "beast": "動物", "fire": "炎"
+}
 # 状態異常の表示名です。Python版の表（battle_renderer.py）と同じ名前にします。表に無いIDは、そのままIDを表示します。
 const STATUS_LABELS := {"bleeding": "出血", "poison": "毒", "sleep": "眠り", "paralysis": "まひ"}
 var _portrait_source: Callable
