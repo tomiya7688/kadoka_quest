@@ -43,6 +43,7 @@ func _initialize() -> void:
 	# 2. りんごを3個にして話しかけると、「渡す」と「やめる」が出ます。
 	fixture.gain("apple", 1)
 	await _press(KEY_E)
+	await _finish_text(scene)
 	_record("enough", scene)
 	# 3. 選択肢の表示中は、移動・保存・読込・台帳が動きません。
 	await _hold(KEY_LEFT)
@@ -55,6 +56,7 @@ func _initialize() -> void:
 	_record("esc_closed", scene)
 	await _press(KEY_E)
 	# 4. 「やめる」は、何も書かずに会話を閉じます。
+	await _finish_text(scene)
 	await _press(KEY_DOWN)
 	await _press(KEY_ENTER)
 	_record("decline", scene)
@@ -68,6 +70,7 @@ func _initialize() -> void:
 	# 5. 選択肢の表示中に所持品が減っていたら、「渡す」は何も書かず理由を出します。
 	await _press(KEY_E)
 	fixture.consume("apple", 1)
+	await _finish_text(scene)
 	_record("reopened_before_shrink", scene)
 	await _press(KEY_ENTER)
 	_record("shrunk_refused", scene)
@@ -75,6 +78,7 @@ func _initialize() -> void:
 	# 6. 取り戻して「渡す」を選ぶと、りんごを3個減らし、カゴを1つ、お金を20増やします。
 	fixture.gain("apple", 1)
 	await _press(KEY_E)
+	await _finish_text(scene)
 	await _press(KEY_ENTER)
 	_record("delivered", scene)
 	# 7. 渡した後の話しかけは、お礼の文だけを出し、何も書きません。
@@ -90,6 +94,20 @@ func _initialize() -> void:
 	_record("saved_after_close", scene)
 	print("KADOKA_EVENT_REQUEST_FIELD_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(snapshots)))
 	quit(0)
+
+
+# {
+#   責務: [_finish_text: 会話の文字送りを全文まで進め、選択肢が操作できる状態にします]
+#   処理: [
+#     1: 会話枠に全文を出させます
+#     2: フォーカスの移動を1フレーム待ちます
+#   ]
+#   引数: [scene: フィールド画面（Node）]
+#   戻り値: [result: なし（void）]
+# }
+func _finish_text(scene) -> void:
+	scene.chrome.dialogue_frame.reveal_all()
+	await process_frame
 
 
 # {

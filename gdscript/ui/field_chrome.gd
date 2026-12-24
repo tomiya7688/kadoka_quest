@@ -4,7 +4,8 @@
 #     title: 現在の地名を表示するLabel
 #     status: 保存結果や操作結果を表示するLabel
 #     menu: 探索を一時停止する操作パネル
-#     dialogue: 会話本文を独立表示するパネル
+#     dialogue: 会話枠の根Control。本文・話者名の札・選択肢の枠を含みます（Control）
+#     dialogue_frame: 会話枠の部品と文字送りを持つ表示部品（DialogueFrame）
 #     dialogue_choices: 会話の選択肢ボタンを縦に並べる列
 #     dismiss_button: 選択肢がない会話を閉じるボタン
 #     menu_button: メニューを開閉する操作ボタン
@@ -19,6 +20,7 @@ extends Control
 
 const Style = preload("res://ui/pixel_theme.gd")
 const KeyBindings = preload("res://engine/key_bindings.gd")
+const DialogueFrame = preload("res://ui/dialogue_frame.gd")
 const NOTICE_SECONDS := 6.0
 # 説明文に並べる移動の操作です。矢印のあとに、割り当てたキーを並べます。
 const MOVE_ACTIONS := ["move_up", "move_left", "move_down", "move_right"]
@@ -32,7 +34,8 @@ signal choice_selected(index: int)
 var title: Label
 var status: Label
 var menu: PanelContainer
-var dialogue: PanelContainer
+var dialogue: Control
+var dialogue_frame: DialogueFrame
 var menu_button: Button
 var dialogue_name: Label
 var dialogue_text: Label
@@ -205,6 +208,9 @@ func _build_menu() -> void:
 func set_key_bindings(bindings: Dictionary) -> void:
 	var old_hint := status_hint(key_bindings)
 	key_bindings = bindings.duplicate(true)
+	if dialogue_frame != null:
+		# 会話枠の決定キーも、探索の今の割当に合わせます。
+		dialogue_frame.bindings = key_bindings
 	if status.text == old_hint:
 		status.text = status_hint(key_bindings)
 	key_help.text = help_text(key_bindings)
@@ -286,74 +292,43 @@ func _add_menu_action(column: VBoxContainer, label: String, action: Callable) ->
 
 
 # {
-#   責務: [_build_dialogue: 話者名と長文スクロールを持つ独立した会話パネルを作ります。]
-#   処理: [1: 画面下部へ固定高の会話パネルを配置します。]
+#   責務: [_build_dialogue: 会話枠の部品を作り、今までの名前の変数へ結び付けます。]
+#   処理: [
+#     1: 会話枠（DialogueFrame）を作って画面へ追加し、本文・札・選択肢の枠を組み立てます。
+#     2: 外から使う名前（dialogue_name、dialogue_text、dialogue_choices、dismiss_button）を会話枠の部品へ結び付けます。
+#     3: 選択肢の選択と、閉じるボタンの押下を、会話枠から受け取ります。
+#   ]
 #   引数: []
 #   戻り値: [result: なし]
 # }
 func _build_dialogue() -> void:
-	dialogue = PanelContainer.new()
-	add_child(dialogue)
+	dialogue_frame = DialogueFrame.new()
+	dialogue = dialogue_frame
+	add_child(dialogue_frame)
+	dialogue_frame.build()
+	dialogue_frame.bindings = key_bindings
+	dialogue_name = dialogue_frame.name_label
+	dialogue_text = dialogue_frame.text_label
+	dialogue_choices = dialogue_frame.choice_column
+	dismiss_button = dialogue_frame.dismiss_button
 	# 会話中は同じ本文を下の結果欄へ重複表示しません。
 	dialogue.visibility_changed.connect(func(): status.visible = not dialogue.visible)
-	dialogue.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	dialogue.offset_left = 20
-	dialogue.offset_right = -20
-	dialogue.offset_top = -232
-	dialogue.offset_bottom = -52
-	var column := Style.modal_column(dialogue)
-	dialogue_name = Label.new()
-	column.add_child(dialogue_name)
-	dialogue_text = Label.new()
-	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(dialogue_text)
-	dialogue_choices = VBoxContainer.new()
-	column.add_child(dialogue_choices)
-	dismiss_button = Style.button("とじる  [Esc]")
+	dialogue_frame.choice_picked.connect(_select_choice)
 	dismiss_button.pressed.connect(close_dialogue)
-	column.add_child(dismiss_button)
-	dialogue.hide()
 
 
 # {
-#   責務: [show_dialogue: 会話結果の話者・本文・選択肢を専用パネルへ表示します。]
-#   処理: [
-#     1: 話者名が空なら話者名の行を隠し、本文を表示して本文スクロールを先頭へ戻します
-#     2: 前回の選択肢を取り除き、選択肢があれば順に並べて先頭へフォーカスし、閉じるボタンを隠します
-#   ]
+#   責務: [show_dialogue: 会話結果の話者・本文・選択肢を会話枠へ表示し、文字送りを始めます。]
+#   処理: [1: 会話枠へ話者・全文・選択肢を渡します。]
 #   引数: [
 #     speaker: 会話結果の話者名。空の文字列なら話者名を表示しません
-#     text: 会話結果の本文
+#     text: 会話結果の本文（全文）
 #     choices: 利用者へ表示する選択肢の文字列の並び。省略または空なら閉じるボタンだけを表示します
 #   ]
 #   戻り値: [result: なし]
 # }
 func show_dialogue(speaker: String, text: String, choices: Array = []) -> void:
-	# 話者名は空なら隠し、本文は表示のたびに先頭から読めるようにします。
-	dialogue_name.text = speaker
-	dialogue_name.visible = not speaker.is_empty()
-	dialogue_text.text = text
-	(dialogue.get_child(0) as ScrollContainer).scroll_vertical = 0
-	# 前回の選択肢は外して破棄し、今回の並びだけを残します。
-	# 理由: 外すだけで破棄しないと、古いボタンが次の会話の選択肢と一緒に残り、同じ番号が二重に通知されるためです。
-	for old in dialogue_choices.get_children():
-		dialogue_choices.remove_child(old)
-		old.queue_free()
-	# 選択肢ごとにボタンを作り、押下時に順番を通知する接続を付けます。
-	# 制約: 通知する番号は配列の順番で固定し、表示文字列では識別しないため、同じ文字の選択肢があっても取り違えません。
-	var buttons: Array[Control] = []
-	for index in choices.size():
-		var button := Style.button(str(choices[index]))
-		button.pressed.connect(_select_choice.bind(index))
-		dialogue_choices.add_child(button)
-		buttons.append(button)
-	# 選択肢がない会話だけ閉じるボタンを出し、選択肢があるときは十字キーで選ばせます。
-	# 理由: 閉じるボタンと選択肢が同時に操作対象になると、方向入力の行き先が二つになり、選択を誤らせるためです。
-	dismiss_button.visible = buttons.is_empty()
-	dialogue.show()
-	if not buttons.is_empty():
-		Style.cycle_focus(buttons)
-		buttons[0].grab_focus.call_deferred()
+	dialogue_frame.show_dialogue(speaker, text, choices)
 
 
 # {
