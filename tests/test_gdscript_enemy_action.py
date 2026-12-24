@@ -61,6 +61,26 @@ class EnemyActionBoundaryTests(unittest.TestCase):
             action = (ROOT / f"gdscript/engine/{name}_action.gd").read_text(encoding="utf-8")
             self.assertIn("func preview(request: Variant) -> Dictionary:\n\treturn _validate(request)\n\n", action)
 
+    # {
+    #   責務: [test_drain_mp_candidate_uses_read_only_absorb_forecast: MP吸収の候補が、耐性を反映した読み取り専用の吸収量の見込みで外されることを静的に検査します]
+    #   処理: [
+    #     1: 敵の行動の選び方が、吸MPの見込みの入口を呼ぶことを確認します
+    #     2: 戦闘の入口が、吸MPの行動処理のpreviewだけを使って吸収量を返すことを確認します
+    #     3: 実Godotの検査に、精神無効の主人公と普通の耐性の場合の両方があることを確認します
+    #   ]
+    #   引数: [self: 検査のテストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_drain_mp_candidate_uses_read_only_absorb_forecast(self):
+        action = (ROOT / "gdscript/application/enemy_action.gd").read_text(encoding="utf-8")
+        self.assertIn("battle.preview_drain_mp(", action)
+        session = (ROOT / "gdscript/application/battle_session_application.gd").read_text(encoding="utf-8")
+        self.assertIn("func preview_drain_mp(", session)
+        self.assertIn("_drain_magic.preview(request)", session)
+        probe = (ROOT / "gdscript/tests/run_enemy_action_probe.gd").read_text(encoding="utf-8")
+        self.assertIn('_session_of("hero", 5, "slime", 10)', probe)
+        self.assertIn("_check_drain_mp_needs_absorb()", probe)
+
 
 # {
 #   責務: [EnemyActionGodotTests: 専用の内容フォルダで実Godotの敵の特技を、行動の選び方と戦闘の入口から検査します]

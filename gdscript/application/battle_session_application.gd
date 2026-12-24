@@ -322,6 +322,31 @@ func preview_damage(
 
 
 # {
+#   責務: [preview_drain_mp: 提示中の予約でMP吸収の特技を使った場合に、相手から吸えるMP量の見込みを、状態・MP・予約を変えずに返します]
+#   処理: [
+#     1: 吸MPの行動処理（_drain_magic）の検査を、資源を変えない予測として呼びます。予測できない場合は理由付きで返します
+#     2: 予測結果のdrained_mp（敵の残MPと吸収上限の小さい方。耐性で吸えない時は0）を取り出します
+#   ]
+#   引数: [
+#     ticket: 提示中の行動予約。round・slot・actorの3キー（Dictionary）
+#     skill_id: MP吸収の特技のid（String）
+#     target: 対象のside/id（Dictionary）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: ok=trueとdrained_mp（吸える量、0以上の整数）、または計算できない場合のok=false（Dictionary）]
+# }
+func preview_drain_mp(ticket: Dictionary, skill_id: String, target: Dictionary, variance: float) -> Dictionary:
+	# 吸MPの行動処理が未開始なら、見込みを計算できないものとして扱います。
+	if _drain_magic == null:
+		return {"ok": false, "reason": "not_initialized"}
+	var request := {"ticket": ticket, "target": target, "skill_id": skill_id, "variance": variance}
+	var checked: Dictionary = _drain_magic.preview(request)
+	if not checked["ok"] or not checked.has("numbers"):
+		return {"ok": false, "reason": str(checked.get("reason", "not_computable"))}
+	return {"ok": true, "drained_mp": int(checked["numbers"]["drained_mp"])}
+
+
+# {
 #   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
 #   処理: [
 #     1: 覚えた特技をbattle_skill_menu.gdで定義だけから選別します

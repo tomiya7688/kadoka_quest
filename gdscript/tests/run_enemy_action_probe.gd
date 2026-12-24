@@ -52,6 +52,7 @@ func _run() -> void:
 	_check_chooser()
 	_check_attack_forecast()
 	_check_non_attack_rules()
+	_check_drain_mp_needs_absorb()
 	_check_defend_rules()
 	await _check_non_attack_once_per_battle()
 	await _check_counts_only_executed()
@@ -417,6 +418,32 @@ func _check_non_attack_rules() -> void:
 	var document: Dictionary = _repository().load_skills()["value"]
 	EnemyAction.choose(no_mp, ticket, session, AI_HEAL, document, true, _rolls(0.1, calls))
 	_check(calls.size() == 6, "こうげきだけなら抽選1回と選択5回を引く: %d" % calls.size())
+
+
+# {
+#   責務: [_check_drain_mp_needs_absorb: MP吸収が、相手の耐性で吸える量が0の時は候補に残らず、吸える時は選ばれることを確認します]
+#   処理: [
+#     1: 味方が主人公（精神無効）の戦闘で、自分のMPが半分未満・抽選に当たる番では、MP吸収を選ばないことを確認します
+#     2: 同じ条件で味方が普通の耐性のスライムなら、MP吸収を選ぶことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_drain_mp_needs_absorb() -> void:
+	var immune := _session_of("hero", 5, "slime", 10)
+	var immune_ticket := _enemy_ticket(immune)
+	var immune_state: Dictionary = immune.snapshot()
+	var low_mp: Dictionary = immune_state.duplicate(true)
+	_enemy(low_mp)["mp"] = (int(_enemy(low_mp)["stats"]["mp"]) - 1) / 2
+	var refused := _pick(immune, immune_ticket, low_mp, AI_DRAIN, 0.1)
+	_check(refused != "possess", "精神無効の相手からはMP吸収を選ばない: " + refused)
+	var normal := _session_of("slime", 5, "slime", 10)
+	var normal_ticket := _enemy_ticket(normal)
+	var normal_state: Dictionary = normal.snapshot()
+	var normal_low: Dictionary = normal_state.duplicate(true)
+	_enemy(normal_low)["mp"] = (int(_enemy(normal_low)["stats"]["mp"]) - 1) / 2
+	var drained := _pick(normal, normal_ticket, normal_low, AI_DRAIN, 0.1)
+	_check(drained == "possess", "吸えるMPがあればMP吸収を選ぶ: " + drained)
 
 
 # {

@@ -36,7 +36,7 @@ static func is_non_attack(route: String) -> bool:
 #   処理: [
 #     1: 乱数を1つ引き、この番に攻撃しない行動を候補へ入れるか（3分の1）を決めます。候補に関係なく毎回引きます
 #     2: こうげきと、敵が覚えた特技（ぼうぎょを含む）のうち、data/skillsに定義があり戦闘で実行できるものを集めます
-#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技、条件を満たさない攻撃しない行動を外します
+#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技、条件を満たさない攻撃しない行動（吸えるMPの見込みが0以下のMP吸収を含む）を外します
 #     4: 候補数に応じた乱数（候補数×3+2）を引き、性格の採点へ渡します
 #     5: 採点が選べなかった時は、こうげきを返します（乱数の数が足りるため通常は起きません）
 #   ]
@@ -97,6 +97,9 @@ static func choose(
 		if is_non_attack(route):
 			if not non_attack_allowed or not _useful(battle, actor, member, target, route):
 				continue
+			# MP吸収は、相手から実際に吸える量の見込みが1以上の時だけ候補に残します。耐性で吸えない行動を外すためです。
+			if route == "drain_mp" and not _drains_mp(battle, offered, id, target_key, variance):
+				continue
 		elif route != ATTACK:
 			# こうげきの見込みが出せない時は比べられないため、攻撃の特技は外します。
 			var forecast: Dictionary = battle.preview_damage(offered, id, route, target_key, MIDDLE_ROLL, variance)
@@ -154,6 +157,28 @@ static func _useful(battle: RefCounted, actor: Dictionary, member: Dictionary, t
 		if float(boosts.get("teams", {}).get(actor["side"], {}).get(actor["id"], 1.0)) > 1.0:
 			return false
 	return true
+
+
+# {
+#   責務: [_drains_mp: MP吸収の特技が、今の相手から実際に吸えるMPの見込みが1以上かを判定します。戦闘の状態は変えません]
+#   処理: [
+#     1: 提示中の予約・特技・相手・揺らぎで、吸MPの見込み量を読み取り専用に求めます
+#     2: 計算できない時と、吸える量が0以下の時は偽を返します
+#   ]
+#   引数: [
+#     battle: 見込みを読み取る戦闘の入口（RefCounted）
+#     offered: 提示中の予約のround・slot・actor（Dictionary）
+#     skill_id: MP吸収の特技のid（String）
+#     target_key: 相手のsideとid（Dictionary）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: 吸える見込みが1以上なら真（bool）]
+# }
+static func _drains_mp(
+	battle: RefCounted, offered: Dictionary, skill_id: String, target_key: Dictionary, variance: float
+) -> bool:
+	var forecast: Dictionary = battle.preview_drain_mp(offered, skill_id, target_key, variance)
+	return forecast["ok"] and int(forecast["drained_mp"]) >= 1
 
 
 # {
