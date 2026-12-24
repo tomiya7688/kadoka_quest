@@ -10,6 +10,7 @@
 # }
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 from fractions import Fraction
@@ -287,3 +288,31 @@ def test_readme_lists_new_species():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     for sid in SPECIES_IDS:
         assert f"`{sid}`" in text
+
+
+# {
+#   責務: [test_generator_output_matches_new_species_and_spawns: サンプル生成器の出力が3種の4ファイルと2つの地図のspawnsを正規データと完全に一致させることを検査します]
+#   処理: [1: 生成器を一時フォルダへ向けて実行する  2: 3種のspecies・stats・skills・plusを正規データと比べる  3: greenwood・fresh_forestのspawnsを比べる]
+#   引数: [
+#     tmp_path: 生成器の出力先にする一時フォルダ（Path）
+#   ]
+#   戻り値: [result: なし（None）。差分があれば失敗します]
+# }
+def test_generator_output_matches_new_species_and_spawns(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "kadoka_forest_generator", ROOT / "tools" / "sample-data" / "script" / "_generate_sample_data_impl.py"
+    )
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    generator.DATA = tmp_path / "generated"
+    # 正規data/は変更せず、一時フォルダへ出力された内容だけを比べます。
+    generator.main()
+    for sid in SPECIES_IDS:
+        for name in ("species.json", "stats.json", "skills.json", "plus.json"):
+            expected = json.loads((DATA / "species" / sid / name).read_text(encoding="utf-8"))
+            generated = json.loads((generator.DATA / "species" / sid / name).read_text(encoding="utf-8"))
+            assert generated == expected, (sid, name)
+    for map_id in ("greenwood", "fresh_forest"):
+        expected = json.loads((DATA / "maps" / map_id / "map.json").read_text(encoding="utf-8"))["spawns"]
+        generated = json.loads((generator.DATA / "maps" / map_id / "map.json").read_text(encoding="utf-8"))["spawns"]
+        assert generated == expected, map_id
