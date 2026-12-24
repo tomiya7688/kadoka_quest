@@ -21,6 +21,10 @@ const SettingsSession = preload("res://application/settings_session.gd")
 const PixelTheme = preload("res://ui/pixel_theme.gd")
 const TitleView = preload("res://ui/title_view.gd")
 const FieldScene = preload("res://scenes/field.tscn")
+const Repository = preload("res://data/content_repository.gd")
+const Images = preload("res://ui/content_images.gd")
+# 背景に並べる種族です。左から、奥の主人公、ゴースト、スライム、かどかくん、まるちゃんの順に並べます。
+const TITLE_SPECIES := ["hero", "ghost", "slime", "kadoka", "maru"]
 var store: RefCounted
 var view: Control
 var profile_names: Array = []
@@ -242,6 +246,26 @@ func reset_keys() -> void:
 
 
 # {
+#   責務: [_title_images: タイトル画面の背景に使う種族の絵の窓口を、フィールドと同じ素材の場所の規則で作ります]
+#   処理: [
+#     1: 素材の基準ディレクトリをKADOKA_CONTENT_ROOT、無ければ実行中のプロジェクトの親から決めます
+#     2: 種族の定義を読み、絵の窓口へ入れます。読めない種族は空の定義になり、背景で飛ばされます
+#   ]
+#   引数: []
+#   戻り値: [result: 種族の定義を入れた絵の窓口（ContentImages）]
+# }
+func _title_images() -> RefCounted:
+	var content_root := OS.get_environment("KADOKA_CONTENT_ROOT")
+	if content_root.is_empty():
+		content_root = ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
+	var repository := Repository.new(content_root)
+	var images := Images.new(content_root)
+	for species_id in TITLE_SPECIES:
+		images.species[species_id] = repository.load_species(species_id)
+	return images
+
+
+# {
 #   責務: [_build_view: 共通の白黒テーマでタイトル画面を作り、再開・新規開始・復旧・終了・設定の要求をこのアプリケーションへ接続します]
 #   処理: [
 #     1: ウィンドウの最小寸法と、ピクセルフォント・最近傍補間のテーマを設定します
@@ -257,6 +281,8 @@ func _build_view() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view = TitleView.new()
+	# 背景の丘の絵は、フィールドと同じ種族の定義（repository）から読みます。絵が無くても画面は開きます。
+	view.images = _title_images()
 	add_child(view)
 	view.continue_requested.connect(continue_game)
 	view.new_requested.connect(start_new_game)
