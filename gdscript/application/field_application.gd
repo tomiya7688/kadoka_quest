@@ -58,7 +58,6 @@ const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const EquipmentService = preload("res://application/equipment_service.gd")
-const EquipmentLedger = preload("res://engine/equipment_ledger.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -675,16 +674,14 @@ func open_owned_roster() -> void:
 
 
 # {
-#   責務: [_new_inventory: 現在のセーブの所持品を、装備の道具IDを知らせた状態で作ります]
-#   処理: [1: 装備の定義を読めた時は、売却の確認に使う装備IDを渡します。読めなければ全ての道具を確認の対象にします]
+#   責務: [_new_inventory: 現在のセーブの所持品を、装備でないと確かめられた道具IDを知らせた状態で作ります]
+#   処理: [1: 果物・薬・道具のカタログのIDを売却の確認に渡します。読めなければ空にし、読めない仲間がいる時は道具を売れなくします]
 #   引数: []
 #   戻り値: [result: Inventory（RefCounted）]
 # }
 func _new_inventory() -> RefCounted:
 	var inventory := Inventory.new(persistence.store, persistence.profile_name)
-	var document: Dictionary = repository.load_equipment()
-	if document["ok"]:
-		inventory.equipment_ids = EquipmentLedger.definitions(document["value"]).keys()
+	inventory.plain_item_ids = ItemNameRepository.load_plain_ids(repository.root)
 	return inventory
 
 

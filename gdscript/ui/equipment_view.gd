@@ -102,7 +102,10 @@ func show_options(options: Dictionary) -> void:
 
 # {
 #   責務: [_on_item_selected: 選んだ行の説明と能力値の変化を表示し、決めるの有効・無効を更新します]
-#   処理: [1: 説明と変化を改行でつなぎ、理由がある行は決められないようにします]
+#   処理: [
+#     1: 説明と変化を改行でつなぎ、理由がある行は決められないようにします
+#     2: 変化が無い行は、前後とも計算できた時だけ「変わりません」、計算できない時は「計算できません」と出します
+#   ]
 #   引数: [index: 一覧の行番号（int）]
 #   戻り値: [result: なし（void）]
 # }
@@ -116,7 +119,7 @@ func _on_item_selected(index: int) -> void:
 	if not row["changes"].is_empty():
 		lines.append("  ".join(PackedStringArray(row["changes"])))
 	elif row["reason"].is_empty():
-		lines.append("能力値は変わりません。")
+		lines.append("能力値は変わりません。" if row["changes_known"] else "能力値の変化は計算できません。")
 	detail.text = "\n".join(lines)
 	decide_button.disabled = not row["reason"].is_empty()
 	result_note.text = ""

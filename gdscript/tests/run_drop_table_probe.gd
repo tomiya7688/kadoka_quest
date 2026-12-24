@@ -77,10 +77,9 @@ func _check_real_file(root: String) -> void:
 	var rows: Array = tables.get("slime", [])
 	_check(rows.size() == 2, "slimeの行は2件")
 	if rows.size() == 2:
-		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
-	if rows.size() == 1:
 		_check(rows[0]["item_id"] == "apple", "slimeの道具はapple")
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")
+		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
 	_check(loaded["gold"] == {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8}, "実ファイルの所持金の表: " + str(loaded["gold"]))
 

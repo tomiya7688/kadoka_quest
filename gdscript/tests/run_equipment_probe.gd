@@ -18,6 +18,7 @@ const Contract = preload("res://engine/monster_record_contract.gd")
 const Modifiers = preload("res://engine/monster_modifiers.gd")
 const Ledger = preload("res://engine/equipment_ledger.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
+const ItemNameRepository = preload("res://data/item_name_repository.gd")
 var failures: PackedStringArray = []
 var checks := 0
 
@@ -64,6 +65,35 @@ class FailingInventory:
 
 
 # {
+#   責務: [PatchedRepository: 装備の定義の一部（light_cloth）だけを差し替えて返すcontent取得先です]
+#   フィールド: [
+#     patch: light_clothへ上書きするキーと値（Dictionary）
+#   ]
+# }
+class PatchedRepository:
+	extends "res://data/content_repository.gd"
+	var patch: Dictionary = {}
+
+	# {
+	#   責務: [load_equipment: 実際の装備定義の読込結果のlight_clothへpatchを書き込んで返します]
+	#   処理: [
+	#     1: 実際の定義を複製して読みます
+	#     2: light_clothのキーをpatchの値で置き換えます
+	#   ]
+	#   引数: []
+	#   戻り値: [result: 読込結果（Dictionary）]
+	# }
+	func load_equipment() -> Dictionary:
+		var loaded: Dictionary = super.load_equipment().duplicate(true)
+		if loaded.get("ok", false):
+			for entry: Dictionary in loaded["value"]["equipment"]:
+				if entry["id"] == "light_cloth":
+					for key: String in patch:
+						entry[key] = patch[key]
+		return loaded
+
+
+# {
 #   責務: [_initialize: 検査本体を初期化後へ予約します]
 #   処理: [1: 検査本体を遅延実行します]
 #   引数: []
@@ -96,6 +126,7 @@ func _run() -> void:
 	_run_failures()
 	_run_sale()
 	_run_unreadable()
+	_run_calculation()
 	_run_no_save()
 	field.queue_free()
 	await process_frame
@@ -391,7 +422,6 @@ func _run_service() -> void:
 		"能力値の変化を出す: " + str(cloth)
 	)
 	_check(_row(options, "wood_staff").is_empty(), "持っていない装備は並べない")
-	_check(_row(options, "").get("reason") == "装備中", "未装備では外すが装備中")
 	_check(_row(options, "ken").get("reason") == "この種族は装備できません", "種族の制限")
 	var before := _text(_monster_path(hero))
 	_check(not _change(hero, "ken")["ok"] and _text(_monster_path(hero)) == before, "装備できない種族には書かない")
@@ -495,7 +525,7 @@ func _run_sale() -> void:
 func _run_unreadable() -> void:
 	var shops := ShopContract.load_file(OS.get_environment("KADOKA_CONTENT_ROOT").path_join(ShopContract.SHOPS_PATH))
 	var shop: Dictionary = ShopContract.shop_of(shops, "greenwood")["shop"]
-	_reset({"light_cloth": 2, "apple": 2})
+	_reset({"light_cloth": 2, "apple": 2, "lost_gear": 1})
 	var folder := _profile().path_join("monsters/broken")
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file := FileAccess.open(folder.path_join("monster.json"), FileAccess.WRITE)
@@ -506,13 +536,87 @@ func _run_unreadable() -> void:
 	var before := _text(_monster_path("bench_a"))
 	_check(not _service().change("bench_a", "light_cloth", "x")["ok"] and _text(_monster_path("bench_a")) == before, "付け替えない")
 	_check(_inventory().sell(shop, "light_cloth")["error"] == "unreadable_monster", "装備は売らない")
-	_check(_inventory().sell(shop, "apple")["error"] == "unreadable_monster", "装備IDを知らない時は全て断る")
+	_check(_inventory().sell(shop, "apple")["error"] == "unreadable_monster", "確かめた道具が無い時は全て断る")
 	var informed := _inventory()
-	informed.equipment_ids = ["light_cloth"]
-	_check(informed.sell(shop, "apple")["ok"], "装備でない道具は売れる")
+	informed.plain_item_ids = ["apple"]
+	_check(informed.sell(shop, "apple")["ok"], "装備でないと確かめた道具は売れる")
 	_check(not informed.sell(shop, "light_cloth")["ok"] and _count("light_cloth") == 2, "装備の数は変わらない")
+	_check(informed.sell(shop, "light_cloth")["error"] == "unreadable_monster", "確かめていない道具は売らない")
+	# 定義から消えた装備IDを持つ仲間のai.jsonが壊れている時も、その装備は売れません。
+	var ai_folder := _profile().path_join("monsters/ai_broken")
+	DirAccess.make_dir_recursive_absolute(ai_folder)
+	var record: Dictionary = JSON.parse_string(_text(_monster_path("bench_a")))
+	record["equipment_id"] = "lost_gear"
+	file = FileAccess.open(ai_folder.path_join("monster.json"), FileAccess.WRITE)
+	file.store_string(JSON.stringify(record))
+	file.close()
+	file = FileAccess.open(ai_folder.path_join("ai.json"), FileAccess.WRITE)
+	file.store_string("{ broken")
+	file.close()
+	var lost: Dictionary = _inventory().sell(shop, "lost_gear")
+	_check(lost.get("error") == "unreadable_monster", "定義から消えた装備は売らない: " + str(lost))
+	_check(_count("lost_gear") == 1, "売らなかった装備の数は変わらない")
+	var known: Array = ItemNameRepository.load_plain_ids(OS.get_environment("KADOKA_CONTENT_ROOT"))
+	_check("apple" in known and "magic_drop" in known and "kago" in known, "道具カタログは果物・薬・道具のIDを入れる")
+	_check(not ("light_cloth" in known) and not ("ken" in known), "装備のIDは道具カタログに入らない")
+	DirAccess.remove_absolute(ai_folder.path_join("ai.json"))
+	DirAccess.remove_absolute(ai_folder.path_join("monster.json"))
+	DirAccess.remove_absolute(ai_folder)
 	DirAccess.remove_absolute(folder.path_join("monster.json"))
 	DirAccess.remove_absolute(folder)
+
+
+# {
+#   責務: [_flawed_service: 装備の定義の一部を差し替えたサービスを作ります]
+#   処理: [1: 差し替えた取得先と検査用の保存先でEquipmentServiceを作ります]
+#   引数: [patch: light_clothへ上書きするキーと値（Dictionary）]
+#   戻り値: [result: EquipmentService（RefCounted）]
+# }
+func _flawed_service(patch: Dictionary) -> RefCounted:
+	var repository := PatchedRepository.new(OS.get_environment("KADOKA_CONTENT_ROOT"))
+	repository.patch = patch
+	return EquipmentService.new(repository, _persistence(), _inventory())
+
+
+# {
+#   責務: [_run_calculation: 能力値を計算できない装備が、選べず・書かれず、外すだけは選べることを検査します]
+#   処理: [
+#     1: 装備の倍率を壊したサービスで、理由の付いた行と書かない付け替えを確かめます
+#     2: 壊れた装備を付けている時は、外すだけが選べることを確かめます
+#     3: 変化が無いと確かめられた時だけ「変わりません」になることを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _run_calculation() -> void:
+	var broken := _flawed_service({"stat_multipliers": "壊れた値"})
+	_reset({"light_cloth": 1})
+	var options: Dictionary = broken.options("bench_a")
+	_check(options["ok"], "計算できない装備があっても選択肢は作れる: " + str(options.get("message", "")))
+	var cloth := _row(options, "light_cloth")
+	_check(cloth.get("reason") == "能力値を計算できません" and not cloth["changes_known"], "計算できない装備は理由を付けて選べない: " + str(cloth))
+	_check(_row(options, "").get("reason") == "装備中", "未装備では外すが装備中")
+	var before := _text(_monster_path("bench_a"))
+	var items_before := _text(_items_path())
+	var refused: Dictionary = broken.change("bench_a", "light_cloth", options["digest"])
+	_check(not refused["ok"] and str(refused["message"]).contains("能力値を計算できません"), "計算できない付け替えは断る: " + str(refused))
+	_check(_text(_monster_path("bench_a")) == before and _text(_items_path()) == items_before, "計算できない付け替えは何も書かない")
+	# 壊れた装備を付けていても、外した後を計算できれば外せます。
+	_set_equipped("bench_a", "light_cloth")
+	options = broken.options("bench_a")
+	var removal := _row(options, "")
+	_check(removal.get("reason") == "" and not removal["changes_known"], "今の装備が計算できなくても外すは選べる: " + str(removal))
+	_check(broken.change("bench_a", "", options["digest"])["ok"] and _equipped("bench_a") == "", "壊れた装備を外して保存する")
+	# 前後とも計算できて差が無い時だけ、変化は空で確定します。
+	var plain := _flawed_service({"stat_multipliers": {}})
+	_reset({"light_cloth": 1})
+	var same: Dictionary = plain.options("bench_a")
+	var cloth_same := _row(same, "light_cloth")
+	_check(
+		cloth_same.get("reason") == "" and cloth_same["changes_known"] and cloth_same["changes"].is_empty(),
+		"差が無い時は変化を確定する: " + str(cloth_same)
+	)
+	_check(plain.change("bench_a", "light_cloth", same["digest"])["ok"], "差が無い装備も付けられる")
 
 
 # {

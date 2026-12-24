@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import unittest
+from unittest import mock
 
 import test_gdscript_roster as fixture
 import test_gdscript_shop as shop
@@ -39,8 +41,32 @@ class EquipmentDataTests(unittest.TestCase):
 # }
 @unittest.skipUnless(fixture.GODOT, "Set KADOKA_GODOT_EXECUTABLE for the real equipment probe")
 class EquipmentProbeTests(unittest.TestCase):
-    setUp = fixture.GDScriptRosterTests.setUp
-    run_gd = shop.ShopProbeTests.run_gd
+    # {
+    #   責務: [setUp: 一時フォルダに検査用の内容と保存先を作り、利用者の設定を読まない設定の保存先を決めます]
+    #   処理: [
+    #     1: 台帳の検査と同じ一時フォルダを作ります
+    #     2: 利用者のキー割当を読まないよう、一時フォルダの設定ファイルを指定します
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def setUp(self):
+        fixture.GDScriptRosterTests.setUp(self)
+        self.settings = self.content / "settings.json"
+
+    # {
+    #   責務: [run_gd: 一時フォルダの設定ファイルを環境変数で渡して、Godotのprobeを実行します]
+    #   処理: [1: KADOKA_GDSCRIPT_SETTINGS_PATHを一時フォルダの設定に差し替えてから、共通のprobe実行へ渡します]
+    #   引数: [
+    #     self: テストケース
+    #     script: probeのパス（str）
+    #     mode: probeの動作モード（str）
+    #   ]
+    #   戻り値: [result: 実行結果（subprocess.CompletedProcess）]
+    # }
+    def run_gd(self, script, mode=""):
+        with mock.patch.dict(os.environ, {"KADOKA_GDSCRIPT_SETTINGS_PATH": str(self.settings)}):
+            return shop.ShopProbeTests.run_gd(self, script, mode)
 
     # {
     #   責務: [test_equipment_probe_covers_rules_save_failures_sale_and_keys: 付け替えの規則・失敗・売却拒否・キー操作の通しが実Godotで通ることを確認します]

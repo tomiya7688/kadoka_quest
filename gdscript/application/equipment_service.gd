@@ -39,10 +39,11 @@ func _init(content: RefCounted, target_persistence: RefCounted, target_inventory
 #   責務: [options: 1体の装備の選択肢と、付け替えた後の能力値の変化を作ります。何も書きません]
 #   処理: [
 #     1: 個体・所持品・定義を読みます
-#     2: 選択肢ごとに名前・説明・能力値の変化を足します
+#     2: 選択肢ごとに名前・説明を足します。選べる行は、計算できた時だけ能力値の変化を足します
+#     3: 計算できない候補は「能力値を計算できません」を理由として選べなくします（「外す」は外した後を計算できれば選べます）
 #   ]
 #   引数: [monster_id: 個体ID（String）]
-#   戻り値: [result: 成功時はok・monster_id・name・digest・choices、失敗時はok・message（Dictionary）]
+#   戻り値: [result: 成功時はok・monster_id・name・digest・choices（各行にchanges・changes_known）、失敗時はok・message（Dictionary）]
 # }
 func options(monster_id: String) -> Dictionary:
 	var loaded := _load(monster_id)
@@ -57,10 +58,16 @@ func options(monster_id: String) -> Dictionary:
 		var definition: Dictionary = loaded["all"].get(row["id"], {})
 		row["name"] = "外す" if row["id"].is_empty() else str(definition.get("display_name", row["id"]))
 		row["description"] = str(definition.get("description", ""))
-		# 選べない行には、変化を出しません。
+		# 変化は、今と付け替え後の両方を計算できた時だけ出します。選べない行は計算しません。
 		row["changes"] = []
+		row["changes_known"] = false
 		if row["reason"].is_empty():
-			row["changes"] = _changes(before, _stats(progression, monster, row["id"]))
+			var after: Dictionary = _stats(progression, monster, row["id"])
+			if not after["ok"]:
+				row["reason"] = "能力値を計算できません"
+			elif before["ok"]:
+				row["changes"] = _changes(before["stats"], after["stats"])
+				row["changes_known"] = true
 	return {"ok": true, "monster_id": monster_id, "name": str(monster["name"]), "digest": loaded["digest"], "choices": rows}
 
 
@@ -70,8 +77,9 @@ func options(monster_id: String) -> Dictionary:
 #     1: 個体・所持品・定義を読み、選択肢を作った時から個体が変わっていないことを確かめます
 #     2: 今と同じ装備なら、何も書かず成功とします
 #     3: 種族の制限と空きを確かめます
-#     4: 外す装備の所持数が装備中の数より少なければ、先に装備中の数まで補充します
-#     5: monster.jsonのequipment_idだけを保存します
+#     4: 付け替えた後の能力値を計算できるかを確かめます。計算できなければ何も書かずに断ります（外すは外した後で確かめます）
+#     5: 外す装備の所持数が装備中の数より少なければ、先に装備中の数まで補充します
+#     6: monster.jsonのequipment_idだけを保存します
 #   ]
 #   引数: [
 #     monster_id: 個体ID（String）
@@ -101,6 +109,12 @@ func change(monster_id: String, equipment_id: String, expected_digest: String) -
 	)
 	if not reason.is_empty():
 		return _failure("装備できません: " + reason)
+	# 能力値を計算できない付け替えは、補充も保存もせずに断ります。
+	var planned: Dictionary = _stats(Reconstruction.new(repository), monster, equipment_id)
+	if not planned["ok"]:
+		if equipment_id.is_empty():
+			return _failure("外せません: 能力値を計算できません")
+		return _failure("装備できません: 能力値を計算できません")
 	var topped := _top_up(loaded, current)
 	if not topped["ok"]:
 		return topped
@@ -188,21 +202,24 @@ func _top_up(loaded: Dictionary, equipment_id: String) -> Dictionary:
 
 # {
 #   責務: [_stats: 装備を差し替えた個体の複製から、補正後の能力値を求めます]
-#   処理: [1: 複製のequipment_idを差し替えて再構築します。元の記録は変えません]
+#   処理: [
+#     1: 複製のequipment_idを差し替えて再構築します。元の記録は変えません
+#     2: 再構築か補正のどちらかが失敗したら、計算できなかったことを返します
+#   ]
 #   引数: [
 #     progression: monster_reconstruction（RefCounted）
 #     monster: 個体の記録（Dictionary）
 #     equipment_id: 装備ID。空文字は未装備（String）
 #   ]
-#   戻り値: [result: 能力値。計算できなければ空（Dictionary）]
+#   戻り値: [result: 成功時はok=trueとstats（補正後の能力値）、失敗時はok=falseとstats（空）（Dictionary）]
 # }
 static func _stats(progression: RefCounted, monster: Dictionary, equipment_id: String) -> Dictionary:
 	var copy: Dictionary = monster.duplicate(true)
 	copy["equipment_id"] = null if equipment_id.is_empty() else equipment_id
 	var built: Dictionary = progression.rebuild(copy)
 	if not built["ok"] or not built["modifiers"]["ok"]:
-		return {}
-	return built["modifiers"]["stats"]
+		return {"ok": false, "stats": {}}
+	return {"ok": true, "stats": built["modifiers"]["stats"]}
 
 
 # {

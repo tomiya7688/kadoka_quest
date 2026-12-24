@@ -3,7 +3,7 @@
 #   フィールド: [
 #     store: 所持品ストア（InventoryStore）
 #     profile_name: セーブ名（String）
-#     equipment_ids: 装備の道具IDの一覧。空なら、どの道具も装備かもしれないものとして売却を確かめます（Array）
+#     plain_item_ids: 装備でないと確かめられた道具ID（果物・薬・道具のカタログ）の一覧。空なら、読めない仲間がいる時はどの道具も売れません（Array）
 #   ]
 # }
 # 設計書: docs/GDScript所持品設計.md
@@ -19,7 +19,7 @@ const MonsterContract = preload("res://engine/monster_record_contract.gd")
 const Ledger = preload("res://engine/equipment_ledger.gd")
 var store: RefCounted
 var profile_name: String
-var equipment_ids: Array = []
+var plain_item_ids: Array = []
 
 
 # {
@@ -250,7 +250,7 @@ func worn_counts() -> Dictionary:
 #   責務: [_equipped_block: 装備中の分を売らないための拒否を判定します]
 #   処理: [
 #     1: 装備中の数を読めなければ拒否します
-#     2: 読めない個体があり、道具が装備（かもしれない）なら、数え漏れを避けて拒否します
+#     2: 読めない個体があり、道具が装備でないと確かめられていなければ、数え漏れを避けて拒否します
 #     3: 付けている仲間がいて空きが無ければ拒否します
 #   ]
 #   引数: [
@@ -263,7 +263,8 @@ func _equipped_block(item_id: String, owned: int) -> Dictionary:
 	var counted := worn_counts()
 	if not counted["ok"]:
 		return counted
-	if not counted["unreadable"].is_empty() and (equipment_ids.is_empty() or item_id in equipment_ids):
+	# 定義から消えた装備IDを装備でないとみなさないよう、確かめられた道具（カタログのID）以外は断ります。
+	if not counted["unreadable"].is_empty() and item_id not in plain_item_ids:
 		return {
 			"ok": false, "error": "unreadable_monster", "message": "読めない仲間がいるため、装備中か確かめられません: " + str(counted["unreadable"][0])
 		}

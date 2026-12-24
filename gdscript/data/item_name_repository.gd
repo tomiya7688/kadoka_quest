@@ -43,3 +43,27 @@ static func load_names(root: String) -> Dictionary:
 			if entry is Dictionary and entry.get("id") is String and entry.get("display_name") is String:
 				names[entry["id"]] = entry["display_name"]
 	return names
+
+
+# {
+#   責務: [load_plain_ids: 装備でないと確かめられた道具IDの一覧を、果物・薬・道具のカタログから読みます。装備の定義は使いません]
+#   処理: [
+#     1: 果物と薬のカタログを検査済みの読込で読み、そのIDを入れます。読めなければ入れません
+#     2: tools.jsonの名前を持つ定義のIDを入れます。読めなければ入れません
+#   ]
+#   引数: [root: data/items/を含むコンテンツのルート（String）]
+#   戻り値: [result: 装備でないと確かめられた道具IDの一覧（Array）。空なら、どの道具も装備でないとは確かめられていません]
+# }
+static func load_plain_ids(root: String) -> Array:
+	var ids: Array = []
+	# 果物と薬は、検査に通った定義だけを数えます。
+	var catalog: Dictionary = FruitCatalog.load_file(root.path_join(FruitCatalog.FRUITS_PATH))
+	if catalog.get("ok", false):
+		ids.append_array(catalog["items"].keys())
+	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(TOOLS_PATH)))
+	if tools is Dictionary and tools.get("items") is Dictionary:
+		for id: Variant in tools["items"]:
+			var entry: Variant = tools["items"][id]
+			if id is String and entry is Dictionary and entry.get("name") is String:
+				ids.append(id)
+	return ids
