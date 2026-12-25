@@ -238,12 +238,12 @@ class StatusApplyQuoteTests(unittest.TestCase):
         self.assertTrue(observed["result_independent"])
 
     # {
-    #   責務: [test_canonical_species_resistance_and_no_standard_infliction_skill: 正規四種の出血無効と現行スキルの付与定義なしを確認します]
-    #   処理: [1: 正規JSONをread-onlyで読み、出血確率が0かつ判定不要の予測を確認します]
+    #   責務: [test_canonical_species_resistance_and_fixed_infliction_skill_pairs: 正規四種の出血無効と、状態を付与する標準特技の組がテスト内の期待一覧と一致し出血を付与する特技が無いことを確認します]
+    #   処理: [1: 正規JSONをread-onlyで読み、出血確率が0かつ判定不要の予測を確認します。2: skills.jsonの特技IDと付与状態IDの組を期待一覧と比べ、出血の付与特技が無いことを確認します]
     #   引数: [self: 正規データの対応範囲を検査するテストケース]
     #   戻り値: [result: なし（None）]
     # }
-    def test_canonical_species_resistance_and_no_standard_infliction_skill(self):
+    def test_canonical_species_resistance_and_fixed_infliction_skill_pairs(self):
         cases = []
         for species in ("ghost", "maru", "kadoka", "metal_slime"):
             path = godot_fixture.ROOT / f"data/species/{species}/species.json"
@@ -252,7 +252,9 @@ class StatusApplyQuoteTests(unittest.TestCase):
             self.assertEqual(resistance, "immune")
             cases.append(self.case({"id": "bleeding", "chance": 1}, [], resistance, None))
         skills = json.loads((godot_fixture.ROOT / "data/skills/skills.json").read_text(encoding="utf-8-sig"))["skills"]
-        self.assertFalse(any("status_effect" in skill for skill in skills))
+        infliction_pairs = {(skill["id"], skill["status_effect"]["id"]) for skill in skills if "status_effect" in skill}
+        self.assertEqual(infliction_pairs, {("paralysis_needle", "paralysis"), ("sleep_powder", "sleep"), ("poison_powder", "poison")})
+        self.assertNotIn("bleeding", {status_id for _, status_id in infliction_pairs})
         for observed in self.observe({"cases": cases})["results"]:
             self.assertEqual((observed["result"]["apply_chance"], observed["result"]["roll_required"],
                               observed["result"]["applied"]), (0, False, False))

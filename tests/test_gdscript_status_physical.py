@@ -212,8 +212,8 @@ class StatusPhysicalTests(unittest.TestCase):
             self.assertFalse(observed["result"]["ok"])
 
     # {
-    #   責務: [test_catalog_defaults_rejection_and_canonical_coverage: 付与定義を保存した独立準備・重複/不正拒否・正規データの未対応範囲を確認します]
-    #   処理: [1: MODの既定値と選択を確認し、従来物理入口を緩めず正規スキルのbyteを保持します]
+    #   責務: [test_catalog_defaults_rejection_and_canonical_coverage: 付与定義を保存した独立準備・重複/不正拒否・正規データの付与特技の組と未対応範囲を確認します]
+    #   処理: [1: MODの既定値と選択を確認し、従来物理入口を緩めず正規スキルのbyteを保持します。2: 正規の付与特技（ID・状態の組）がテスト内の期待一覧とちょうど一致することを確認し、body_bash・roll・pokeがstatus_effect_requiredで拒否されることを確認します]
     #   引数: [self: 定義選択と対応範囲を確認するテストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -232,7 +232,8 @@ class StatusPhysicalTests(unittest.TestCase):
         self.assertTrue(observed[0]["input_preserved"] and observed[0]["result_independent"])
         self.assertTrue(all(not result["result"]["ok"] for result in observed[1:]))
         canonical = json.loads((self.content / "data/skills/skills.json").read_text(encoding="utf-8"))
-        self.assertFalse(any("status_effect" in row for row in canonical["skills"]))
+        infliction_pairs = {(row["id"], row["status_effect"]["id"]) for row in canonical["skills"] if "status_effect" in row}
+        self.assertEqual(infliction_pairs, {("paralysis_needle", "paralysis"), ("sleep_powder", "sleep"), ("poison_powder", "poison")})
         canonical_cases = [{"operation": "prepare", "document": canonical, "skill_id": identifier}
                            for identifier in ("body_bash", "roll", "poke")]
         for row in self.observe({"cases": canonical_cases})["results"]:

@@ -978,6 +978,14 @@
         "x": 1,
         "y": 6
       }
+    },
+    {
+      "id": "starting_town_inn",
+      "x": 27,
+      "y": 20,
+      "type": "inn",
+      "blocking": false,
+      "text": "宿屋で休んだ。体力が回復した。"
     }
   ]
 }
