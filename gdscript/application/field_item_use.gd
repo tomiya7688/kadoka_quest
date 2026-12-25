@@ -5,6 +5,7 @@
 #     inventory: 所持品を読み書きするInventory（RefCounted）
 #     fruit_items: 検証済みの果物カタログのitems辞書（Dictionary）
 #     builder: 戦闘と同じ能力値を作るcombatant_builder（RefCounted）
+#     pending_resources: フィールドが持つ未保存のHP・MPの更新。無ければnull（RefCounted）
 #   ]
 # }
 # 設計書: docs/GDScript所持品設計.md
@@ -22,6 +23,7 @@ var persistence: RefCounted
 var inventory: RefCounted
 var fruit_items: Dictionary = {}
 var builder: RefCounted
+var pending_resources: RefCounted
 
 
 # {
@@ -85,14 +87,19 @@ func reason_for(item_id: String, items: Dictionary) -> String:
 # {
 #   責務: [members: 編成中の仲間（先頭4体）の名前・現在HP・最大HP・現在MP・最大MPを、戦闘と同じ計算で求めます]
 #   処理: [
-#     1: 所有個体一覧を読み直し、読めなければ理由を返します
-#     2: 個体ごとに戦闘用の構築処理で最大HP・最大MPを求め、保存値がなければ満タンにします
-#     3: 保存値の元の内容（なければnull）を、後で戻せるように残します
+#     1: 未保存のHP・MPの更新があれば1回だけ書き直し、書けなければ古い保存値を使わないように理由を返します
+#     2: 所有個体一覧を読み直し、読めなければ理由を返します
+#     3: 個体ごとに戦闘用の構築処理で最大HP・最大MPを求め、保存値がなければ満タンにします
+#     4: 保存値の元の内容（なければnull）を、後で戻せるように残します
 #   ]
 #   引数: []
 #   戻り値: [result: 成功時はokとmembers（id・name・species_id・hp・max_hp・mp・max_mp・saved）、失敗時はokとmessage（Dictionary）]
 # }
 func members() -> Dictionary:
+	if pending_resources != null:
+		var flushed: Dictionary = pending_resources.flush(persistence)
+		if not flushed["ok"] and flushed.get("error") != "not_found":
+			return _failure("仲間のHP・MPを保存できていません: " + str(flushed["message"]))
 	var loaded: Dictionary = persistence.read_owned_roster()
 	if not loaded["ok"]:
 		return _failure("仲間を読めません: " + str(loaded.get("message", "")))
