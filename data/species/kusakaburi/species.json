@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "kusakaburi",
+  "display_name": "くさかぶり",
+  "description": "頭に草を生やし、土から顔だけ出した植物の敵で、しびれ針で仲間の動きを鈍らせる。",
+  "family": "plant",
+  "appearance": {
+    "type": "color",
+    "value": "#558B2F",
+    "symbol": "G"
+  },
+  "ai_profile": "trickster",
+  "field_ai_weights": {
+    "random": 15,
+    "chase": 15,
+    "idle": 70
+  },
+  "experience_curve": "normal",
+  "recruit": {
+    "scoutable": true,
+    "boss": false
+  },
+  "resistances": {
+    "fire": "weak",
+    "water": "strong"
+  },
+  "defeat_message": null,
+  "portrait_path": "characters/kusakaburi/portrait.png",
+  "field_sprite_path": "characters/kusakaburi/field.png",
+  "field_sprites": {
+    "front": "characters/kusakaburi/field_front.png",
+    "right": "characters/kusakaburi/field_right.png",
+    "left": "characters/kusakaburi/field_left.png",
+    "back": "characters/kusakaburi/field_back.png"
+  }
+}

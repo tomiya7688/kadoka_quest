@@ -69,7 +69,10 @@ func _check_real_file(root: String) -> void:
 	# ゴーストは、まほうのしずく10%ときせきの水2%を落とします。
 	var species_keys: Array = tables.keys()
 	species_keys.sort()
-	_check(species_keys == ["ghost", "hane_nezumi", "hidaneko", "kokedama", "slime"], "実ファイルの種族は5種: " + str(species_keys))
+	_check(
+		species_keys == ["ghost", "hane_nezumi", "hidaneko", "kokedama", "kusakaburi", "slime", "tsunomame"],
+		"実ファイルの種族は7種: " + str(species_keys)
+	)
 	var ghost_rows: Array = tables.get("ghost", [])
 	_check(ghost_rows.size() == 3, "ghostの行は3件: " + str(ghost_rows))
 	if ghost_rows.size() == 3:
@@ -84,11 +87,29 @@ func _check_real_file(root: String) -> void:
 		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
 	_check(
-		loaded["gold"] == {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8, "kokedama": 9, "hane_nezumi": 8, "hidaneko": 12},
+		(
+			loaded["gold"]
+			== {
+				"slime": 10,
+				"ghost": 8,
+				"kadoka": 8,
+				"maru": 8,
+				"kokedama": 9,
+				"hane_nezumi": 8,
+				"hidaneko": 12,
+				"kusakaburi": 10,
+				"tsunomame": 10
+			}
+		),
 		"実ファイルの所持金の表: " + str(loaded["gold"])
 	)
-	# 森の新しい3種は、設計書の表どおりの落とす物と確率を持つことを確かめます。
-	var new_drops := {"hane_nezumi": ["pear", 0.25], "hidaneko": ["herb", 0.12]}
+	# 森の新しい種族は、設計書の表どおりの落とす物と確率を持つことを確かめます。
+	var new_drops := {
+		"hane_nezumi": ["pear", 0.25],
+		"hidaneko": ["herb", 0.12],
+		"kusakaburi": ["numb_herb", 0.15],
+		"tsunomame": ["apple", 0.2],
+	}
 	for species_id in new_drops:
 		var expected: Array = new_drops[species_id]
 		var got: Array = tables.get(species_id, [])

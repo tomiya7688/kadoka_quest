@@ -380,6 +380,33 @@ func preview_status(actor: Dictionary, skill_id: String, target: Dictionary) -> 
 
 
 # {
+#   責務: [preview_status_physical: 提示中の予約で付与付き物理を使った場合に、相手へ状態が付く確率を、状態・MP・予約を変えずに返します]
+#   処理: [1: 付与付き物理の行動処理へ委譲し、未構築なら理由付きで拒否します]
+#   引数: [
+#     ticket: 提示中の行動予約。round・slot・actorの3キー（Dictionary）
+#     skill_id: 付与付き物理の特技のid（String）
+#     target: 相手のside/id（Dictionary）
+#     roll_value: 会心の判定に使う値。付与の確率には影響しません（float）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: ok=trueとapply_chance、または計算できない場合のok=false・reason（Dictionary）]
+# }
+func preview_status_physical(
+	ticket: Dictionary, skill_id: String, target: Dictionary, roll_value: float, variance: float
+) -> Dictionary:
+	if _status_physical == null:
+		return {"ok": false, "reason": "not_initialized"}
+	var request := {
+		"ticket": ticket,
+		"target": target,
+		"skill_id": skill_id,
+		"critical_roll": roll_value,
+		"variance": variance,
+	}
+	return _status_physical.preview_status(request)
+
+
+# {
 #   責務: [resolve_status_skill: 状態だけを付ける特技の検証・MP消費・付与を担当行動へ委譲します]
 #   処理: [1: 状態付き開始で構築した行動へ要求を渡し、未構築ならnot_initializedを返します]
 #   引数: [request: ticket・敵target・skill_id・status_rollを持つ要求（Variant）]

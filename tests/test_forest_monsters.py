@@ -21,13 +21,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 DESIGN_PATH = ROOT / "docs" / "森の新しいモンスター設計.md"
-SPECIES_IDS = ("kokedama", "hane_nezumi", "hidaneko")
+SPECIES_IDS = ("kokedama", "hane_nezumi", "hidaneko", "kusakaburi", "tsunomame")
 STAT_KEYS = ("attack", "defense", "speed", "magic", "hp", "mp")
-ELEMENT_IDS_BY_NAME = {"火": "fire", "水": "water", "土": "earth", "雷": "thunder", "風": "wind"}
+ELEMENT_IDS_BY_NAME = {"火": "fire", "水": "water", "土": "earth", "雷": "thunder", "風": "wind", "氷": "ice"}
 PLUS_STATS = {
     "kokedama": {"hp", "defense"},
     "hane_nezumi": {"speed", "attack"},
     "hidaneko": {"attack", "magic"},
+    "kusakaburi": {"hp", "magic"},
+    "tsunomame": {"attack", "speed"},
 }
 AI_PROFILES = ("normal", "support", "trickster", "dice", "maru", "kadoka")
 
@@ -77,8 +79,8 @@ def design_tables():
 #   戻り値: [result: 行の一覧（list[list[str]]）]
 # }
 def design_rows(heading):
-    tables = design_tables()[heading]
-    return tables[0][1:]
+    # 追加の2種のように、同じ見出しに表が複数ある場合は、すべての表の本体を順に返します。
+    return [row for table in design_tables()[heading] for row in table[1:]]
 
 
 # {
@@ -277,7 +279,7 @@ def test_monster_book_labels_cover_new_families_and_elements():
     text = (ROOT / "gdscript" / "ui" / "monster_book_view.gd").read_text(encoding="utf-8")
     for key, label in (("plant", "植物"), ("beast", "動物"), ("fire", "炎")):
         assert f'"{key}": "{label}"' in text
-    for key, label in (("water", "水"), ("earth", "土"), ("thunder", "雷"), ("wind", "風")):
+    for key, label in (("water", "水"), ("earth", "土"), ("thunder", "雷"), ("wind", "風"), ("ice", "氷")):
         assert f'"{key}": "{label}"' in text
 
 

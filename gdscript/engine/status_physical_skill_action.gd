@@ -134,6 +134,30 @@ func preview(request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [preview_status: 付与付き物理を今使った場合に、相手へ状態が付く見込み（付く確率）を、資源・予約・乱数を変えずに返します]
+#   処理: [
+#     1: resolveと同じ検査と数値計算（_validate）を、判定値0.0の読取り専用の要求で呼びます。付く確率は判定値に依存しません
+#     2: 物理ダメージで相手が倒れる時・ダメージがない時は、確率0として返します（付与の実行条件と同じ）
+#   ]
+#   引数: [
+#     request: ticket・target・skill_id・critical_roll・varianceを持つ行動要求。status_rollは含めません（Variant）
+#   ]
+#   戻り値: [result: ok=trueとapply_chance、または計算できない場合のok=false・reason（Dictionary）]
+# }
+func preview_status(request: Variant) -> Dictionary:
+	if not request is Dictionary:
+		return _reject("invalid_status_physical_request")
+	# 判定値は確率の計算に使わないため、読取り専用の仮の値を入れて検査の形を揃えます。乱数は引きません。
+	var probed: Dictionary = request.duplicate()
+	probed["status_roll"] = 0.0
+	var checked := _validate(probed)
+	if not checked["ok"]:
+		return checked
+	var status: Dictionary = checked["numbers"]["status"]
+	return {"ok": true, "apply_chance": float(status["apply_chance"])}
+
+
+# {
 #   責務: [_validate: 厳密な行動要求を最新の専用検査へ渡し、状態補正と統合予測が成功した場合だけ実行準備を返します]
 #   処理: [1: 必須/任意キーを検証し、最新予約・習得・資源・状態から純粋予測へ委譲します]
 #   引数: [request: 明示乱数を含む付与付き物理の行動要求（Variant）]

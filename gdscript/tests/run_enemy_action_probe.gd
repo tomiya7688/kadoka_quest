@@ -10,6 +10,7 @@ extends SceneTree
 
 const SessionApplication = preload("res://application/battle_session_application.gd")
 const EnemyAction = preload("res://application/enemy_action.gd")
+const AttackNumbers = preload("res://engine/attack_numbers.gd")
 const Repository = preload("res://data/content_repository.gd")
 const MAX_COMMANDS := 200
 const AI_BODY_BASH := {"schema_version": 1, "action_preferences": {"body_bash": 5.0}}
@@ -21,6 +22,7 @@ const AI_ICE := {"schema_version": 1, "action_preferences": {"ice_shard": 5.0}}
 const AI_FIRE := {"schema_version": 1, "action_preferences": {"fireball": 5.0}}
 const AI_DRAIN := {"schema_version": 1, "action_preferences": {"possess": 5.0}}
 const AI_BUFFS := {"schema_version": 1, "action_preferences": {"piora": 5.0, "focus": 5.0}}
+const AI_PARALYSIS := {"schema_version": 1, "action_preferences": {"paralysis_needle": 5.0}}
 
 var failures: PackedStringArray = []
 var _roll := 0.5
@@ -64,6 +66,7 @@ func _run() -> void:
 	await _check_rejection_falls_back()
 	await _check_unlisted_skill_halts()
 	await _check_defeat_after_skill()
+	_check_status_physical_candidate()
 	var result := {"ok": failures.is_empty(), "failures": failures}
 	print("KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(result)))
 	quit(0 if failures.is_empty() else 1)
@@ -745,3 +748,80 @@ func _check_defend_once_per_battle() -> void:
 	_check(first_defends <= 1, "1戦闘でぼうぎょは1度まで（1戦目 %d 回）" % first_defends)
 	_check(second_defends <= 1, "次の戦闘でもぼうぎょは1度まで（2戦目 %d 回）" % second_defends)
 	_check(first_defends == 0 or second_defends >= 1, "次の戦闘でまたぼうぎょを使える（1戦目 %d、2戦目 %d）" % [first_defends, second_defends])
+
+
+# {
+#   責務: [_session_with_paralysis: 味方の状態を指定して、まひの有無を揃えた戦闘Sessionを作ります]
+#   処理: [1: 味方a1の状態にまひを一件入れるかを選び、状態付きの開始で戦闘を開始します]
+#   引数: [
+#     ally_species: 味方の種族id（String）
+#     ally_level: 味方のレベル（int）
+#     enemy_species: 敵の種族id（String）
+#     enemy_level: 敵のレベル（int）
+#     paralysed: 味方が最初からまひならtrue（bool）
+#   ]
+#   戻り値: [result: 開始済みのbattle_session_application（RefCounted）]
+# }
+func _session_with_paralysis(
+	ally_species: String, ally_level: int, enemy_species: String, enemy_level: int, paralysed: bool
+) -> RefCounted:
+	var application = SessionApplication.new(_repository())
+	var order := [{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
+	var ally_statuses: Array = [{"id": "paralysis", "display_name": "まひ", "removable": true}] if paralysed else []
+	var statuses := {"allies": {"a1": ally_statuses}, "enemies": {"e1": []}}
+	var started: Dictionary = application.start_with_statuses(
+		[_record("a1", "みかた", ally_species, ally_level)], [_record("e1", "てき", enemy_species, enemy_level)], order, statuses
+	)
+	_check(started["ok"], "状態付きのSessionを開始できる: " + str(started.get("reason", "")))
+	return application
+
+
+# {
+#   責務: [_paralysis_is_weaker: しびれ針の見込みダメージが、こうげきより小さい前提を確かめます]
+#   処理: [1: 提示中の予約と味方a1で、しびれ針とこうげきの見込みダメージを読み取りだけで求めて比べます]
+#   引数: [
+#     session: 開始済みのSession（RefCounted）
+#     ticket: 敵の行動予約（Dictionary）
+#   ]
+#   戻り値: [result: しびれ針の見込みが、こうげきより小さければtrue（bool）]
+# }
+func _paralysis_is_weaker(session: RefCounted, ticket: Dictionary) -> bool:
+	var offered := {"round": ticket.get("round"), "slot": ticket.get("slot"), "actor": ticket["actor"]}
+	var target := {"side": "allies", "id": "a1"}
+	var variance := lerpf(AttackNumbers.VARIANCE_MIN, AttackNumbers.VARIANCE_MAX, 0.5)
+	var attack: Dictionary = session.preview_damage(offered, "attack", "attack", target, 0.5, variance)
+	var paralysis: Dictionary = session.preview_damage(offered, "paralysis_needle", "status_physical", target, 0.5, variance)
+	return attack["ok"] and paralysis["ok"] and int(paralysis["damage"]) < int(attack["damage"])
+
+
+# {
+#   責務: [_check_status_physical_candidate: 状態も付ける物理（しびれ針）が、付けられる相手にだけ見込みが小さくても残ることを確認します]
+#   処理: [
+#     1: 付けられる相手には、見込みが小さくてもしびれ針を選ぶことを確認します
+#     2: 既にまひの相手と、まひが効かない相手（精神と毒と出血に加えてまひも無効のゴースト）には、しびれ針を選ばないことを確認します
+#     3: MPが足りない時は、付けられる相手でもしびれ針を選ばないことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_status_physical_candidate() -> void:
+	var open := _session_with_paralysis("slime", 5, "slime", 10, false)
+	var open_ticket := _enemy_ticket(open)
+	_check(_paralysis_is_weaker(open, open_ticket), "前提: しびれ針の見込みはこうげきより小さい")
+	var open_state: Dictionary = open.snapshot()
+	var chosen := _pick(open, open_ticket, open_state, AI_PARALYSIS, 0.1)
+	_check(chosen == "paralysis_needle", "付けられる相手には見込みが小さくてもしびれ針を選ぶ: " + chosen)
+	var paralysed := _session_with_paralysis("slime", 5, "slime", 10, true)
+	var paralysed_ticket := _enemy_ticket(paralysed)
+	_check(_paralysis_is_weaker(paralysed, paralysed_ticket), "前提: まひの相手でもしびれ針の見込みはこうげきより小さい")
+	var paralysed_pick := _pick(paralysed, paralysed_ticket, paralysed.snapshot(), AI_PARALYSIS, 0.1)
+	_check(paralysed_pick == "attack", "既にまひの相手にはしびれ針を選ばない: " + paralysed_pick)
+	var immune := _session_with_paralysis("ghost", 5, "slime", 10, false)
+	var immune_ticket := _enemy_ticket(immune)
+	_check(_paralysis_is_weaker(immune, immune_ticket), "前提: まひが効かない相手でもしびれ針の見込みはこうげきより小さい")
+	var immune_pick := _pick(immune, immune_ticket, immune.snapshot(), AI_PARALYSIS, 0.1)
+	_check(immune_pick == "attack", "まひが効かない相手にはしびれ針を選ばない: " + immune_pick)
+	var no_mp: Dictionary = open_state.duplicate(true)
+	_enemy(no_mp)["mp"] = 0
+	var no_mp_pick := _pick(open, open_ticket, no_mp, AI_PARALYSIS, 0.1)
+	_check(no_mp_pick == "attack", "MPが足りなければしびれ針を選ばない: " + no_mp_pick)

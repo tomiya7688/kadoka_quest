@@ -264,12 +264,12 @@ func _run_screen() -> void:
 	await process_frame
 	_check(shop_view.visible, "店のイベントで店の画面が開く")
 	_check(field.status.text == shop_event.get("text"), "開いた時は案内文を出す")
-	_check(shop_view.item_list.item_count == 19, "買う一覧は買値のある19種類: %d" % shop_view.item_list.item_count)
-	# しびれとり草と止血草は、まひと出血の敵がまだいないため店に並べない。
+	_check(shop_view.item_list.item_count == 20, "買う一覧は買値のある20種類: %d" % shop_view.item_list.item_count)
+	# しびれとり草は店に並べる（くさかぶりが落とす）。止血草は、出血の敵がまだいないため店に並べない。
 	var listed_texts: String = ""
 	for index in shop_view.item_list.item_count:
 		listed_texts += shop_view.item_list.get_item_text(index) + "\n"
-	_check(not listed_texts.contains("しびれとり草") and not listed_texts.contains("止血草"), "しびれとり草と止血草は店に並ばない")
+	_check(listed_texts.contains("しびれとり草") and not listed_texts.contains("止血草"), "しびれとり草は店に並び、止血草は並ばない")
 	_check(shop_view.gold_label.text == "所持金: 20ゴールド", "所持金を表示する: " + shop_view.gold_label.text)
 	# 開いている間は、歩くキーを押しても探索位置が変わらない。
 	var start := Vector2i(field.session.x, field.session.y)
@@ -287,7 +287,7 @@ func _run_screen() -> void:
 	var after_buy: Dictionary = _inventory().load_items()
 	_check(after_buy["gold"] == 12 and after_buy["items"]["apple"] == 1, "キーで買うと所持金とりんごが変わる")
 	_check(shop_view.result_note.text.contains("りんごを買いました"), "買った結果を表示する: " + shop_view.result_note.text)
-	_check(shop_view.item_list.item_count == 19, "買った後も買う一覧は変わらない")
+	_check(shop_view.item_list.item_count == 20, "買った後も買う一覧は変わらない")
 	# 売る: Shift+Tabで切替へ戻り、Enterで売るモードにし、りんごを1個売る。
 	await _tap(KEY_TAB, true)
 	await _tap(KEY_ENTER)

@@ -337,6 +337,54 @@ SPECIES = {
         "scoutable": True,
         "xp_curve": "normal",
     },
+    "kusakaburi": {
+        "name": "くさかぶり",
+        "description": "頭に草を生やし、土から顔だけ出した植物の敵で、しびれ針で仲間の動きを鈍らせる。",
+        "family": "plant",
+        "color": "#558B2F",
+        "symbol": "G",
+        "base": [12, 10, 9, 10, 34, 24],
+        "final": [240, 250, 220, 250, 620, 440],
+        "ai": "trickster",
+        "skills": [
+            (1, "attack"),
+            (5, "paralysis_needle"),
+            (9, "defend"),
+            (12, "sleep_powder"),
+            (18, "small_heal"),
+            (28, "heavy_strike"),
+        ],
+        "resistances": {"fire": "weak", "water": "strong"},
+        "field_ai_weights": {"random": 15, "chase": 15, "idle": 70},
+        "focus": ("hp", "magic"),
+        "plus_skill": "paralysis_needle",
+        "scoutable": True,
+        "xp_curve": "normal",
+    },
+    "tsunomame": {
+        "name": "つのまめ",
+        "description": "豆の体に角が1本ある植物の敵で、力をためてから前のめりに突進してくる。",
+        "family": "plant",
+        "color": "#9CCC65",
+        "symbol": "T",
+        "base": [13, 7, 11, 6, 25, 16],
+        "final": [300, 190, 270, 150, 480, 300],
+        "ai": "normal",
+        "skills": [
+            (1, "attack"),
+            (3, "focus"),
+            (5, "body_bash"),
+            (14, "roll"),
+            (20, "heavy_strike"),
+            (30, "baishiru"),
+        ],
+        "resistances": {"ice": "weak", "earth": "strong"},
+        "field_ai_weights": {"random": 30, "chase": 65, "idle": 5},
+        "focus": ("attack", "speed"),
+        "plus_skill": "body_bash",
+        "scoutable": True,
+        "xp_curve": "normal",
+    },
 }
 
 
@@ -783,6 +831,7 @@ def make_starting_forest() -> dict:
             {"species_id": "ghost", "weight": 23, "min_level": 3, "max_level": 6},
             {"species_id": "kokedama", "weight": 30, "min_level": 2, "max_level": 5},
             {"species_id": "hane_nezumi", "weight": 25, "min_level": 3, "max_level": 6},
+            {"species_id": "tsunomame", "weight": 20, "min_level": 3, "max_level": 6},
         ],
         "events": [
             {
@@ -906,6 +955,8 @@ def make_fresh_forest() -> dict:
             {"species_id": "kokedama", "weight": 20, "min_level": 5, "max_level": 9},
             {"species_id": "hane_nezumi", "weight": 25, "min_level": 6, "max_level": 9},
             {"species_id": "hidaneko", "weight": 30, "min_level": 6, "max_level": 10},
+            {"species_id": "tsunomame", "weight": 20, "min_level": 6, "max_level": 9},
+            {"species_id": "kusakaburi", "weight": 25, "min_level": 7, "max_level": 10},
         ],
         "events": [
             {

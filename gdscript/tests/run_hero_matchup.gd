@@ -3,7 +3,8 @@
 #   フィールド: []
 # }
 extends SceneTree
-## 使い方: KADOKA_CONTENT_ROOT=<worktree> godot --headless --path gdscript --script res://tests/run_hero_matchup.gd -- --hero=hero --spec=kokedama:2,5,9 --battles=100 --seed=1 --max-rounds=80
+## 使い方: KADOKA_CONTENT_ROOT=<worktree> godot --headless --path gdscript --script res://tests/run_hero_matchup.gd -- --hero=hero --spec=kokedama:2,5,9 --battles=100 --seed=1 --max-rounds=80 [--enemy=legacy|attack|skills]
+## --enemy: legacy（既定）は従来の分析の選び方、attackは敵が通常攻撃だけ、skillsは戦闘画面と同じ選び方（EnemyAction）で特技も使います。
 
 const Analysis = preload("res://application/balance_analysis.gd")
 const RESULT_PREFIX := "KADOKA_HERO_MATCHUP_RESULT="
@@ -30,7 +31,7 @@ func _initialize() -> void:
 #   戻り値: [result: なし（void）]
 # }
 func _run() -> void:
-	var options := {"hero": "hero", "specs": [], "battles": 100, "seed": 1, "max_rounds": 80}
+	var options := {"hero": "hero", "specs": [], "battles": 100, "seed": 1, "max_rounds": 80, "enemy": "legacy"}
 	for argument in OS.get_cmdline_user_args():
 		if not argument.begins_with("--") or not argument.contains("="):
 			printerr("不正な引数: " + argument)
@@ -54,6 +55,12 @@ func _run() -> void:
 					return
 				levels.append(int(text))
 			options["specs"].append({"species": parts[0], "levels": levels})
+		elif name == "enemy":
+			if value not in ["legacy", "attack", "skills"]:
+				printerr("--enemyはlegacy・attack・skillsのどれかです: " + value)
+				quit(2)
+				return
+			options["enemy"] = value
 		elif name in ["battles", "seed", "max-rounds"]:
 			if not value.is_valid_int() or int(value) < 1:
 				printerr("正の整数を指定してください: " + argument)
@@ -70,6 +77,8 @@ func _run() -> void:
 		quit(2)
 		return
 	var analysis := Analysis.new(root)
+	var choices := {"legacy": "python", "attack": "attack_only", "skills": "production"}
+	analysis.set_enemy_choice(choices[options["enemy"]])
 	var prepared: Dictionary = analysis.prepare_measure()
 	if not prepared["ok"]:
 		printerr("種族定義を読めません: " + str(prepared.get("reason", "unknown")))
@@ -113,6 +122,7 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 	var failed := 0
 	var hp_sum := 0.0
 	var rounds_sum := 0
+	var uses := {}
 	for index in options["battles"]:
 		var battle_seed: int = options["seed"] * 1000003 + level * 1009 + index
 		var outcome: Dictionary = analysis.measure_fight(hero, species_id, level, battle_seed, options["max_rounds"])
@@ -127,6 +137,9 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 			losses += 1
 		hp_sum += float(outcome["left_hp_ratio"])
 		rounds_sum += int(outcome["rounds"])
+		var fought_uses: Dictionary = analysis.last_enemy_uses()
+		for skill_id: String in fought_uses:
+			uses[skill_id] = int(uses.get(skill_id, 0)) + int(fought_uses[skill_id])
 	var counted: int = int(options["battles"]) - failed
 	return {
 		"species": species_id,
@@ -139,4 +152,5 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 		"win_rate": float(wins) / counted if counted > 0 else 0.0,
 		"hero_hp_ratio_avg": hp_sum / counted if counted > 0 else 0.0,
 		"rounds_avg": float(rounds_sum) / counted if counted > 0 else 0.0,
+		"enemy_uses": uses,
 	}

@@ -73,7 +73,7 @@ def test_early_maps_never_offer_metal_slime(map_id, story_complete):
 @pytest.mark.parametrize(
     "map_id,expected",
     [
-        ("greenwood", [("slime", 72, 2, 5), ("ghost", 23, 3, 6), ("kokedama", 30, 2, 5), ("hane_nezumi", 25, 3, 6)]),
+        ("greenwood", [("slime", 72, 2, 5), ("ghost", 23, 3, 6), ("kokedama", 30, 2, 5), ("hane_nezumi", 25, 3, 6), ("tsunomame", 20, 3, 6)]),
         (
             "fresh_forest",
             [
@@ -82,6 +82,8 @@ def test_early_maps_never_offer_metal_slime(map_id, story_complete):
                 ("kokedama", 20, 5, 9),
                 ("hane_nezumi", 25, 6, 9),
                 ("hidaneko", 30, 6, 10),
+                ("tsunomame", 20, 6, 9),
+                ("kusakaburi", 25, 7, 10),
             ],
         ),
     ],
@@ -104,8 +106,8 @@ def test_ordinary_enemy_weights_and_levels_are_preserved(map_id, expected):
 @pytest.mark.parametrize(
     "map_id,expected_species",
     [
-        ("greenwood", {"slime", "ghost", "kokedama", "hane_nezumi"}),
-        ("fresh_forest", {"slime", "ghost", "kokedama", "hane_nezumi", "hidaneko"}),
+        ("greenwood", {"slime", "ghost", "kokedama", "hane_nezumi", "tsunomame"}),
+        ("fresh_forest", {"slime", "ghost", "kokedama", "hane_nezumi", "hidaneko", "tsunomame", "kusakaburi"}),
     ],
 )
 def test_repeated_field_population_contains_no_metal_slime(map_id, expected_species):
