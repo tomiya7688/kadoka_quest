@@ -251,7 +251,7 @@ class MountainLayoutTests(unittest.TestCase):
         base = reachable(MOUNTAIN, ENTRANCE)
         dead_ends = []
         for x, y in sorted(base):
-            if (x, y) in SAFE_POCKETS or (x, y) in SUMMIT_POCKET or (x, y) == (15, 35):
+            if (x, y) in SAFE_POCKETS or (x, y) in SUMMIT_POCKET or (x, y) in ((15, 35), (0, 18)):
                 continue
             open_sides = sum(1 for dx, dy in DIRECTIONS if (x + dx, y + dy) in base)
             if open_sides <= 1:

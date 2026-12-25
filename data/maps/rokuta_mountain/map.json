@@ -623,10 +623,10 @@
       "wall"
     ],
     [
-      "wall",
-      "wall",
-      "wall",
-      "forest",
+      "path",
+      "path",
+      "path",
+      "path",
       "path",
       "path",
       "path",
@@ -1304,6 +1304,18 @@
         "once": true,
         "text": "上やくそうを1個手に入れた。",
         "claimed_text": "宝箱は空っぽだ。"
+      }
+    },
+    {
+      "id": "to_kazami_hill",
+      "x": 0,
+      "y": 18,
+      "type": "transition",
+      "activation": "step",
+      "target": {
+        "map_id": "kazami_hill",
+        "x": 22,
+        "y": 9
       }
     }
   ]

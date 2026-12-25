@@ -10,6 +10,7 @@ extends SceneTree
 const FIELD_SCENE := "res://scenes/field.tscn"
 const FieldMarker = preload("res://engine/field_marker.gd")
 const MarkerRepository = preload("res://data/marker_repository.gd")
+const FieldView = preload("res://ui/field_view.gd")
 const ContentRepository = preload("res://data/content_repository.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Inventory = preload("res://application/inventory.gd")
@@ -300,9 +301,14 @@ func _run_marker_data(content: String, textures: Dictionary) -> void:
 		"ledger",
 		"terminal",
 		"unknown",
+		"bench",
 	]:
 		var texture: Variant = textures.get(name)
 		_check(texture is ImageTexture and texture.get_width() == 16 and texture.get_height() == 16, "16×16の画像: " + name)
+	var big_tree: Variant = textures.get("big_tree")
+	_check(big_tree is ImageTexture and big_tree.get_width() == 48 and big_tree.get_height() == 48, "48×48の大きな木の画像")
+	_run_big_sizes()
+	_run_big_pieces()
 
 	var good := _document({"a": _sprite("k")})
 	_check(MarkerRepository.build(good).has("a"), "正しい文書は読める")
@@ -357,6 +363,66 @@ func _run_marker_data(content: String, textures: Dictionary) -> void:
 
 
 # {
+#   責務: [_run_big_sizes: 絵の大きさの検査で、16×16と48×48だけを読み、他の正方形や横長・縦長を拒否することを確かめます]
+#   処理: [
+#     1: 48×48の絵を読み、画像の大きさが48×48であることを確かめます
+#     2: 8、32、47、64の正方形と、48×16の横長、16×48の縦長を拒否することを確かめます
+#     3: 48行のうち1行だけ47文字の絵を拒否することを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _run_big_sizes() -> void:
+	var big := MarkerRepository.build(_document({"a": _sprite("k", 48)}))
+	_check(big.has("a"), "48×48の絵は読める")
+	if big.has("a"):
+		_check(big["a"].get_width() == 48 and big["a"].get_height() == 48, "48×48の絵は48×48の画像になる")
+	for size: int in [8, 32, 47, 64]:
+		_check(MarkerRepository.build(_document({"a": _sprite("k", size)})).is_empty(), "%d×%dは拒否する" % [size, size])
+	var wide: Array = []
+	for row in 16:
+		wide.append("k".repeat(48))
+	_check(MarkerRepository.build(_document({"a": wide})).is_empty(), "48×16の横長は拒否する")
+	var tall: Array = []
+	for row in 48:
+		tall.append("k".repeat(16))
+	_check(MarkerRepository.build(_document({"a": tall})).is_empty(), "16×48の縦長は拒否する")
+	var short_row := _sprite("k", 48)
+	short_row[5] = "k".repeat(47)
+	_check(MarkerRepository.build(_document({"a": short_row})).is_empty(), "48行のうち1行が47文字なら拒否する")
+
+
+# {
+#   責務: [_run_big_pieces: 目印の描く矩形と層を、静的関数で確かめます。前後の順、3×3マスの位置、画面外の判定を含みます]
+#   処理: [
+#     1: 木のイベント（11,9）を、カメラ（9,6）・画面960×448で描く矩形と層を確かめます
+#     2: 16×16は1マスで後ろの層になることを確かめます
+#     3: 絵全体が画面の外なら描かず、一部でも見えれば描くことを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _run_big_pieces() -> void:
+	var view := Vector2(960, 448)
+	var big: Array = FieldView.marker_pieces(Vector2(48, 48), Vector2i(11, 9), Vector2i(9, 6), view)
+	_check(big.size() == 2, "48×48は前後の2つに分ける")
+	if big.size() == 2:
+		var front: Dictionary = big[0]
+		var back: Dictionary = big[1]
+		_check(front["layer"] == "front" and front["src"] == Rect2(0, 0, 48, 32), "上の32行は前の層")
+		_check(front["dest"] == Rect2(64, 64, 192, 128), "上の2段は3×2マスに描く: %s" % front["dest"])
+		_check(back["layer"] == "back" and back["src"] == Rect2(0, 32, 48, 16), "下の16行は後ろの層")
+		_check(back["dest"] == Rect2(64, 192, 192, 64), "下の段は中央がイベントのマス: %s" % back["dest"])
+	var small: Array = FieldView.marker_pieces(Vector2(16, 16), Vector2i(3, 2), Vector2i(0, 0), view)
+	_check(small.size() == 1 and small[0]["layer"] == "back", "16×16は1つの後ろの描画")
+	_check(small.size() == 1 and small[0]["dest"] == Rect2(192, 128, 64, 64), "16×16は従来どおり1マス")
+	_check(FieldView.marker_pieces(Vector2(48, 48), Vector2i(40, 9), Vector2i(9, 6), view).is_empty(), "絵全体が右の画面外なら描かない")
+	_check(FieldView.marker_pieces(Vector2(48, 48), Vector2i(5, 1), Vector2i(0, 3), view).is_empty(), "絵全体が上の画面外なら描かない")
+	var edge: Array = FieldView.marker_pieces(Vector2(48, 48), Vector2i(0, 5), Vector2i(0, 0), view)
+	_check(edge.size() == 2, "左の端で一部だけ見えても描く（絵全体で判定）")
+
+
+# {
 #   責務: [_document: 検査用の絵の文書を作ります]
 #   処理: [1: schema_version・palette（kは黒）・絵の辞書を組み立てます]
 #   引数: [sprites: 絵の辞書（Dictionary）]
@@ -367,15 +433,18 @@ func _document(sprites: Dictionary) -> Dictionary:
 
 
 # {
-#   責務: [_sprite: 1文字を16行×16列で埋めた絵を作ります]
-#   処理: [1: 指定の1文字を16行並べて返します]
-#   引数: [ch: 埋める1文字（String）]
-#   戻り値: [result: 16行の文字列の配列（Array）]
+#   責務: [_sprite: 1文字を size行×size列で埋めた絵を作ります（既定は16×16）]
+#   処理: [1: 指定の1文字を size 行並べ、各行を size 文字にして返します]
+#   引数: [
+#     ch: 埋める1文字（String）
+#     size: 絵の一辺（int）。既定は16
+#   ]
+#   戻り値: [result: size行の文字列の配列（Array）]
 # }
-func _sprite(ch: String) -> Array:
+func _sprite(ch: String, size: int = 16) -> Array:
 	var rows: Array = []
-	for row in 16:
-		rows.append(ch.repeat(16))
+	for row in size:
+		rows.append(ch.repeat(size))
 	return rows
 
 
