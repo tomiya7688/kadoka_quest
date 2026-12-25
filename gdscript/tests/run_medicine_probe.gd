@@ -1,5 +1,5 @@
 # {
-#   責務: [run_medicine_probe: 薬6種の定義・回復量・検証・店での購入と保存を実Godotで検査します]
+#   責務: [run_medicine_probe: 薬11種の定義・回復量・検証・店での購入と保存を実Godotで検査します]
 #   フィールド: [failures: 失敗した期待動作の説明の一覧]
 # }
 extends SceneTree
@@ -51,7 +51,7 @@ func _run() -> void:
 # {
 #   責務: [_check_full: 実データの薬の定義・回復量・検証・購入から保存までを検査します]
 #   処理: [
-#     1: 読込結果のIDが果物5種と薬6種の11件で、薬の割合が設計どおりか確かめます
+#     1: 読込結果のIDが果物5種と薬11種の16件で、薬の割合が設計どおりか確かめます
 #     2: 回復量（端数・上限・最低1）と、検証の拒否を確かめます
 #     3: 店で買った薬を保存し、読み直しても数が残ることを確かめます
 #   ]
@@ -73,6 +73,7 @@ func _check_full(root: String, loaded: Dictionary, save_root: String) -> void:
 		(
 			ids
 			== [
+				"antidote_herb",
 				"apple",
 				"herb",
 				"herb_plus",
@@ -80,13 +81,17 @@ func _check_full(root: String, loaded: Dictionary, save_root: String) -> void:
 				"magic_drop",
 				"magic_water",
 				"miracle_water",
+				"numb_herb",
 				"orange",
 				"orange_bundle",
+				"panacea",
 				"pear",
 				"persimmon",
+				"styptic_herb",
+				"wake_herb",
 			]
 		),
-		"果物5種と薬6種の11件を読めること"
+		"果物5種と薬11種の16件を読めること"
 	)
 	var expected := {
 		"herb": [0.35, 0.0],

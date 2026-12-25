@@ -62,6 +62,43 @@ func apply(ticket: Dictionary, target: Variant, request: Variant, can_act: bool)
 
 
 # {
+#   責務: [cure_many: 取得済み予約で、同陣営の生存対象の指定した状態を全て治療し、予約一回として記録します]
+#   処理: [
+#     1: 対象・行動可否と、同種の使用済み記録を確認します
+#     2: 指定IDごとに、解除できる状態が無くなるまで確率1・判定0で一件ずつ治します
+#     3: 一件でも治った時だけ、予約を治療済みとして記録します。一件も治らなければ状態は変えません
+#   ]
+#   引数: [
+#     ticket: Sessionが検証済みの取得済み行動票（Dictionary）
+#     target: 同陣営の治療対象を指定するside/id（Variant）
+#     status_ids: 治す状態IDの配列。呼出し側が治療対象として検証済みのものだけを渡します（Array）
+#     can_act: Sessionが最新の行動者/両陣営の生存から計算した可否（bool）
+#   ]
+#   戻り値: [result: ok=trueと治った状態の表示名cured（Array）、または理由付き拒否（Dictionary）]
+# }
+func cure_many(ticket: Dictionary, target: Variant, status_ids: Array, can_act: bool) -> Dictionary:
+	var checked := _check_target("cure", ticket["actor"], target, can_act)
+	if not checked["ok"]:
+		return checked
+	if ticket == _last_tickets["cure"]:
+		return _failure("status_cure_already_applied")
+	var cured: Array = []
+	for status_id: Variant in status_ids:
+		# 同じ状態が重なっている場合も、解除できる候補が無くなるまで治します。
+		while true:
+			var result: Dictionary = _statuses.cure(target, {"cure_chance": 1.0, "roll": 0.0, "status_id": status_id})
+			if not result["ok"]:
+				return result
+			if not result["cured"]:
+				break
+			cured.append(str(result["cured_name"]))
+	if cured.is_empty():
+		return _failure("status_cure_not_found")
+	_last_tickets["cure"] = ticket.duplicate(true)
+	return {"ok": true, "cured": cured}
+
+
+# {
 #   責務: [_update: 対象検査後に最新一覧を更新し、正常な不成立を含む一回判定を種類別に記録します]
 #   処理: [
 #     1: 状態設定・対象・最新生存・同種類の使用済み予約を確認します

@@ -8,6 +8,11 @@ extends RefCounted
 const FRUITS_PATH := "data/items/fruits.json"
 # 薬の定義ファイル名です。fruits.jsonと同じフォルダに置き、load_fileが一緒に読みます。
 const MEDICINES_FILE := "medicines.json"
+# 薬の cures に書ける状態IDです。戦闘で治す対象の状態と一致させます。
+const CURE_IDS := ["poison", "sleep", "paralysis", "bleeding"]
+# 治す状態IDの表示名です。状態に表示名が無い時（IDのまま届いた時）の日本語名に使います。
+const STATUS_NAMES := {"poison": "毒", "sleep": "眠り", "paralysis": "まひ", "bleeding": "出血"}
+const CureContract = preload("res://engine/status_cure_contract.gd")
 
 
 # {
@@ -54,8 +59,9 @@ static func validate(document: Dictionary) -> Dictionary:
 #   責務: [validate_medicines: 薬カタログ文書を検査し、アイテムIDごとの定義を果物と同じ形で返します]
 #   処理: [
 #     1: schema_versionが1で、itemsが空でない辞書であることを確認します
-#     2: 各薬のname、hp_rate・mp_rate（0〜1の有限値）、両方が0でないことを確認します
-#     3: hp_rateをheal_rate、mp_rateをmp_rate、favoritesを空辞書にして返します
+#     2: 各薬のname、hp_rate・mp_rate（0〜1の有限値）を確認します
+#     3: 任意のcures（CURE_IDSの重複なし非空配列）を確認します。curesが無い薬は、HPとMPの両方が0なら拒否します
+#     4: hp_rateをheal_rate、mp_rateをmp_rate、favoritesを空辞書にして返します。curesがあれば、それも返します
 #   ]
 #   引数: [document: medicines.jsonの内容（Dictionary）]
 #   戻り値: [result: 成功時はokとitems、不正時はokとerrorとmessage（Dictionary）]
@@ -79,9 +85,21 @@ static func validate_medicines(document: Dictionary) -> Dictionary:
 		var mp_rate: Variant = entry.get("mp_rate")
 		if not _is_rate(hp_rate) or not _is_rate(mp_rate):
 			return _failure("invalid_medicine_rate", "回復割合は0から1の数にしてください: " + item_id)
-		if float(hp_rate) == 0.0 and float(mp_rate) == 0.0:
-			return _failure("empty_medicine_rate", "HPとMPの両方が0の薬は作れません: " + item_id)
+		var cures: Array = []
+		if entry.has("cures"):
+			var raw_cures: Variant = entry["cures"]
+			if not raw_cures is Array or raw_cures.is_empty():
+				return _failure("invalid_medicine_cures", "治せる状態の指定が不正です: " + item_id)
+			for cure: Variant in raw_cures:
+				if not cure is String or not cure in CURE_IDS or cure in cures:
+					return _failure("invalid_medicine_cures", "治せる状態の指定が不正です: " + item_id)
+				cures.append(cure)
+		# 治す状態がある薬は、HPとMPを増やさなくても有効です。
+		if float(hp_rate) == 0.0 and float(mp_rate) == 0.0 and cures.is_empty():
+			return _failure("empty_medicine_rate", "HPとMPの両方が0で治す状態もない薬は作れません: " + item_id)
 		result[item_id] = {"name": name, "heal_rate": float(hp_rate), "mp_rate": float(mp_rate), "favorites": {}}
+		if not cures.is_empty():
+			result[item_id]["cures"] = cures
 	return {"ok": true, "items": result}
 
 
@@ -165,6 +183,67 @@ static func mp_rate_for(catalog: Dictionary, item_id: String) -> float:
 	if not entry is Dictionary:
 		return 0.0
 	return float(entry.get("mp_rate", 0.0))
+
+
+# {
+#   責務: [cures_for: 道具が治せる状態IDの配列を、定義の順のまま返します]
+#   処理: [
+#     1: 定義がなければ空配列を返します
+#     2: 定義のcures（無ければ空）の複製を返します
+#   ]
+#   引数: [
+#     catalog: itemsの辞書（Dictionary）
+#     item_id: 道具のID（String）
+#   ]
+#   戻り値: [result: 治せる状態IDの配列（Array）。治す状態が無ければ空]
+# }
+static func cures_for(catalog: Dictionary, item_id: String) -> Array:
+	var entry: Variant = catalog.get(item_id)
+	if not entry is Dictionary:
+		return []
+	var cures: Array = entry.get("cures", [])
+	return cures.duplicate()
+
+
+# {
+#   責務: [cure_targets: 道具が治せる状態のうち、対象の状態一覧に解除できるものがあるIDだけを定義の順に返します]
+#   処理: [
+#     1: 道具の治せる状態IDを順に見ます
+#     2: 対象の状態一覧で解除可能な候補があるIDだけを残します。一覧が不正なら候補なしとして扱います
+#   ]
+#   引数: [
+#     catalog: itemsの辞書（Dictionary）
+#     item_id: 道具のID（String）
+#     effects: 対象の状態一覧（Array）
+#   ]
+#   戻り値: [result: 治せる状態IDの配列（Array）。無ければ空]
+# }
+static func cure_targets(catalog: Dictionary, item_id: String, effects: Array) -> Array:
+	var found: Array = []
+	for status_id: Variant in cures_for(catalog, item_id):
+		var selected: Dictionary = CureContract.select_candidate(effects, status_id)
+		if selected.get("candidate_index", -1) >= 0:
+			found.append(status_id)
+	return found
+
+
+# {
+#   責務: [is_cure_only: 道具がHPもMPも回復せず、状態を治すだけかを返します]
+#   処理: [
+#     1: 定義があり、治せる状態が1つ以上あることを確認します
+#     2: HPの回復割合とMPの回復割合が両方0以下なら真を返します
+#   ]
+#   引数: [
+#     catalog: itemsの辞書（Dictionary）
+#     item_id: 道具のID（String）
+#   ]
+#   戻り値: [result: 治すだけの道具なら真（bool）]
+# }
+static func is_cure_only(catalog: Dictionary, item_id: String) -> bool:
+	var entry: Variant = catalog.get(item_id)
+	if not entry is Dictionary or cures_for(catalog, item_id).is_empty():
+		return false
+	return float(entry.get("heal_rate", 0.0)) <= 0.0 and mp_rate_for(catalog, item_id) <= 0.0
 
 
 # {

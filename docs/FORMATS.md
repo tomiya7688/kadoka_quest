@@ -379,6 +379,20 @@ ai.json
 
 詳細は[GDScript店設計](GDScript店設計.md)です。
 
+## GDScript版の薬（data/items/medicines.json）
+
+`data/items/medicines.json` は、薬の定義を置くJSONオブジェクトです。`fruit_catalog.gd` が `fruits.json` と同じフォルダから読み、果物と同じ形の1つのカタログにまとめます。
+
+- `schema_version` は1です。`items` は空でないオブジェクトで、キーが道具IDです。
+- 1件は `name`（空でない文字列）、`hp_rate`・`mp_rate`（0以上1以下の有限な数）を持ちます。
+- 任意の `cures` は、治す状態IDの配列です。書けるIDは `poison`・`sleep`・`paralysis`・`bleeding` です。空の配列、重複、ほかのIDは読込時に拒否します。
+- `cures` がある薬は、`hp_rate` と `mp_rate` が両方0でも有効です。`cures` の無い薬は、両方0を拒否します。
+- 果物とIDが重なる時は読込に失敗します。道具の設計は[GDScript回復薬設計](GDScript回復薬設計.md)と[GDScript状態異常を治す道具設計](GDScript状態異常を治す道具設計.md)を参照してください。
+
+```json
+{"schema_version": 1, "items": {"antidote_herb": {"name": "どくけし草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["poison"]}}}
+```
+
 ## 頼みごと（マップのイベント `request`）
 
 Godot版が、道具を渡すと報酬を1回だけもらえるイベントとして扱います。Python版はこの種類を扱いません。

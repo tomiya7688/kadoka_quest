@@ -260,8 +260,11 @@ def test_field_behaviour_and_rewards_match_design():
         species = read_json(DATA / "species" / sid / "species.json")
         assert species["field_ai_weights"] == {"random": int(row[1]), "chase": int(row[2]), "idle": int(row[3])}
         assert gold[sid] == int(row[4])
-        item, chance = re.match(r"`([a-z_]+)`（(\d+)%）", row[5]).groups()
-        assert tables[sid] == [{"item_id": item, "chance": int(chance) / 100}]
+        # 落とす物は1種以上で、こけだまは状態を治す道具も落とします（「、」で区切る）。
+        expected_drops = [
+            {"item_id": item, "chance": int(chance) / 100} for item, chance in re.findall(r"`([a-z_]+)`（(\d+)%）", row[5])
+        ]
+        assert expected_drops and tables[sid] == expected_drops
 
 
 # {

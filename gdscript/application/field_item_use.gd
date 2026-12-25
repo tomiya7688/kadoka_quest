@@ -16,6 +16,8 @@ const BUNDLE_ID := "orange_bundle"
 const PARTY_LIMIT := 4
 const UNUSABLE_REASON := "この道具は使えません。"
 const EMPTY_FRUIT_REASON := "果物の定義を読めません。"
+# 状態異常を治すだけの道具を探索中に使おうとした時の理由です。
+const CURE_ONLY_REASON := "戦闘中に使う道具です。"
 var persistence: RefCounted
 var inventory: RefCounted
 var fruit_items: Dictionary = {}
@@ -60,7 +62,8 @@ func can_use_kind(item_id: String) -> bool:
 #   責務: [reason_for: 道具を使えない理由を返します。使えるなら空文字にします]
 #   処理: [
 #     1: 果物でもまとめたみかんでもない道具は、使えない理由を返します
-#     2: 所持数が1未満なら、持っていない理由を返します
+#     2: 状態を治すだけの道具は、戦闘中に使う道具である理由を返します
+#     3: 所持数が1未満なら、持っていない理由を返します
 #   ]
 #   引数: [
 #     item_id: 道具ID（String）
@@ -71,6 +74,9 @@ func can_use_kind(item_id: String) -> bool:
 func reason_for(item_id: String, items: Dictionary) -> String:
 	if not can_use_kind(item_id):
 		return UNUSABLE_REASON
+	# 状態異常は戦闘中だけ存在するため、治すだけの道具は探索中に使えません。
+	if FruitCatalog.is_cure_only(fruit_items, item_id):
+		return CURE_ONLY_REASON
 	if int(items.get(item_id, 0)) < 1:
 		return "持っていません。"
 	return ""
@@ -156,7 +162,7 @@ func use_all(item_id: String) -> Dictionary:
 # {
 #   責務: [_use: 道具を使えるかを確かめ、HPの保存、道具の消費の順に行い、消費が失敗したらHPを元の保存値へ戻します]
 #   処理: [
-#     1: 所持品を読み、道具の使える理由と果物の定義を確かめます
+#     1: 治すだけの道具は、何も変えずに「戦闘中に使う道具です。」で拒否します。所持品を読み、道具の使える理由と果物の定義を確かめます
 #     2: 仲間を読み、戦闘不能（HP0）の仲間を対象から除きます（1体指定なら拒否します）。対象ごとにHPとMPの回復量を求め、増えない対象は除きます。対象が無ければ何も書かずに拒否します
 #     3: 回復するHPとMPを、保存値の元の内容（なければnull）と一緒に保存します。失敗したら何も減らさずに拒否します
 #     4: 道具を1個減らします。失敗したら、元の保存値へHPを戻します。戻せなければ、回復したまま残ったことを理由に書きます
@@ -171,6 +177,9 @@ func use_all(item_id: String) -> Dictionary:
 func _use(item_id: String, target_id: String, everyone: bool) -> Dictionary:
 	if fruit_items.is_empty():
 		return _failure(EMPTY_FRUIT_REASON)
+	# 治すだけの道具は、探索中に使うと何も変えずに拒否します。数も減らしません。
+	if FruitCatalog.is_cure_only(fruit_items, item_id):
+		return _failure(CURE_ONLY_REASON)
 	var loaded: Dictionary = inventory.load_items()
 	if not loaded["ok"]:
 		return _failure("所持品を読めません: " + str(loaded.get("message", "")))

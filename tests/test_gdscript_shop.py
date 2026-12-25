@@ -50,6 +50,9 @@ class ShopDataTests(unittest.TestCase):
                 "herb",
                 "herb_plus",
                 "herb_special",
+                "antidote_herb",
+                "wake_herb",
+                "panacea",
                 "magic_drop",
                 "magic_water",
                 "miracle_water",
@@ -71,10 +74,19 @@ class ShopDataTests(unittest.TestCase):
             ("herb", 15, 7),
             ("herb_plus", 28, 14),
             ("herb_special", 50, 25),
+            ("antidote_herb", 10, 5),
+            ("wake_herb", 10, 5),
+            ("panacea", 60, 30),
             ("magic_drop", 20, 10),
             ("magic_water", 42, 21),
         ):
             self.assertEqual((rows[item_id]["buy"], rows[item_id]["sell"]), (buy, sell), item_id)
+        # しびれとり草と止血草は、まひと出血を付ける敵がまだいないため店に置きません（定義は残す）。
+        self.assertNotIn("numb_herb", rows, "しびれとり草は店に並べない")
+        self.assertNotIn("styptic_herb", rows, "止血草は店に並べない")
+        # 店の行は21件で、そのうち買値があるのは19件です（まとめたみかんときせきの水は売るだけ）。
+        self.assertEqual(len(rows), 21, "店の行は21件")
+        self.assertEqual(sum(1 for row in rows.values() if "buy" in row), 19, "買値のある店は19種")
         self.assertNotIn("buy", rows["miracle_water"], "きせきの水は売るだけ")
         self.assertEqual(rows["miracle_water"]["sell"], 60)
         # 装備の値段は装備変更の設計書の表どおりで、売値は買値の半分です。
