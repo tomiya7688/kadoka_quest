@@ -8,7 +8,8 @@
 #     _root: 店・果物・ドロップ表を読む基準ディレクトリ（String）
 #     _document: data/skillsの内容。敵の行動選びに渡します（Dictionary）
 #     _enemy_choice: 敵の行動の決め方。python（既定）・attack_only・production（戦闘画面と同じ選び方）（String）
-#     _uses: 直近の戦闘で敵が実行した特技の回数（Dictionary）
+#     _uses: 直近の戦闘で敵が実行した行動の回数。こうげき・ぼうぎょを含みます（Dictionary）
+#     _rests: 直近の戦闘で休んだ番の回数（side別。productionの時だけ数えます）（Dictionary）
 #   ]
 # }
 extends RefCounted
@@ -26,6 +27,7 @@ const ShopData = preload("res://engine/shop_contract.gd")
 const FruitData = preload("res://engine/fruit_catalog.gd")
 const BattleApplication = preload("res://application/battle_session_application.gd")
 const EnemyAction = preload("res://application/enemy_action.gd")
+const StatusTurn = preload("res://engine/status_turn_action.gd")
 const MemoRepository = preload("res://application/balance_memo_repository.gd")
 const PICKS_PER_SKILL := 3
 const EXTRA_PICKS := 2
@@ -37,6 +39,7 @@ var _rejections: Dictionary = {}
 var _document: Dictionary = {}
 var _enemy_choice := "python"
 var _uses: Dictionary = {}
+var _rests: Dictionary = {}
 
 
 # {
@@ -71,6 +74,16 @@ func prepare_measure() -> Dictionary:
 
 
 # {
+#   責務: [last_rests: 直近の戦闘で休んだ番の回数を、味方・敵の別に返します]
+#   処理: [1: side別の回数の写しを返します。production以外では空です]
+#   引数: []
+#   戻り値: [result: sideをキーにした回数の辞書（Dictionary）]
+# }
+func last_rests() -> Dictionary:
+	return _rests.duplicate()
+
+
+# {
 #   責務: [set_enemy_choice: 以後の測定で敵の行動をどう決めるかを切り替えます。既定は従来のpythonです]
 #   処理: [1: python・attack_only・productionのどれかだけを受け付け、それ以外は変えません]
 #   引数: [choice: 敵の行動の決め方（String）]
@@ -82,10 +95,10 @@ func set_enemy_choice(choice: String) -> void:
 
 
 # {
-#   責務: [last_enemy_uses: 直近の戦闘で敵が実行した特技の回数を返します]
-#   処理: [1: 特技IDごとの回数の写しを返します。production以外では空です]
+#   責務: [last_enemy_uses: 直近の戦闘で敵が実行した行動の回数（こうげき・ぼうぎょを含む）を返します]
+#   処理: [1: 行動IDごとの回数の写しを返します。production以外では空です]
 #   引数: []
-#   戻り値: [result: 特技IDをキーにした回数の辞書（Dictionary）]
+#   戻り値: [result: 行動IDをキーにした回数の辞書（Dictionary）]
 # }
 func last_enemy_uses() -> Dictionary:
 	return _uses.duplicate()
@@ -384,6 +397,7 @@ func _fight(
 	var rng := RandomNumberGenerator.new()
 	rng.seed = battle_seed
 	_uses = {}
+	_rests = {}
 	# 攻撃しない行動は、味方と敵がそれぞれ1戦闘で1度までです。
 	var non_attack := {"allies": {"used": false}, "enemies": {"used": false}}
 	var left := _record(left_id, level, "left")
@@ -412,6 +426,13 @@ func _fight(
 				if pending["stage"] != "offered":
 					return {"ok": false, "reason": "action_not_finished"}
 				var side: String = pending["ticket"]["actor"]["side"]
+				# 戦闘画面と同じく、まひ・ねむりの番は行動を選ぶ前に休みます（productionの時だけ）。
+				if _enemy_choice == "production":
+					var rested: String = _rest_production(session, rng.randf, pending["ticket"])
+					if rested == "rested":
+						continue
+					if rested != "":
+						return {"ok": false, "reason": rested}
 				var acted := _act(
 					session,
 					rng,
@@ -530,6 +551,35 @@ func _act(
 			return {"ok": false, "reason": "action_rejected:%s:%s" % [chosen, reason]}
 		excluded[chosen] = true
 	return {"ok": false, "reason": "unreachable"}
+
+
+# {
+#   責務: [_rest_production: 行動を選ぶ前に、まひ・ねむりの番を戦闘画面と同じ順と確率で休ませます]
+#   処理: [
+#     1: 番の持ち主の状態を読み、どちらもなければ乱数を引かずに空文字を返します
+#     2: ねむりは必ず休み、まひは25%の確率で休みます。ねむりがある時はまひを判定しません
+#     3: ねむりは番の終わりに2/3の確率で目を覚まします。休んだ回数を記録します
+#   ]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     roll: 0以上1未満の乱数を返す関数（Callable）
+#     ticket: 提示中の行動予約（Dictionary）
+#   ]
+#   戻り値: [result: 動ける場合は空文字、休んだ場合は"rested"、失敗は理由（String）]
+# }
+func _rest_production(session: RefCounted, roll: Callable, ticket: Dictionary) -> String:
+	var actor: Dictionary = ticket["actor"]
+	var status: String = session.blocking_status(actor)
+	if status == "":
+		return ""
+	if status == StatusTurn.PARALYSIS_ID and float(roll.call()) >= StatusTurn.PARALYSIS_SKIP_CHANCE:
+		return ""
+	var wake_roll := minf(float(roll.call()), 0.99999999) if status == StatusTurn.SLEEP_ID else 0.0
+	var result: Dictionary = session.rest_turn(ticket, status, wake_roll)
+	if not result["ok"]:
+		return str(result.get("reason", "rest_failed"))
+	_rests[actor["side"]] = int(_rests.get(actor["side"], 0)) + 1
+	return "rested"
 
 
 # {

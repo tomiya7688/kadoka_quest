@@ -4,7 +4,7 @@
 # }
 extends SceneTree
 ## 使い方: KADOKA_CONTENT_ROOT=<worktree> godot --headless --path gdscript --script res://tests/run_hero_matchup.gd -- --hero=hero --spec=kokedama:2,5,9 --battles=100 --seed=1 --max-rounds=80 [--enemy=legacy|attack|skills]
-## --enemy: legacy（既定）は従来の分析の選び方、attackは敵が通常攻撃だけ、skillsは戦闘画面と同じ選び方（EnemyAction）で特技も使います。
+## --enemy: legacy（既定）は従来の分析の選び方、attackは敵が通常攻撃だけ、skillsは戦闘画面と同じ選び方（EnemyAction）で特技も使います。--enemy=skills では、まひ・ねむりの番は休みます（rests）。
 
 const Analysis = preload("res://application/balance_analysis.gd")
 const RESULT_PREFIX := "KADOKA_HERO_MATCHUP_RESULT="
@@ -123,6 +123,7 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 	var hp_sum := 0.0
 	var rounds_sum := 0
 	var uses := {}
+	var rests := {"allies": 0, "enemies": 0}
 	for index in options["battles"]:
 		var battle_seed: int = options["seed"] * 1000003 + level * 1009 + index
 		var outcome: Dictionary = analysis.measure_fight(hero, species_id, level, battle_seed, options["max_rounds"])
@@ -137,6 +138,9 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 			losses += 1
 		hp_sum += float(outcome["left_hp_ratio"])
 		rounds_sum += int(outcome["rounds"])
+		var fought_rests: Dictionary = analysis.last_rests()
+		for side: String in fought_rests:
+			rests[side] = int(rests[side]) + int(fought_rests[side])
 		var fought_uses: Dictionary = analysis.last_enemy_uses()
 		for skill_id: String in fought_uses:
 			uses[skill_id] = int(uses.get(skill_id, 0)) + int(fought_uses[skill_id])
@@ -153,4 +157,5 @@ func _measure(analysis: RefCounted, options: Dictionary, species_id: String, lev
 		"hero_hp_ratio_avg": hp_sum / counted if counted > 0 else 0.0,
 		"rounds_avg": float(rounds_sum) / counted if counted > 0 else 0.0,
 		"enemy_uses": uses,
+		"rests": rests,
 	}

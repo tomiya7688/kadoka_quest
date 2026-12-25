@@ -777,8 +777,11 @@ func _session_with_paralysis(
 
 
 # {
-#   責務: [_paralysis_is_weaker: しびれ針の見込みダメージが、こうげきより小さい前提を確かめます]
-#   処理: [1: 提示中の予約と味方a1で、しびれ針とこうげきの見込みダメージを読み取りだけで求めて比べます]
+#   責務: [_paralysis_is_weaker: しびれ針の見込みダメージが、こうげきより小さい前提を確かめ、その予測が状態を変えないことも確かめます]
+#   処理: [
+#     1: 提示中の予約と味方a1で、しびれ針とこうげきの見込みダメージと、しびれ針の付与の見込みを読み取りだけで求めます
+#     2: 予測の前後でsnapshot全体（HP・MP・状態・予約）が同じことを確認します
+#   ]
 #   引数: [
 #     session: 開始済みのSession（RefCounted）
 #     ticket: 敵の行動予約（Dictionary）
@@ -786,20 +789,54 @@ func _session_with_paralysis(
 #   戻り値: [result: しびれ針の見込みが、こうげきより小さければtrue（bool）]
 # }
 func _paralysis_is_weaker(session: RefCounted, ticket: Dictionary) -> bool:
+	var before: Dictionary = session.snapshot()
 	var offered := {"round": ticket.get("round"), "slot": ticket.get("slot"), "actor": ticket["actor"]}
 	var target := {"side": "allies", "id": "a1"}
 	var variance := lerpf(AttackNumbers.VARIANCE_MIN, AttackNumbers.VARIANCE_MAX, 0.5)
 	var attack: Dictionary = session.preview_damage(offered, "attack", "attack", target, 0.5, variance)
 	var paralysis: Dictionary = session.preview_damage(offered, "paralysis_needle", "status_physical", target, 0.5, variance)
+	var affliction: Dictionary = session.preview_status_physical(offered, "paralysis_needle", target, 0.5, variance)
+	_check(session.snapshot() == before, "予測は戦闘の状態（HP・MP・状態・予約）を変えない")
+	_check(affliction["ok"], "しびれ針の付与の見込みを読み取れる: " + str(affliction.get("reason", "")))
 	return attack["ok"] and paralysis["ok"] and int(paralysis["damage"]) < int(attack["damage"])
+
+
+# {
+#   責務: [_check_resolves_after_preview: 予測の後も、同じ予約でしびれ針を実際に解決できることを確認します]
+#   処理: [
+#     1: 付けられる相手の戦闘を別に開始し、予測を呼びます
+#     2: 同じ予約・同じ相手で、しびれ針を解決し、実行されたことを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_resolves_after_preview() -> void:
+	var session := _session_with_paralysis("slime", 5, "slime", 10, false)
+	var ticket := _enemy_ticket(session)
+	_paralysis_is_weaker(session, ticket)
+	var resolved: Dictionary = (
+		session
+		. resolve_status_physical_skill(
+			{
+				"ticket": ticket,
+				"target": {"side": "allies", "id": "a1"},
+				"skill_id": "paralysis_needle",
+				"critical_roll": 0.5,
+				"variance": lerpf(AttackNumbers.VARIANCE_MIN, AttackNumbers.VARIANCE_MAX, 0.5),
+				"status_roll": 0.0,
+			}
+		)
+	)
+	_check(resolved["ok"] and resolved.get("executed", false), "予測の後も同じ予約でしびれ針を解決できる: " + str(resolved.get("reason", "")))
 
 
 # {
 #   責務: [_check_status_physical_candidate: 状態も付ける物理（しびれ針）が、付けられる相手にだけ見込みが小さくても残ることを確認します]
 #   処理: [
-#     1: 付けられる相手には、見込みが小さくてもしびれ針を選ぶことを確認します
-#     2: 既にまひの相手と、まひが効かない相手（精神と毒と出血に加えてまひも無効のゴースト）には、しびれ針を選ばないことを確認します
+#     1: 付けられる相手には、見込みが小さくてもしびれ針を選ぶことを確認します（選ぶ前の状態を使います）
+#     2: 既にまひの相手と、まひが効かない相手（ゴースト。一時領域でまひを無効にしている）には、しびれ針を選ばないことを確認します
 #     3: MPが足りない時は、付けられる相手でもしびれ針を選ばないことを確認します
+#     4: 予測が状態を変えず、同じ予約で解決できることを確認します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -807,21 +844,25 @@ func _paralysis_is_weaker(session: RefCounted, ticket: Dictionary) -> bool:
 func _check_status_physical_candidate() -> void:
 	var open := _session_with_paralysis("slime", 5, "slime", 10, false)
 	var open_ticket := _enemy_ticket(open)
-	_check(_paralysis_is_weaker(open, open_ticket), "前提: しびれ針の見込みはこうげきより小さい")
+	# 予測より前の状態を選び方に使い、予測が状態を変えていないかを別に確かめます。
 	var open_state: Dictionary = open.snapshot()
+	_check(_paralysis_is_weaker(open, open_ticket), "前提: しびれ針の見込みはこうげきより小さい")
 	var chosen := _pick(open, open_ticket, open_state, AI_PARALYSIS, 0.1)
 	_check(chosen == "paralysis_needle", "付けられる相手には見込みが小さくてもしびれ針を選ぶ: " + chosen)
 	var paralysed := _session_with_paralysis("slime", 5, "slime", 10, true)
 	var paralysed_ticket := _enemy_ticket(paralysed)
+	var paralysed_state: Dictionary = paralysed.snapshot()
 	_check(_paralysis_is_weaker(paralysed, paralysed_ticket), "前提: まひの相手でもしびれ針の見込みはこうげきより小さい")
-	var paralysed_pick := _pick(paralysed, paralysed_ticket, paralysed.snapshot(), AI_PARALYSIS, 0.1)
+	var paralysed_pick := _pick(paralysed, paralysed_ticket, paralysed_state, AI_PARALYSIS, 0.1)
 	_check(paralysed_pick == "attack", "既にまひの相手にはしびれ針を選ばない: " + paralysed_pick)
 	var immune := _session_with_paralysis("ghost", 5, "slime", 10, false)
 	var immune_ticket := _enemy_ticket(immune)
+	var immune_state: Dictionary = immune.snapshot()
 	_check(_paralysis_is_weaker(immune, immune_ticket), "前提: まひが効かない相手でもしびれ針の見込みはこうげきより小さい")
-	var immune_pick := _pick(immune, immune_ticket, immune.snapshot(), AI_PARALYSIS, 0.1)
+	var immune_pick := _pick(immune, immune_ticket, immune_state, AI_PARALYSIS, 0.1)
 	_check(immune_pick == "attack", "まひが効かない相手にはしびれ針を選ばない: " + immune_pick)
 	var no_mp: Dictionary = open_state.duplicate(true)
 	_enemy(no_mp)["mp"] = 0
 	var no_mp_pick := _pick(open, open_ticket, no_mp, AI_PARALYSIS, 0.1)
 	_check(no_mp_pick == "attack", "MPが足りなければしびれ針を選ばない: " + no_mp_pick)
+	_check_resolves_after_preview()
