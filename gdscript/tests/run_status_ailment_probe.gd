@@ -43,6 +43,8 @@ func _run() -> void:
 	_check_skills()
 	_check_resistance_levels()
 	_check_wake_boundary()
+	_check_invalid_wake_roll()
+	_check_unremovable_sleep()
 	_check_enemy_choice()
 	await _check_no_status_battle()
 	await _check_paralysis_scene()
@@ -346,6 +348,45 @@ func _check_wake_boundary() -> void:
 		_check(step["pending"]["ticket"]["actor"]["side"] == "enemies", "休んだ番は使い終わる")
 	var plain := _battle(["slime", 30], ["slime", 5], ["poison", "bleeding"])
 	_check(plain.blocking_status({"side": "allies", "id": "a1"}) == "", "毒と出血は番を止めない")
+
+
+# {
+#   責務: [_check_invalid_wake_roll: ねむりの目覚め判定が不正な値の時、予約を残さず拒否し、正しい値で続けられることを検査します]
+#   処理: [1: NaN・INF・負・1.0を渡し、拒否理由と残存状態を確かめる  2: 同じ予約を正しい判定値で使い、番が進むことを確かめる]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_invalid_wake_roll() -> void:
+	for bad in [NAN, INF, -INF, -0.001, 1.0]:
+		var application := _battle(["slime", 30], ["slime", 5], ["sleep"])
+		var ticket: Dictionary = application.next_actor()["pending"]["ticket"]
+		var rejected: Dictionary = application.rest_turn(ticket, "sleep", bad)
+		_check(rejected == {"ok": false, "reason": "invalid_cure_roll"}, "不正な判定値を拒否する: " + str(bad))
+		_check(_effects(application, "allies", "a1") == ["sleep"], "拒否後も状態を変えない: " + str(bad))
+		var result: Dictionary = application.rest_turn(ticket, "sleep", 0.5)
+		_check(result["ok"] and result["executed"] and result["woke"], "拒否後も予約が残らず正しい値で続けられる: " + str(bad))
+		_check(_effects(application, "allies", "a1") == [], "正しい判定値で目を覚ます: " + str(bad))
+
+
+# {
+#   責務: [_check_unremovable_sleep: 解除できない眠りが番を止めないことを、まひや普通の眠りとの比較で検査します]
+#   処理: [1: 解除不可のみ・解除不可とまひ・普通の眠りの3通りで番の判定を確かめる]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_unremovable_sleep() -> void:
+	var hidden := {"id": "sleep", "removable": false}
+	var cases := [
+		[[hidden], ""],
+		[[hidden, "paralysis"], "paralysis"],
+		[["sleep"], "sleep"],
+	]
+	for entry in cases:
+		var application := _battle(["slime", 30], ["slime", 5], entry[0])
+		var actor := {"side": "allies", "id": "a1"}
+		_check(
+			application.blocking_status(actor) == entry[1], "番の判定 %s: %s" % [str(entry[0]), application.blocking_status(actor)]
+		)
 
 
 # {
