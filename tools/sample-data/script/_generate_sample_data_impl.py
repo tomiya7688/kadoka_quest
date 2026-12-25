@@ -442,6 +442,28 @@ SKILLS = [
     {"id": "fireball", "display_name": "小火球", "kind": "magic", "power": 0.75, "element": "fire", "mp_cost": 5},
     {"id": "ice_shard", "display_name": "小氷弾", "kind": "magic", "power": 0.75, "element": "ice", "mp_cost": 5},
     {"id": "thunder_bolt", "display_name": "小雷撃", "kind": "magic", "power": 0.75, "element": "thunder", "mp_cost": 5},
+    {
+        "id": "paralysis_needle",
+        "display_name": "しびれ針",
+        "kind": "physical",
+        "power": 0.7,
+        "mp_cost": 3,
+        "status_effect": {"id": "paralysis", "display_name": "まひ", "chance": 0.25},
+    },
+    {
+        "id": "sleep_powder",
+        "display_name": "ねむりごな",
+        "kind": "status",
+        "mp_cost": 4,
+        "status_effect": {"id": "sleep", "display_name": "眠り", "chance": 0.6},
+    },
+    {
+        "id": "poison_powder",
+        "display_name": "どくのこな",
+        "kind": "status",
+        "mp_cost": 3,
+        "status_effect": {"id": "poison", "display_name": "毒", "chance": 0.7},
+    },
 ]
 
 

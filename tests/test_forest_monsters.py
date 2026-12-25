@@ -316,3 +316,47 @@ def test_generator_output_matches_new_species_and_spawns(tmp_path: Path) -> None
         expected = json.loads((DATA / "maps" / map_id / "map.json").read_text(encoding="utf-8"))["spawns"]
         generated = json.loads((generator.DATA / "maps" / map_id / "map.json").read_text(encoding="utf-8"))["spawns"]
         assert generated == expected, map_id
+
+
+# {
+#   責務: [test_generator_status_powders_match_official_skills: 生成器の毒・まひ・ねむりの特技定義が正規のskills.jsonと同じか検査します]
+#   処理: [1: 生成器のSKILLSから3件を取り出す  2: 正規data/skills/skills.jsonの同じIDの定義と完全一致するか確かめる]
+#   引数: []
+#   戻り値: [result: なし（None）。不一致はassertで報告します]
+# }
+def test_generator_status_powders_match_official_skills():
+    generator = load_generator()
+    official = {skill["id"]: skill for skill in read_json(DATA / "skills" / "skills.json")["skills"]}
+    generated = {skill["id"]: skill for skill in generator.SKILLS}
+    for sid in ("paralysis_needle", "sleep_powder", "poison_powder"):
+        assert sid in generated, sid
+        assert generated[sid] == official[sid], sid
+
+
+# {
+#   責務: [test_generator_learnsets_reference_defined_skills: 生成器の種族データが覚える特技とPlus専用特技が、すべて生成器のSKILLSにあるか検査します]
+#   処理: [1: SPECIESの各種族の学習特技とplus_skillを集める  2: 生成器のSKILLSのIDに含まれるか確かめる]
+#   引数: []
+#   戻り値: [result: なし（None）。欠落はassertで報告します]
+# }
+def test_generator_learnsets_reference_defined_skills():
+    generator = load_generator()
+    defined = {skill["id"] for skill in generator.SKILLS}
+    for sid, config in generator.SPECIES.items():
+        used = {skill for _level, skill in config["skills"]} | {config["plus_skill"]}
+        assert used <= defined, (sid, sorted(used - defined))
+
+
+# {
+#   責務: [load_generator: 生成器のスクリプトを一時的なモジュールとして読み込みます（正規data/は書き換えません）]
+#   処理: [1: 生成器のパスからモジュール仕様を作る  2: モジュールを実行して返す]
+#   引数: []
+#   戻り値: [result: 生成器モジュール（module）]
+# }
+def load_generator():
+    spec = importlib.util.spec_from_file_location(
+        "kadoka_forest_generator_skills", ROOT / "tools" / "sample-data" / "script" / "_generate_sample_data_impl.py"
+    )
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    return generator

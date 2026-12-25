@@ -18,7 +18,7 @@ const RATIOS := {BLEEDING_ID: BLEEDING_RATIO, POISON_ID: POISON_RATIO}
 #   責務: [quote_end_turn: 状態を一覧の順に適用した場合の各ダメージ・合計・残HPを予測し、入力を変更しません]
 #   処理: [
 #     1: 要求キー・現在HP・最大HP・状態一覧全体を検証します
-#     2: 出血（2%）と毒（6%）を一覧順に一回ずつ適用し、各ダメージを残HPまでに制限して、HPが0になった時点で止めます。同じ状態は重ねません
+#     2: 状態を一覧順に適用します。出血（2%）は一覧の各要素に適用し、毒（6%）は一覧に複数あっても一度だけ適用します。各ダメージは残HPまでに制限し、HPが0になった時点で止めます
 #   ]
 #   引数: [request: current_hp/max_hp/status_effectsだけを持つ辞書。HPは0以上の整数値です（Variant）]
 #   戻り値: [result: entries（id/requested/dealt）・total・remaining_hpの独立辞書、またはok=false/reasonだけの拒否（Dictionary）]
@@ -41,7 +41,7 @@ static func quote_end_turn(request: Variant) -> Dictionary:
 	var hp: int = current["value"]
 	var entries: Array = []
 	var total := 0
-	# 同じ状態が一覧に二つあった場合の扱いは、出血は一覧どおり、毒は一度だけです。
+	# 重複をまとめるのは毒だけで、出血は一覧の各要素に適用します。
 	var poisoned := false
 	for effect in request["status_effects"]:
 		if hp <= 0:

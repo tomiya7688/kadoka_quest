@@ -5,6 +5,7 @@
 extends RefCounted
 
 const Effects = preload("res://engine/status_effect_contract.gd")
+const Cure = preload("res://engine/status_cure_contract.gd")
 const SLEEP_ID := "sleep"
 const PARALYSIS_ID := "paralysis"
 const PARALYSIS_SKIP_CHANCE := 0.25
@@ -24,7 +25,10 @@ func _init(session: RefCounted) -> void:
 
 # {
 #   責務: [blocking_status: 番の持ち主の状態から、番の判定が必要な状態を読みます]
-#   処理: [1: ねむりがあれば、まひより先にねむりを返します。どちらもない場合と状態を持たない戦闘は空文字です]
+#   処理: [
+#     1: 解除できるねむりがあれば、まひより先にねむりを返します。解除できないねむりは番を止めず、まひだけを見ます
+#     2: どちらもない場合と状態を持たない戦闘は空文字です
+#   ]
 #   引数: [actor: 番の持ち主のside/id（Dictionary）]
 #   戻り値: [result: "sleep"・"paralysis"・空文字のいずれか（String）]
 # }
@@ -32,10 +36,13 @@ func blocking_status(actor: Dictionary) -> String:
 	var status: Dictionary = _session.status(actor)
 	if not status["ok"]:
 		return ""
+	var effects: Array = status["snapshot"]["status_effects"]
+	# 解除できないねむりは、起きられず毎回番を失うので番を止めません。判定はstatus_cure_contractの候補選択に従います。
+	var sleep_curable: bool = Cure.select_candidate(effects, SLEEP_ID).get("candidate_index", -1) >= 0
 	var found := ""
-	for effect: Variant in status["snapshot"]["status_effects"]:
+	for effect: Variant in effects:
 		var id: String = Effects.effect_id(effect)
-		if id == SLEEP_ID:
+		if id == SLEEP_ID and sleep_curable:
 			return SLEEP_ID
 		if id == PARALYSIS_ID:
 			found = PARALYSIS_ID
@@ -45,9 +52,10 @@ func blocking_status(actor: Dictionary) -> String:
 # {
 #   責務: [rest: 番の持ち主を休ませて予約を使い終え、ねむりなら番の終わりに目覚めを判定します]
 #   処理: [
-#     1: 予約を取得します。行動できない予約はSessionの取消規則に従います
-#     2: ねむりの場合だけ、WAKE_CHANCEの確率でねむりを治します
-#     3: 予約を完了します
+#     1: ねむりの場合、wake_rollが有限で0以上1未満か先に確かめ、不正なら予約を取らず拒否します
+#     2: 予約を取得します。行動できない予約はSessionの取消規則に従います
+#     3: ねむりの場合だけ、WAKE_CHANCEの確率でねむりを治します
+#     4: 予約を完了します
 #   ]
 #   引数: [
 #     ticket: 提示中の行動予約（Dictionary）
@@ -59,6 +67,9 @@ func blocking_status(actor: Dictionary) -> String:
 func rest(ticket: Dictionary, status_id: String, wake_roll: float = 0.0) -> Dictionary:
 	if status_id != SLEEP_ID and status_id != PARALYSIS_ID:
 		return {"ok": false, "reason": "unsupported_rest_status"}
+	# 判定値が不正なまま予約を取ると、予約が残って番が進まなくなるため、取得より前に確かめます。
+	if status_id == SLEEP_ID and not (is_finite(wake_roll) and wake_roll >= 0.0 and wake_roll < 1.0):
+		return {"ok": false, "reason": "invalid_cure_roll"}
 	var claimed: Dictionary = _session.claim(ticket)
 	if not claimed["ok"]:
 		return claimed
