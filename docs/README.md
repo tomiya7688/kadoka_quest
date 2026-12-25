@@ -17,6 +17,7 @@
 | Godot版の戦闘後HP・MPの持ち越し | [GDScript戦闘後HP持ち越し設計.md](GDScript戦闘後HP持ち越し設計.md) |
 | Godot版の回復施設（宿屋） | [GDScript回復施設設計.md](GDScript回復施設設計.md) |
 | Godot版の状態異常（毒・まひ・ねむり） | [GDScript状態異常設計.md](GDScript状態異常設計.md) |
+| Godot版の状態異常を治す道具 | [GDScript状態異常を治す道具設計.md](GDScript状態異常を治す道具設計.md) |
 | Godot版の戦闘不能と宿屋での復活 | [GDScript戦闘不能と宿屋設計.md](GDScript戦闘不能と宿屋設計.md) |
 | Godot版のこもれび果樹園（寄り道の地図） | [こもれび果樹園設計.md](こもれび果樹園設計.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |

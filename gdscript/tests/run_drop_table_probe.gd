@@ -88,7 +88,7 @@ func _check_real_file(root: String) -> void:
 		"実ファイルの所持金の表: " + str(loaded["gold"])
 	)
 	# 森の新しい3種は、設計書の表どおりの落とす物と確率を持つことを確かめます。
-	var new_drops := {"kokedama": ["herb", 0.15], "hane_nezumi": ["pear", 0.25], "hidaneko": ["herb", 0.12]}
+	var new_drops := {"hane_nezumi": ["pear", 0.25], "hidaneko": ["herb", 0.12]}
 	for species_id in new_drops:
 		var expected: Array = new_drops[species_id]
 		var got: Array = tables.get(species_id, [])
@@ -98,6 +98,15 @@ func _check_real_file(root: String) -> void:
 				got[0]["item_id"] == expected[0] and is_equal_approx(got[0]["chance"], expected[1]),
 				species_id + "の落とす物と確率が設計書と違う: " + str(got)
 			)
+	# こけだまは、やくそう15%とどくけし草10%を落とします（状態を治す道具の設計）。
+	var kokedama_rows: Array = tables.get("kokedama", [])
+	_check(kokedama_rows.size() == 2, "kokedamaの行は2件: " + str(kokedama_rows))
+	if kokedama_rows.size() == 2:
+		_check(kokedama_rows[0]["item_id"] == "herb" and is_equal_approx(kokedama_rows[0]["chance"], 0.15), "kokedamaはやくそう15%")
+		_check(
+			kokedama_rows[1]["item_id"] == "antidote_herb" and is_equal_approx(kokedama_rows[1]["chance"], 0.1),
+			"kokedamaはどくけし草10%"
+		)
 
 
 # {

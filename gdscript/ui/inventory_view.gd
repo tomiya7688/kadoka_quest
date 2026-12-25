@@ -43,6 +43,7 @@ const BUNDLE_TOOL := "kago"
 const BUNDLE_SOURCE := "orange"
 const BUNDLE_SOURCE_COUNT := 3
 const BUNDLE_RESULT := "orange_bundle"
+# 薬が治す状態IDの表示名は、FruitCatalog.STATUS_NAMESを使います。
 var inventory: RefCounted
 var use_service: RefCounted
 var catalog: Dictionary = {}
@@ -177,10 +178,11 @@ func configure(target: RefCounted, content_root: String) -> void:
 
 
 # {
-#   責務: [_description_of: 果物または薬の定義から、回復する側だけを書いた説明文を作ります]
+#   責務: [_description_of: 果物または薬の定義から、回復する側と治す状態だけを書いた説明文を作ります]
 #   処理: [
-#     1: mp_rateを持つ定義は薬です。HPとMPのうち割合が正の側だけを書きます
-#     2: mp_rateを持たない定義は果物として、従来どおりHPの説明を書きます
+#     1: mp_rateを持たない定義は果物として、従来どおりHPの説明を書きます
+#     2: 薬は、HPとMPのうち割合が正の側を書きます。curesがあれば治す状態の名前も書きます
+#     3: 回復せず状態を治すだけの薬は、「戦闘中に使うと、…を治します。」と書きます
 #   ]
 #   引数: [entry: 検証済みの果物・薬の定義（Dictionary）]
 #   戻り値: [result: 説明文（String）]
@@ -195,6 +197,14 @@ func _description_of(entry: Dictionary) -> String:
 		parts.append("HPを最大HPの%d%%" % hp_percent)
 	if mp_percent > 0:
 		parts.append("MPを最大MPの%d%%" % mp_percent)
+	if entry.has("cures"):
+		var cure_names: Array[String] = []
+		for status_id: Variant in entry["cures"]:
+			cure_names.append(str(FruitCatalog.STATUS_NAMES.get(str(status_id), str(status_id))))
+		var cure_text := "%sを治します" % "・".join(PackedStringArray(cure_names))
+		if parts.is_empty():
+			return "戦闘中に使うと、%s。" % cure_text
+		return "使うと、%sほど回復し、%s（戦闘と探索で使えます）。" % ["と".join(PackedStringArray(parts)), cure_text]
 	return "使うと、%sほど回復します（戦闘と探索で使えます）。" % "と".join(PackedStringArray(parts))
 
 

@@ -6,6 +6,11 @@
     "herb_special": {"name": "特やくそう", "hp_rate": 1.0, "mp_rate": 0.0},
     "magic_drop": {"name": "まほうのしずく", "hp_rate": 0.0, "mp_rate": 0.3},
     "magic_water": {"name": "まほうの水", "hp_rate": 0.0, "mp_rate": 0.6},
-    "miracle_water": {"name": "きせきの水", "hp_rate": 1.0, "mp_rate": 1.0}
+    "miracle_water": {"name": "きせきの水", "hp_rate": 1.0, "mp_rate": 1.0},
+    "antidote_herb": {"name": "どくけし草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["poison"]},
+    "wake_herb": {"name": "目覚まし草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["sleep"]},
+    "numb_herb": {"name": "しびれとり草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["paralysis"]},
+    "styptic_herb": {"name": "止血草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["bleeding"]},
+    "panacea": {"name": "万能薬", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["poison", "sleep", "paralysis", "bleeding"]}
   }
 }

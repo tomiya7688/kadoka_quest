@@ -224,6 +224,31 @@ func apply_status_cure(ticket: Variant, target: Variant, request: Variant) -> Di
 
 
 # {
+#   責務: [apply_status_cures: 現在取得済み予約で、生存する同陣営対象の指定した状態を全て治療し、予約一回として使い切ります]
+#   処理: [
+#     1: 現在行動票と取得段階を確認します
+#     2: 状態所有者へ、対象検査・最新一覧での治療・一予約一回の記録を委譲します
+#   ]
+#   引数: [
+#     ticket: 現在のround/slot/actorに一致する取得済み行動票（Variant）
+#     target: 同陣営の生存対象のside/id（Variant）
+#     status_ids: 治す状態IDの配列（Array）
+#   ]
+#   戻り値: [result: ok=trueとcured（治った状態の表示名のArray）、または状態を変更しない理由付き拒否（Dictionary）]
+# }
+func apply_status_cures(ticket: Variant, target: Variant, status_ids: Array) -> Dictionary:
+	var checked := _check_claimed_update_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	return _status_updates.cure_many(
+		_pending["ticket"],
+		target,
+		status_ids,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
+
+
+# {
 #   責務: [apply_status_application: 現在取得済み予約で、生存対象への状態一件付与を一回だけ判定します]
 #   処理: [1: 現在の取得済み予約と最新行動可否を確認し、対象/実付与/種類別再判定防止を専用所有者へ委譲します]
 #   引数: [

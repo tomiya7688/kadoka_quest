@@ -1,4 +1,4 @@
-"""薬6種の定義・回復量・読込の拒否・店での購入と保存を実Godotで確認します。"""
+"""薬11種（回復薬6種と治す道具5種）の定義・回復量・読込の拒否・店での購入と保存を実Godotで確認します。"""
 
 # {
 #   責務: [test_gdscript_medicines: 実データの薬の検査と、薬の文書の不正な読込の拒否をprobeで確認します]
@@ -121,7 +121,7 @@ class MedicineGodotTests(unittest.TestCase):
         (self.saves / "medicine" / "items" / "items.json").write_text('{"schema_version": 1, "items": {}}', encoding="utf-8")
         payload, code = self._run_probe(ROOT, "full")
         self.assertEqual(payload["failures"], [], payload)
-        self.assertEqual(payload["load"], {"ok": True, "error": "", "count": 11}, payload)
+        self.assertEqual(payload["load"], {"ok": True, "error": "", "count": 16}, payload)
         self.assertEqual(code, 0)
 
     # {

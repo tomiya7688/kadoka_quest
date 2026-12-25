@@ -155,7 +155,7 @@ func _check_heal_amounts() -> void:
 			"%s: HPが%dになる: %d" % [expected[0], expected[1], _hp(session, expected[0])]
 		)
 		_check(
-			used["healed"] == [{"id": expected[0], "healed": expected[1] - 40, "restored": 0}],
+			used["healed"] == [{"id": expected[0], "healed": expected[1] - 40, "restored": 0, "cured": []}],
 			"%s: 実回復量を返す: %s" % [expected[0], used]
 		)
 		_check(int(session.snapshot()["cursor"]) == int(before["cursor"]) + 1, "%s: 手番を一つ消費する" % expected[0])

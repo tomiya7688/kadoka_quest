@@ -848,7 +848,7 @@ func _bundle_heal_rate() -> float:
 #     1: 入力待ちでなければ何もせず拒否します
 #     2: 何も消費せずに所持品・果物・予約と行動者・生存する味方の対象を検査します。拒否なら入力を待ち直します
 #     3: 果物を一個消費して保存します。失敗した場合は回復せずに入力を待ちます
-#     4: 回復して手番を進めます。消費後の失敗は果物を戻さずログに残します
+#     4: 回復と状態の治療をして手番を進めます。治した状態は、対象の名前とともに一つずつログに残します。消費後の失敗は果物を戻さずログに残します
 #   ]
 #   引数: [
 #     item_id: 使う果物のID（String）
@@ -903,6 +903,9 @@ func use_fruit(item_id: String, target_id: String) -> Dictionary:
 	if int(result_row.get("restored", 0)) > 0:
 		gained += "MPが%d回復した。" % int(result_row["restored"])
 	log_lines.append("%sを%sに使った。%s" % [fruit_name, target_name, gained])
+	for status_name: Variant in result_row.get("cured", []):
+		# 状態に表示名が無ければ、IDを日本語名にして書きます。
+		log_lines.append("%sの%sが治った。" % [target_name, str(FruitCatalog.STATUS_NAMES.get(str(status_name), str(status_name)))])
 	_advance()
 	return {"ok": true, "executed": true}
 
@@ -941,10 +944,11 @@ func _inspect_fruit(item_id: String, target_id: String) -> Dictionary:
 
 
 # {
-#   責務: [_full_line: 道具が回復する側だけを書いた、満タンの理由の文を返します]
+#   責務: [_full_line: 道具が回復する側だけを書いた、使えない理由の文を返します]
 #   処理: [
 #     1: 道具にHPの回復割合があり、MPの回復割合もあれば「HPもMPも満タンです。」を返します
 #     2: HPの回復だけならHPの、MPの回復だけならMPの満タン文を返します
+#     3: HPもMPも回復しない道具（状態を治すだけ）は「治す状態がありません。」を返します
 #   ]
 #   引数: [item_id: 道具のID（String）]
 #   戻り値: [result: 満タンの理由の文（String）]
@@ -956,20 +960,23 @@ func _full_line(item_id: String) -> String:
 		return "HPもMPも満タンです。"
 	if heals_mp:
 		return "MPが満タンです。"
-	return "HPが満タンです。"
+	if heals_hp:
+		return "HPが満タンです。"
+	return "治す状態がありません。"
 
 
 # {
-#   責務: [_has_effect: 道具を使うと、対象のHPかMPのどちらかが増えるかを返します]
+#   責務: [_has_effect: 道具を使うと、対象のHP・MPが増えるか、治せる状態があるかを返します]
 #   処理: [
 #     1: HPは、対象の種族での回復割合が正で現在HPが最大HPより少ない時に増えるとします
 #     2: MPは、道具のMP割合が正で現在MPが最大MPより少ない時に増えるとします
+#     3: 対象の状態一覧に、道具が治せる状態が解除可能な形で残っていれば効果ありとします
 #   ]
 #   引数: [
 #     target: snapshotの味方1体（Dictionary）
 #     item_id: 道具のID（String）
 #   ]
-#   戻り値: [result: どちらかが増えるなら真（bool）]
+#   戻り値: [result: HPかMPが増えるか、治せる状態があるなら真（bool）]
 # }
 func _has_effect(target: Dictionary, item_id: String) -> bool:
 	var species_id := str(target["identity"]["species_id"])
@@ -978,7 +985,13 @@ func _has_effect(target: Dictionary, item_id: String) -> bool:
 	var mp_gain: bool = (
 		FruitCatalog.mp_rate_for(_fruit_items, item_id) > 0.0 and int(target["mp"]) < int(target["stats"]["mp"])
 	)
-	return hp_gain or mp_gain
+	if hp_gain or mp_gain:
+		return true
+	var status: Dictionary = _session.status({"side": "allies", "id": target["identity"]["id"]})
+	if not status.get("ok", false):
+		return false
+	var effects: Array = status["snapshot"]["status_effects"]
+	return not FruitCatalog.cure_targets(_fruit_items, item_id, effects).is_empty()
 
 
 # {

@@ -88,14 +88,14 @@ func resolve(request: Variant, heal_rate: float = HEAL_RATE) -> Dictionary:
 #   処理: [
 #     1: 要求のキー（ticket・item_id・target_id）と型を確認します
 #     2: 予約と行動者を検査し、道具と生存中の対象を確認します
-#     3: HPとMPの回復量を求めます。どちらも増えない対象は、予約を取る前に拒否します
-#     4: 予約の取得、HPの回復（割合が正の時）、MPの回復（割合が正の時）、完了を順に行います
+#     3: HPとMPの回復量と、対象が持つ治せる状態を求めます。どれも増えない対象は、予約を取る前に拒否します
+#     4: 予約の取得、HPの回復（割合が正の時）、MPの回復（割合が正の時）、状態の治療（治せる時）、完了を順に行います
 #   ]
 #   引数: [
 #     request: ticket・item_id・target_idだけを持つ要求（Variant）
 #     items: 検証済みの果物カタログのitems辞書（Dictionary）
 #   ]
-#   戻り値: [result: 実行結果と対象の実回復量（healedとrestored）とsession、または理由付き拒否（Dictionary）]
+#   戻り値: [result: 実行結果と対象の実回復量（healedとrestored）、治した状態の表示名（cured）とsession、または理由付き拒否（Dictionary）]
 # }
 func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 	if not request is Dictionary or request.size() != 3:
@@ -129,17 +129,19 @@ func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 		return _failure("unknown_fruit")
 	var hp_amount := _hp_amount(target, float(rate["rate"]))
 	var mp_amount := _mp_amount(target, FruitCatalog.mp_rate_for(items, item_id))
-	# HPもMPも増えない対象は、予約を取得する前に拒否します。手番も道具も変わりません。
-	if hp_amount <= 0 and mp_amount <= 0:
+	var key := {"side": "allies", "id": target_id}
+	var cure_ids: Array = FruitCatalog.cure_targets(items, item_id, _status_effects(key))
+	# HPもMPも増えず、治す状態も無い対象は、予約を取得する前に拒否します。手番も道具も変わりません。
+	if hp_amount <= 0 and mp_amount <= 0 and cure_ids.is_empty():
 		return _failure("no_effect")
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
 		return claimed
 	if not claimed["can_execute"]:
 		return {"ok": true, "executed": false, "reason": claimed["reason"], "session": claimed["session"]}
-	var key := {"side": "allies", "id": target_id}
 	var healed_hp := 0
 	var restored_mp := 0
+	var cured: Array = []
 	if hp_amount > 0:
 		var applied: Dictionary = _session.heal(key, hp_amount)
 		if not applied["ok"]:
@@ -150,15 +152,37 @@ func resolve_fruit(request: Variant, items: Dictionary) -> Dictionary:
 		if not restored["ok"]:
 			return _failure("action_application_failed")
 		restored_mp = int(restored["restored"])
+	if not cure_ids.is_empty():
+		var treated: Dictionary = _session.apply_status_cures(request["ticket"], key, cure_ids)
+		if not treated["ok"]:
+			return _failure("action_application_failed")
+		cured = treated["cured"]
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _failure("action_finish_failed")
 	return {
 		"ok": true,
 		"executed": true,
-		"healed": [{"id": target_id, "healed": healed_hp, "restored": restored_mp}],
+		"healed": [{"id": target_id, "healed": healed_hp, "restored": restored_mp, "cured": cured}],
 		"session": finished["session"]
 	}
+
+
+# {
+#   責務: [_status_effects: 対象の現在の状態一覧を、独立したコピーとして返します。状態を持たない戦闘では空です]
+#   処理: [
+#     1: 状態の読取が成功すれば、その一覧の複製を返します
+#     2: 失敗（状態を設定していない戦闘など）は空の一覧として扱います
+#   ]
+#   引数: [key: 読み取る味方のside/id（Dictionary）]
+#   戻り値: [result: 状態一覧の複製（Array）。読めなければ空]
+# }
+func _status_effects(key: Dictionary) -> Array:
+	var status: Dictionary = _session.status(key)
+	if not status.get("ok", false):
+		return []
+	var effects: Array = status["snapshot"]["status_effects"]
+	return effects.duplicate(true)
 
 
 # {

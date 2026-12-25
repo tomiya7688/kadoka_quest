@@ -10,7 +10,8 @@
       {"item_id": "light_ward", "chance": 0.04}
     ],
     "kokedama": [
-      {"item_id": "herb", "chance": 0.15}
+      {"item_id": "herb", "chance": 0.15},
+      {"item_id": "antidote_herb", "chance": 0.1}
     ],
     "hane_nezumi": [
       {"item_id": "pear", "chance": 0.25}
