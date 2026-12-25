@@ -969,6 +969,26 @@
         "x": 12,
         "y": 1
       }
+    },
+    {
+      "id": "rokuta_village_inn",
+      "x": 21,
+      "y": 3,
+      "type": "inn",
+      "blocking": false,
+      "text": "宿屋で休んだ。体力が回復した。"
+    },
+    {
+      "id": "to_rokuta_mountain",
+      "x": 35,
+      "y": 12,
+      "type": "transition",
+      "activation": "step",
+      "target": {
+        "map_id": "rokuta_mountain",
+        "x": 15,
+        "y": 34
+      }
     }
   ]
 }
