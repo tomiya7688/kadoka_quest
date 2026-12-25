@@ -61,6 +61,8 @@ func _run() -> void:
 			_docs(request)
 		"restore":
 			_restore(request)
+		"blocked":
+			await _blocked(request)
 		"walk":
 			await _walk(request)
 		"continue":
@@ -304,6 +306,97 @@ func _restore(request: Dictionary) -> void:
 			)
 		)
 	_finish({"results": results})
+
+
+# {
+#   責務: [_blocked: 一時ファイルから本体へ名前を変えられない間は、セーブ未作成と扱わず、何も書かず、未保存の更新を残すことを検査します]
+#   処理: [
+#     1: フィールドで保存を作り、本体を書き終えた一時ファイルの名前へ移して、名前の変更だけを失敗させます
+#     2: 読込と保存がrecovery_failedを返し、一時ファイルが変わらず、本体が作られないことを確かめます
+#     3: 起動したフィールドに理由が出て、未保存のHP・MPの更新が残ることを確かめます
+#     4: 障害を取り除き、元のセーブが読めて、残った更新が書けることを確かめます
+#   ]
+#   引数: [request: save_root・name・tokenを持つ要求（Dictionary）]
+#   戻り値: [result: なし（_finishで結果を出力します）]
+# }
+func _blocked(request: Dictionary) -> void:
+	var name: String = request["name"]
+	var field: Node = load("res://scenes/field.tscn").instantiate()
+	field.profile_name = name
+	root.add_child(field)
+	await process_frame
+	field.set_process(false)
+	_check(field.save_current_position(), "準備の保存が成功")
+	var store: RefCounted = field.persistence.store
+	var folder: String = store.resolve_profile(name)["path"]
+	var body: String = folder.path_join("state.json")
+	var temporary: String = folder.path_join(".state.json.%s.tmp" % request["token"])
+	var original: Dictionary = store.load_profile(name)
+	var bytes := FileAccess.get_file_as_bytes(body)
+	_check(DirAccess.rename_absolute(body, temporary) == OK, "本体を一時ファイルの名前へ移せる")
+	var held := _block(folder, temporary)
+
+	var loaded: Dictionary = store.load_profile(name)
+	_check(loaded.get("error") == "recovery_failed", "読込はrecovery_failed（実際%s）" % str(loaded.get("error", "ok")))
+	var written: Dictionary = store.save_profile(name, _value(4), "", {})
+	_check(written.get("error") == "recovery_failed", "保存はrecovery_failed（実際%s）" % str(written.get("error", "ok")))
+	_check(not FileAccess.file_exists(body), "本体を作らない")
+	_check(FileAccess.get_file_as_bytes(temporary) == bytes, "一時ファイルを変えない")
+
+	var restarted: Node = load("res://scenes/field.tscn").instantiate()
+	restarted.profile_name = name
+	root.add_child(restarted)
+	await process_frame
+	restarted.set_process(false)
+	_check("元に戻せません" in restarted.status.text, "起動時に理由が出る（実際%s）" % restarted.status.text)
+	restarted._pending_resources.add({"m1": {"hp": 1, "mp": 0}})
+	var flushed: Dictionary = restarted._pending_resources.flush(restarted.persistence)
+	_check(flushed.get("error") == "recovery_failed", "書直しはrecovery_failed（実際%s）" % str(flushed.get("error", "ok")))
+	_check(not restarted._pending_resources.is_empty(), "未保存の更新が残る")
+
+	_unblock(folder, held)
+	var after: Dictionary = store.load_profile(name)
+	_check(after["ok"] and after.get("digest") == original["digest"], "障害を除くと元のセーブが読める")
+	_check(restarted._pending_resources.flush(restarted.persistence)["ok"], "残った更新が書ける")
+	var saved: Dictionary = store.load_profile(name)
+	var resources: Dictionary = saved.get("value", {}).get("party_resources", {})
+	_check(resources.has("m1") and int(resources["m1"]["hp"]) == 1, "書いた更新が保存される")
+	_finish()
+
+
+# {
+#   責務: [_block: 一時ファイルは読めるまま、本体への名前の変更だけを失敗させます]
+#   処理: [
+#     1: Windowsでは一時ファイルを開いたままにします（削除の共有が無いため移動できません）
+#     2: それ以外ではフォルダの書込み権限を外します
+#   ]
+#   引数: [
+#     folder: セーブのフォルダ（String）
+#     temporary: 一時ファイルのパス（String）
+#   ]
+#   戻り値: [result: Windowsで開いたままのファイル。それ以外はnull（FileAccess）]
+# }
+func _block(folder: String, temporary: String) -> FileAccess:
+	if OS.get_name() == "Windows":
+		return FileAccess.open(temporary, FileAccess.READ)
+	_check(OS.execute("chmod", ["a-w", folder]) == 0, "書込み権限を外せる")
+	return null
+
+
+# {
+#   責務: [_unblock: _blockで作った障害を取り除きます]
+#   処理: [1: 開いたファイルを閉じるか、フォルダの書込み権限を戻します]
+#   引数: [
+#     folder: セーブのフォルダ（String）
+#     held: _blockの戻り値（FileAccess）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _unblock(folder: String, held: FileAccess) -> void:
+	if held != null:
+		held.close()
+	else:
+		OS.execute("chmod", ["u+w", folder])
 
 
 # {

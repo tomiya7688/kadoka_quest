@@ -155,7 +155,7 @@ func list_profiles() -> Dictionary:
 #   責務: [load_profile: プロファイルのstate.jsonを読み込み、壊れていれば本体を退避して直前の世代を候補として返します]
 #   処理: [
 #     1: 名前を解決し、state.jsonを読んで整合性を検証します
-#     2: 本体と退避ファイルの両方が無ければ、書き終えた一時ファイルを本体へ戻してから読み直します。戻せなければ新規セーブとして扱います
+#     2: 本体と退避ファイルの両方が無ければ、書き終えた一時ファイルを本体へ戻してから読み直します。一時ファイルがあるのに戻せなければrecovery_failedを返し、無ければ新規セーブとして扱います
 #     3: 読めた値は、読込の入口で版を今の版まで変換した写しを返します（ファイルは書き換えません）。変換に失敗したら、退避せずそのエラーを返します
 #     4: 読めない・検証に失敗した場合は、本体を.brokenへ退避してそのセーブを保留にし、最も新しい正常な世代を候補にして失敗を返します
 #   ]
@@ -174,7 +174,8 @@ func load_profile(name: String) -> Dictionary:
 		if broken_path.is_empty():
 			# 保存の途中で本体だけが消えた時は、書き終えた一時ファイルを戻して続きから読みます。
 			if not Documents.recover_interrupted(state_path):
-				return loaded
+				var failure := _recovery_failure(state_path)
+				return loaded if failure.is_empty() else failure
 			loaded = Documents.read_object(state_path)
 		else:
 			# 過去の読込で退避した本体がある場合は、新規セーブとして扱いません。
@@ -191,6 +192,22 @@ func load_profile(name: String) -> Dictionary:
 	# 本体を退避した以上、復旧が決まるまで保存を拒否して本体の上書きを防ぎます。
 	_corrupt_pending[profile["name"]] = recovered["broken_path"]
 	return recovered
+
+
+# {
+#   責務: [_recovery_failure: 本体へ戻すべき一時ファイルが残っている状態を、セーブ未作成と区別する失敗にします]
+#   処理: [1: 本体が無く、書き終えた一時ファイルがある時だけ失敗を返します。ファイルは変更しません]
+#   引数: [state_path: 本体のパス（String）]
+#   戻り値: [result: ok=false・error=recovery_failed・message。該当しなければ空（Dictionary）]
+# }
+static func _recovery_failure(state_path: String) -> Dictionary:
+	if FileAccess.file_exists(state_path) or Documents.find_interrupted(state_path).is_empty():
+		return {}
+	return {
+		"ok": false,
+		"error": "recovery_failed",
+		"message": "保存の途中で止まったセーブを元に戻せません。ほかのソフトがファイルを開いていないか確認してください。",
+	}
 
 
 # {
@@ -356,7 +373,7 @@ func _recovery_result(path: String, reason: String, broken_path: String) -> Dict
 # {
 #   責務: [save_profile: プロファイルを保存する]
 #   処理: [
-#     1: 破損で保留中のセーブは拒否し、期待digestを照合します
+#     1: 破損で保留中のセーブは拒否します。途中で止まったセーブを戻せなければ何も書かずにrecovery_failedを返し、次に期待digestを照合します
 #     2: 今より新しい版や変換できない本体は、書く前に理由付きで拒否します
 #     3: 既存の正常な本体を退避用ファイルへ複製し、新しい本体の書込成功後だけ世代を更新します
 #   ]
@@ -384,7 +401,11 @@ func save_profile(name: String, value: Dictionary, expected_digest: String, inve
 	var path: String = profile["path"]
 	# 本体を読む前に、保存の途中で消えた本体を書き終えた一時ファイルから戻します。退避済みのセーブは戻さず、保留の判定に任せます。
 	if _find_quarantined_state(path).is_empty():
-		Documents.recover_interrupted(path.path_join("state.json"))
+		var state_path := path.path_join("state.json")
+		if not Documents.recover_interrupted(state_path):
+			var failure := _recovery_failure(state_path)
+			if not failure.is_empty():
+				return failure
 	var current := Documents.read_object(path.path_join("state.json"))
 	if not current["ok"] and current["error"] != "not_found":
 		return current

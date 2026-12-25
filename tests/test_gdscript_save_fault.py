@@ -628,3 +628,18 @@ def test_restore_previous_refuses_without_touching_when_old_bytes_cannot_be_writ
     assert temporary.read_bytes() == pending
     assert sorted(item.name for item in pending_folder.iterdir()) == [temporary.name]
     assert not (save_root / "missing_folder").exists()
+
+
+# {
+#   責務: [test_blocked_recovery_is_reported_and_keeps_pending_updates: 本体へ戻せないセーブを未作成と扱わないことを検査します]
+#   処理: [1: probeのblocked区分を実行します。権限を無視できるrootでは障害を作れないため飛ばします]
+#   引数: [tmp_path: 作業用フォルダ（Path）]
+#   戻り値: [result: なし（None）]
+# }
+@pytest.mark.skipif(not GODOT, reason=SKIP_REASON)
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="rootは書込み権限の制限を受けません。")
+def test_blocked_recovery_is_reported_and_keeps_pending_updates(tmp_path: Path) -> None:
+    save_root = tmp_path / "saves"
+    save_root.mkdir()
+    result = run_probe("blocked", {"save_root": str(save_root), "name": "held", "token": TOKEN}, save_root, tmp_path)
+    assert result == {"ok": True, "failures": []}, result
