@@ -244,6 +244,15 @@ pygameのキーダウン・キーアップ・終了イベントは `RuntimeInput
 
 `requires_any` を置くと、前段階の選択による分岐条件を表現できます。
 
+## 特技の状態
+
+`data/skills/skills.json` で状態を付ける特技は、`status_effect` に `id`・`display_name`・`chance` を書きます。
+
+- `kind: "physical"`: ダメージの後に状態を付けます（例: `paralysis_needle`）。
+- `kind: "status"`: ダメージはなく、状態だけを敵1体に付けます（例: `sleep_powder`、`poison_powder`）。書けるキーは `id`・`display_name`・`description`・`kind`・`mp_cost`・`status_effect` です。`kind: "status"` はGodot版だけで効果があります。
+
+付く確率は `chance` に対象の `status_resistances` の倍率を掛けた値です。上限は1.0です。対象がすでに同じ状態にかかっている時は、付きません。`id` が `poison`・`paralysis`・`sleep`・`bleeding` の時の効果は[GDScript状態異常設計](GDScript状態異常設計.md)を参照してください。
+
 ## Equipment
 
 `data/equipment/equipment.json`

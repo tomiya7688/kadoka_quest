@@ -22,7 +22,8 @@
     "mental": "strong"
   },
   "status_resistances": {
-    "bleeding": "immune"
+    "bleeding": "immune",
+    "poison": "immune"
   },
   "defeat_message": "まるはつかれて動けなくなった。",
   "portrait_path": "characters/maru/portrait.png",

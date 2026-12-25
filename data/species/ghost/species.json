@@ -22,7 +22,8 @@
     "mental": "strong"
   },
   "status_resistances": {
-    "bleeding": "immune"
+    "bleeding": "immune",
+    "poison": "immune"
   },
   "defeat_message": null,
   "portrait_path": "characters/ghost/portrait.png",

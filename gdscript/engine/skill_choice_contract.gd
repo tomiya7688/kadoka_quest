@@ -62,6 +62,9 @@ static func choose(ai: Dictionary, skills: Array, situation: Dictionary) -> Dict
 			score += maxf(0.0, 0.55 - hp_ratio) * 2.0
 		elif kind == "physical" or kind == "magic" or kind == "drain_mp" or kind == "random":
 			score += 0.25
+		elif kind == "status":
+			# 状態だけを付ける特技は、こうげきと同じ基礎点にします。低いと、敵が一度も選べないためです。
+			score += 0.25
 		elif kind == "buff":
 			score += 0.12
 		# 揺らぎは Python と同じ順序（通常→maru/kadoka）で、事前の乱数値から取ります。
