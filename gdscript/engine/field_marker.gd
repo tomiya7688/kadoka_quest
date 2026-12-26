@@ -5,6 +5,8 @@
 # 設計書: docs/GDScript地図の目印設計.md
 extends RefCounted
 
+const PlaceUseContract = preload("res://engine/place_use_contract.gd")
+
 
 # {
 #   責務: [markers: マップのイベントを順に調べ、目印を描く位置と絵の名前の一覧を作ります]
@@ -121,8 +123,9 @@ static func _exit_sprite(x: int, y: int, width: int, height: int) -> String:
 #   処理: [
 #     1: マップIDかイベントIDが空なら未取得として返します
 #     2: typeがrequestなら、「マップID/イベントID」が取得済みの記録にあるかだけで決めて返します
-#     3: 入手の定義を選びます。typeがgive_itemの単独イベントは自身、それ以外はthenを使います（thenのtypeがgive_itemの時だけ）
-#     4: 入手の定義がgive_itemでonceがtrueで、「マップID/イベントID」が記録にあれば取得済みと返します
+#     3: typeがuse_requirementなら、effect.onceがtrueで記録にある時だけ取得済みと返します
+#     4: 入手の定義を選びます。typeがgive_itemの単独イベントは自身、それ以外はthenを使います（thenのtypeがgive_itemの時だけ）
+#     5: 入手の定義がgive_itemでonceがtrueで、「マップID/イベントID」が記録にあれば取得済みと返します
 #   ]
 #   引数: [
 #     world: 読込済みのマップ定義（Dictionary）
@@ -139,6 +142,8 @@ static func _claimed(world: Dictionary, event: Dictionary, claimed: Dictionary) 
 	# 頼みごとは、渡した後に書かれる取得済みの記録だけで終わりを判定します。
 	if event.get("type") == "request":
 		return claimed.has("%s/%s" % [map_id, event_id])
+	if event.get("type") == PlaceUseContract.TYPE:
+		return PlaceUseContract.is_once(event) and claimed.has("%s/%s" % [map_id, event_id])
 	# 単独のgive_itemは自身が入手の定義です。それ以外はthenを入手の定義として見ます。
 	var grant: Variant = event if event.get("type") == "give_item" else event.get("then")
 	if not grant is Dictionary or grant.get("type") != "give_item" or grant.get("once") != true:

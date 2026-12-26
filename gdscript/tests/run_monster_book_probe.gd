@@ -384,7 +384,7 @@ func _ui(field: Control, result: Dictionary) -> bool:
 	field._input(_key(KEY_ESCAPE))
 	result["closed_by_escape"] = not field.monster_book_view.visible
 	result["menu_button_disabled_after"] = field.chrome.menu_button.disabled
-	return result["opened"] and result["closed_by_escape"] and labels.size() == 7 and index >= 0
+	return result["opened"] and result["closed_by_escape"] and labels.size() == 8 and index >= 0
 
 
 # {

@@ -15,6 +15,7 @@
 #     roster_view: 所有個体台帳・表示（PanelContainer）
 #     inventory_view: 所持品画面（PanelContainer）
 #     monster_book_view: 図鑑画面（PanelContainer）
+#     skill_view: 場所で特技を使う「とくぎ」画面（PanelContainer）
 #     monster_book_session: 図鑑の記録と保存（RefCounted）
 #     shop_view: 店の画面（PanelContainer）
 #     party_view: パーティ・表示（PanelContainer）
@@ -53,6 +54,9 @@ const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
 const InventoryView = preload("res://ui/inventory_view.gd")
+const FieldSkillView = preload("res://ui/field_skill_view.gd")
+const PlaceUse = preload("res://application/place_use.gd")
+const PlaceUseContract = preload("res://engine/place_use_contract.gd")
 const MonsterBookView = preload("res://ui/monster_book_view.gd")
 const MonsterBookSession = preload("res://application/monster_book_session.gd")
 const MonsterBook = preload("res://engine/monster_book.gd")
@@ -111,6 +115,7 @@ var owned_snapshot: Dictionary = {"records": {}, "party": [], "warnings": []}
 var roster_view: PanelContainer
 var inventory_view: PanelContainer
 var monster_book_view: PanelContainer
+var skill_view: PanelContainer
 var monster_book_session: RefCounted
 var shop_view: PanelContainer
 var party_view: PanelContainer
@@ -231,6 +236,14 @@ func _create_ui() -> void:
 	monster_book_view.hide()
 	monster_book_view.set_portrait_source(_monster_book_portrait)
 	monster_book_view.close_requested.connect(monster_book_view.hide)
+	skill_view = FieldSkillView.new()
+	add_child(skill_view)
+	PixelTheme.place_modal(skill_view)
+	skill_view.hide()
+	skill_view.close_requested.connect(skill_view.hide)
+	skill_view.place_used.connect(_on_place_used)
+	inventory_view.place_used.connect(_on_place_used)
+	chrome.skills_requested.connect(open_skills)
 	shop_view = ShopView.new()
 	add_child(shop_view)
 	PixelTheme.place_modal(shop_view)
@@ -284,7 +297,15 @@ func _create_ui() -> void:
 	chrome.choice_selected.connect(_on_request_choice)
 	chrome.dialogue.visibility_changed.connect(_on_dialogue_visibility_changed)
 	for modal in [
-		roster_view, inventory_view, monster_book_view, shop_view, party_view, preset_view, password_view, settings_panel
+		roster_view,
+		inventory_view,
+		monster_book_view,
+		skill_view,
+		shop_view,
+		party_view,
+		preset_view,
+		password_view,
+		settings_panel
 	]:
 		modal.visibility_changed.connect(_sync_modal_controls)
 	chrome.menu.visibility_changed.connect(_sync_modal_controls)
@@ -306,6 +327,7 @@ func _sync_modal_controls() -> void:
 		roster_view.visible
 		or inventory_view.visible
 		or monster_book_view.visible
+		or skill_view.visible
 		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
@@ -449,6 +471,7 @@ func _process(delta: float) -> void:
 		or roster_view.visible
 		or inventory_view.visible
 		or monster_book_view.visible
+		or skill_view.visible
 		or shop_view.visible
 		or party_view.visible
 		or preset_view.visible
@@ -487,6 +510,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or roster_view.visible
 		or inventory_view.visible
 		or monster_book_view.visible
+		or skill_view.visible
 		or shop_view.visible
 		or preset_view.visible
 		or settings_panel.visible
@@ -565,6 +589,14 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			if not event.echo:
 				monster_book_view.hide()
+				keyboard.reset()
+			get_viewport().set_input_as_handled()
+		return
+	if skill_view.visible:
+		# とくぎ画面もEscだけを閉じる操作にし、他のショートカットは背面へ渡しません。
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				skill_view.hide()
 				keyboard.reset()
 			get_viewport().set_input_as_handled()
 		return
@@ -765,10 +797,67 @@ func open_inventory() -> void:
 	var fruit_items: Dictionary = fruits["items"] if fruits.get("ok", false) else {}
 	var item_use := FieldItemUse.new(repository, persistence, inventory, fruit_items)
 	item_use.pending_resources = _pending_resources
-	inventory_view.configure_use(item_use)
+	inventory_view.configure_use(item_use, _new_place_use(inventory, item_use))
 	inventory_view.refresh()
 	inventory_view.show()
 	inventory_view.item_list.grab_focus.call_deferred()
+
+
+# {
+#   責務: [_new_place_use: 今のマップと位置で仕掛けを動かす担当を作ります]
+#   処理: [1: 特技の定義と道具の名前を読み、位置・所持品・仲間の担当と一緒に渡します]
+#   引数: [
+#     inventory: 現在のセーブのInventory（RefCounted）
+#     item_use: pending_resourcesを設定したfield_item_use（RefCounted）
+#   ]
+#   戻り値: [result: place_use（RefCounted）]
+# }
+func _new_place_use(inventory: RefCounted, item_use: RefCounted) -> RefCounted:
+	var skills: Dictionary = repository.load_skills()
+	var document: Variant = skills["value"] if skills.get("ok", false) else {}
+	return PlaceUse.new(session, inventory, item_use, document, _item_names())
+
+
+# {
+#   責務: [open_skills: 「とくぎ」画面を開き、仲間の覚えた特技を読み直して一覧へ焦点を移します]
+#   処理: [
+#     1: 暗号入力中・戦闘中・保存先が未接続の間は何もしません
+#     2: メニューと会話を閉じ、今の場所の仕掛けを担当するplace_useで一覧を作って表示します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func open_skills() -> void:
+	if password_session.active or battle_scene != null or persistence == null:
+		return
+	chrome.close_menu()
+	chrome.dialogue.hide()
+	var inventory := _new_inventory()
+	var item_use := FieldItemUse.new(repository, persistence, inventory, {})
+	item_use.pending_resources = _pending_resources
+	skill_view.show()
+	skill_view.open_with(_new_place_use(inventory, item_use))
+	skill_view.focus_first.call_deferred()
+
+
+# {
+#   責務: [_on_place_used: 仕掛けが動いた後に、画面を閉じて結果を会話の枠と状態欄へ出し、仲間と目印の表示を読み直します]
+#   処理: [
+#     1: とくぎ画面と所持品画面を閉じ、押下中の方向キーを持ち越さないようにします
+#     2: 使ったMPと取得済みの記録を反映して、仲間・目印・地図の表示を作り直します
+#     3: 押した操作の処理が終わってから、結果の文を出します
+#   ]
+#   引数: [result: place_useの成功結果（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _on_place_used(result: Dictionary) -> void:
+	skill_view.hide()
+	inventory_view.hide()
+	keyboard.reset()
+	_refresh_owned_snapshot()
+	_reload_markers()
+	_refresh_view()
+	_show_request_text.call_deferred(str(result["message"]) + _received_text(result))
 
 
 # {
@@ -1275,6 +1364,8 @@ func _handle_event(event: Dictionary) -> void:
 		_use_inn(event)
 	elif event.get("type") == "request":
 		_handle_request(event)
+	elif event.get("type") == PlaceUseContract.TYPE:
+		_look_at_place(event)
 	elif event.get("type") == "wild_contact":
 		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
 		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
@@ -1284,6 +1375,25 @@ func _handle_event(event: Dictionary) -> void:
 	# 道具を受け取った後に取得済みの記録が変わるため、目印を作り直して表示へ反映します。
 	_reload_markers()
 	_refresh_view()
+
+
+# {
+#   責務: [_look_at_place: 仕掛けを調べた時に、手がかりか終わった後の文を出します。何も書きません]
+#   処理: [
+#     1: 定義が不正なら、理由を状態欄に出します
+#     2: 一度きりで記録があれば終わった後の文、それ以外は手がかりの文を会話の枠と状態欄へ出します
+#   ]
+#   引数: [event: use_requirementのイベント（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _look_at_place(event: Dictionary) -> void:
+	var parsed: Dictionary = PlaceUseContract.parse(event, _item_names())
+	if not parsed["ok"]:
+		status.text = PlaceUse.BROKEN_PREFIX + str(parsed["message"])
+		return
+	var claim_key := _claim_key(event)
+	var finished: bool = PlaceUseContract.is_once(event) and _claimed_events().has(claim_key)
+	_show_request_text(PlaceUseContract.look_text(event, finished))
 
 
 # {
@@ -1589,7 +1699,14 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	if battle_scene != null or session.world.is_empty() or password_session.active:
 		return false
-	if roster_view.visible or party_view.visible or preset_view.visible or chrome.menu.visible or chrome.choices_open():
+	if (
+		roster_view.visible
+		or party_view.visible
+		or preset_view.visible
+		or skill_view.visible
+		or chrome.menu.visible
+		or chrome.choices_open()
+	):
 		return false
 	var spawns: Variant = session.world.get("spawns", [])
 	var allies: Array = _party_records()

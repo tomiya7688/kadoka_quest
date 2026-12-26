@@ -989,6 +989,29 @@
         "x": 15,
         "y": 34
       }
+    },
+    {
+      "id": "rokuta_flower_bed",
+      "x": 18,
+      "y": 7,
+      "type": "use_requirement",
+      "marker": "sign",
+      "blocking": true,
+      "radius": 1,
+      "consume": true,
+      "required": {
+        "kind": "item",
+        "id": "magic_water"
+      },
+      "look_text": "かわいた花だんだ。力のある水をあげれば、元気になるかもしれない。",
+      "text": "花がいっせいに咲いた。",
+      "claimed_text": "花が元気に咲いている。",
+      "effect": {
+        "kind": "gain_item",
+        "item": "miracle_water",
+        "quantity": 1,
+        "once": true
+      }
     }
   ]
 }

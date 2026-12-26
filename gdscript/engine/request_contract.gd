@@ -107,17 +107,18 @@ static func satisfied(document: Dictionary, needs: Array) -> bool:
 #     3: 必要な道具を順に減らします。1件でも不足なら、全体を失敗にします
 #     4: 報酬の道具を順に入れます。1件でも上限を超えたら、全体を失敗にします
 #     5: 所持金が1以上なら上限までを加えます。増えた額を求めます
-#     6: claimed_eventsにclaim_keyを記録し、写しを返します。途中の計算は写しで行うため、失敗時は入力も保存先も変わりません
+#     6: recordが真ならclaimed_eventsにclaim_keyを記録し、写しを返します。途中の計算は写しで行うため、失敗時は入力も保存先も変わりません
 #   ]
 #   引数: [
 #     document: 所持品文書（Dictionary）
 #     request: parseの成功結果（needs・items・goldを持つDictionary）
 #     claim_key: 取得済みを記録するキー。「マップID/イベントID」（String）
+#     record: 取得済みの確認と記録をするか。何度でも動く仕掛けはfalseにし、claim_keyを使いません（bool）
 #   ]
 #   戻り値: [result: 成功時はok・document・gained（{item_id, amount}の並び）・gold_gained（int）、失敗時はokとerrorとmessage（Dictionary）]
 # }
-static func complete(document: Dictionary, request: Dictionary, claim_key: String) -> Dictionary:
-	if claim_key.is_empty():
+static func complete(document: Dictionary, request: Dictionary, claim_key: String, record: bool = true) -> Dictionary:
+	if record and claim_key.is_empty():
 		return _failure("invalid_claim_key", "取得済みの記録キーが空です。")
 	if not request.get("needs") is Array or not request.get("items") is Array or not request.has("gold"):
 		return _failure("invalid_request", "頼みごとの形が不正です。")
@@ -126,7 +127,7 @@ static func complete(document: Dictionary, request: Dictionary, claim_key: Strin
 		return checked
 	var working: Dictionary = checked["document"]
 	var claimed: Dictionary = working.get("claimed_events", {})
-	if claimed.has(claim_key):
+	if record and claimed.has(claim_key):
 		return _failure("already_claimed", "この頼みごとは既に済んでいます。")
 	# 途中の結果は写しに積み、1件でも拒否されたら写しを捨てます。
 	for need: Dictionary in request["needs"]:
@@ -149,9 +150,10 @@ static func complete(document: Dictionary, request: Dictionary, claim_key: Strin
 		if not with_gold["ok"]:
 			return with_gold
 		working = with_gold["document"]
-	var next_claimed: Dictionary = working.get("claimed_events", {})
-	next_claimed[claim_key] = true
-	working["claimed_events"] = next_claimed
+	if record:
+		var next_claimed: Dictionary = working.get("claimed_events", {})
+		next_claimed[claim_key] = true
+		working["claimed_events"] = next_claimed
 	return {"ok": true, "document": working, "gained": gained, "gold_gained": Inventory.gold_of(working) - before}
 
 

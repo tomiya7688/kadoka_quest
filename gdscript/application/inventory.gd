@@ -130,26 +130,27 @@ func gain_once(item_id: String, amount: Variant, claim_key: String) -> Dictionar
 # {
 #   責務: [complete_request: 頼みごとを終えて、道具の減少・報酬・取得済みの記録を1回の保存でまとめて書きます。取得済みなら何も書きません]
 #   処理: [
-#     1: claim_keyが空なら拒否します
-#     2: 所持品を読み込み、claimed_eventsにclaim_keyがあれば何も書かず取得済みとして返します
+#     1: recordが真でclaim_keyが空なら拒否します
+#     2: 所持品を読み込み、recordが真でclaimed_eventsにclaim_keyがあれば何も書かず取得済みとして返します
 #     3: 未取得なら、RequestContract.completeで道具・報酬・記録を計算します。拒否なら何も書きません
 #     4: 計算できたら、読込時のdigestを条件に1回だけ保存します。保存に失敗すれば何も変わりません
 #   ]
 #   引数: [
 #     request: RequestContract.parseの成功結果（needs・items・goldを持つDictionary）
 #     claim_key: 取得済みを記録するキー。「マップID/イベントID」（String）
+#     record: 取得済みの確認と記録をするか。何度でも動く仕掛けはfalseにします（bool）
 #   ]
 #   戻り値: [result: 成功時はokとclaimed（初回true、取得済みfalse）・gained・gold_gained・gold・items、失敗時はokとerrorとmessage（Dictionary）]
 # }
-func complete_request(request: Dictionary, claim_key: String) -> Dictionary:
-	if claim_key.is_empty():
+func complete_request(request: Dictionary, claim_key: String, record: bool = true) -> Dictionary:
+	if record and claim_key.is_empty():
 		return {"ok": false, "error": "invalid_claim_key", "message": "取得済みの記録キーが空です。"}
 	var loaded := load_items()
 	if not loaded["ok"]:
 		return loaded
 	var document: Dictionary = loaded["document"]
 	var claimed: Dictionary = document.get("claimed_events", {})
-	if claimed.has(claim_key):
+	if record and claimed.has(claim_key):
 		return {
 			"ok": true,
 			"claimed": false,
@@ -158,7 +159,7 @@ func complete_request(request: Dictionary, claim_key: String) -> Dictionary:
 			"gold": Contract.gold_of(document),
 			"items": document["items"]
 		}
-	var planned := RequestContract.complete(document, request, claim_key)
+	var planned := RequestContract.complete(document, request, claim_key, record)
 	if not planned["ok"]:
 		return planned
 	# 道具の減少と報酬と取得済みの記録を、同じ文書として1回で保存します。
