@@ -1,12 +1,14 @@
-"""同梱サンプルJSONを再生成します。呼出側が指定するDATA以下を上書きします。"""
+"""同梱サンプルJSONを生成します。既定では無いファイルだけを作り、既存ファイルは変えません。"""
 # {
-#   責務: [_generate_sample_data_impl: 種族・能力値・習得・地形・マップのサンプルJSONをDATA以下へ再生成します]
+#   責務: [_generate_sample_data_impl: 種族・能力値・習得・地形・マップのサンプルJSONを、DATA以下へ作成または確認します]
 #   フィールド: []
 # }
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from pathlib import Path
 
 
@@ -1099,17 +1101,17 @@ def make_ghost_home() -> dict:
 
 
 # {
-#   責務: [main: サンプル定義からカタログ・マップ・種族ごとのJSONをDATA以下へ上書き保存します]
-#   処理: [1: 共通カタログとマップを保存し、種族設定から定義・Lv表・習得・＋選択を生成します]
+#   責務: [build_documents: 同梱サンプルJSONの内容を、dataからの相対パスと保存値の順序つき辞書として組み立てます]
+#   処理: [1: 共通カタログとマップを登録し、種族ごとに定義・Lv表・習得・＋選択を登録します。ファイルへは書きません]
 #   引数: []
-#   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
+#   戻り値: [result: dataからの相対パス（/区切りのstr）から保存するJSON値（dict）への順序つき辞書（dict）]
 # }
-def main() -> None:
-    # 出力先はラッパーまたはテストが指定するDATAだけを使い、セーブデータには触れません。
-    write(DATA / "skills" / "skills.json", {"schema_version": 1, "skills": SKILLS})
-    write(DATA / "equipment" / "equipment.json", {"schema_version": 1, "equipment": EQUIPMENT})
+def build_documents() -> dict[str, dict]:
+    documents: dict[str, dict] = {}
+    documents["skills/skills.json"] = {"schema_version": 1, "skills": SKILLS}
+    documents["equipment/equipment.json"] = {"schema_version": 1, "equipment": EQUIPMENT}
     for block in BLOCKS:
-        write(DATA / "blocks" / f"{block['id']}.json", {"schema_version": 1, **block})
+        documents[f"blocks/{block['id']}.json"] = {"schema_version": 1, **block}
     maps = (
         make_starting_town(),
         make_starting_ranch(),
@@ -1119,7 +1121,7 @@ def main() -> None:
         make_ghost_home(),
     )
     for map_data in maps:
-        write(DATA / "maps" / map_data["id"] / "map.json", map_data)
+        documents[f"maps/{map_data['id']}/map.json"] = map_data
 
     for species_id, config in SPECIES.items():
         recruit = {"scoutable": config["scoutable"], "boss": False}
@@ -1149,18 +1151,164 @@ def main() -> None:
             "field_sprites",
             {direction: f"characters/{species_id}/field_{direction}.png" for direction in ("front", "right", "left", "back")},
         )
-        folder = DATA / "species" / species_id
-        write(folder / "species.json", definition)
-        write(folder / "stats.json", {"schema_version": 1, "levels": level_table(config["base"], config["final"])})
-        write(
-            folder / "skills.json",
-            {"schema_version": 1, "learnset": [{"level": level, "skill_id": skill} for level, skill in config["skills"]]},
-        )
-        write(
-            folder / "plus.json",
-            {"schema_version": 1, "max_stage": 10, "stages": plus_stages(species_id, config["focus"], config["plus_skill"])},
-        )
+        folder = f"species/{species_id}"
+        documents[f"{folder}/species.json"] = definition
+        documents[f"{folder}/stats.json"] = {"schema_version": 1, "levels": level_table(config["base"], config["final"])}
+        documents[f"{folder}/skills.json"] = {
+            "schema_version": 1,
+            "learnset": [{"level": level, "skill_id": skill} for level, skill in config["skills"]],
+        }
+        documents[f"{folder}/plus.json"] = {
+            "schema_version": 1,
+            "max_stage": 10,
+            "stages": plus_stages(species_id, config["focus"], config["plus_skill"]),
+        }
+    return documents
+
+
+# {
+#   責務: [normalize_relative: コマンドラインで受けたdata相対パスの区切りを/に直します]
+#   処理: [1: 区切りの\を/へ置き換えます]
+#   引数: [
+#     relative: 指定されたdata相対パス（str）
+#   ]
+#   戻り値: [result: /区切りのdata相対パス（str）]
+# }
+def normalize_relative(relative: str) -> str:
+    return relative.replace("\\", "/")
+
+
+# {
+#   責務: [same_json_value: 2つのJSON値が中身まで同じかを、真偽値と数値を区別して判定します]
+#   処理: [1: 真偽値はbool同士だけ一致とします。数値は1と1.0を同じとします。辞書と配列は中の値まで再帰的に比べ、その他は型と値を比べます]
+#   引数: [
+#     actual: dataから読んだJSON値（object）
+#     expected: 生成器が作るJSON値（object）
+#   ]
+#   戻り値: [result: 中身まで同じならTrue、違えばFalse（bool）]
+# }
+def same_json_value(actual: object, expected: object) -> bool:
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(same_json_value(actual[key], expected[key]) for key in expected)
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(same_json_value(left, right) for left, right in zip(actual, expected))
+    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        return actual == expected
+    return type(actual) is type(expected) and actual == expected
+
+
+# {
+#   責務: [read_status: 1ファイルが生成器の値と一致するかを判定し、違いの種類を返します]
+#   処理: [1: 無ければmissing、utf-8-sigで読めずJSONとして解釈できなければbroken、値が違えばdifferent、同じならsameを返します]
+#   引数: [
+#     path: 検査するファイルのパス（Path）
+#     expected: 生成器が作るJSON値（dict）
+#   ]
+#   戻り値: [result: "missing"・"broken"・"different"・"same"のいずれか（str）]
+# }
+def read_status(path: Path, expected: dict) -> str:
+    if not path.is_file():
+        return "missing"
+    try:
+        actual = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return "broken"
+    return "same" if same_json_value(actual, expected) else "different"
+
+
+# {
+#   責務: [create_missing: dataに無いサンプルJSONだけを作り、既にあるファイルは1バイトも変えません]
+#   処理: [1: 各相対パスの存在を確かめ、無いものだけを書きます。作成数と飛ばし数を表示します]
+#   引数: [
+#     documents: 相対パスから保存するJSON値への順序つき辞書（dict）
+#   ]
+#   戻り値: [result: 終了コード（int）。常に0]
+# }
+def create_missing(documents: dict[str, dict]) -> int:
+    created = 0
+    skipped = 0
+    for relative, value in documents.items():
+        path = DATA / relative
+        if path.exists():
+            skipped += 1
+            continue
+        write(path, value)
+        created += 1
+    print(f"作成: {created}件、飛ばし（既存）: {skipped}件")
+    return 0
+
+
+# {
+#   責務: [check_documents: 生成器の内容とdataの中身を比べ、無い・壊れている・値が違うファイルを一覧にします]
+#   処理: [1: 各ファイルの状態を読み取り、違いを表示します。何も書きません]
+#   引数: [
+#     documents: 相対パスから保存するJSON値への順序つき辞書（dict）
+#   ]
+#   戻り値: [result: 終了コード（int）。違いが1件でもあれば1、無ければ0]
+# }
+def check_documents(documents: dict[str, dict]) -> int:
+    labels = {"missing": "無い", "broken": "JSONが壊れている", "different": "値が違う"}
+    differences = []
+    for relative, value in documents.items():
+        status = read_status(DATA / relative, value)
+        if status != "same":
+            differences.append((relative, status))
+    for relative, status in differences:
+        print(f"{labels[status]}: {relative}")
+    print(f"違い: {len(differences)}件（確認: {len(documents)}件）")
+    return 1 if differences else 0
+
+
+# {
+#   責務: [overwrite_documents: 指定されたdata相対パスのファイルだけを生成器の内容で書き直します]
+#   処理: [1: 指定パスがすべて生成器の登録と一致するか確かめ、1つでも違えば何も書かず終えます。一致すれば指定分だけ書きます]
+#   引数: [
+#     documents: 相対パスから保存するJSON値への順序つき辞書（dict）
+#     requested: コマンドラインで指定されたdata相対パスの一覧（list[str]）
+#   ]
+#   戻り値: [result: 終了コード（int）。0は成功、2は知らないパスがあり何も書かなかったこと]
+# }
+def overwrite_documents(documents: dict[str, dict], requested: list[str]) -> int:
+    targets = [normalize_relative(relative) for relative in requested]
+    unknown = [relative for relative in targets if relative not in documents]
+    if unknown:
+        for relative in unknown:
+            print(f"知らないパスです（何も書きません）: {relative}", file=sys.stderr)
+        return 2
+    for relative in dict.fromkeys(targets):
+        write(DATA / relative, documents[relative])
+        print(f"書き直し: {relative}")
+    return 0
+
+
+# {
+#   責務: [main: コマンドライン引数に従い、サンプルJSONを無いものだけ作るか、一覧にするか、指定分だけ書き直します]
+#   処理: [1: 引数を解釈し、--checkなら一覧のみ、--overwriteなら指定分のみ、既定なら無いファイルだけを作ります]
+#   引数: [
+#     argv: コマンドライン引数（list[str] | None）。Noneは引数なしとして扱います
+#   ]
+#   戻り値: [result: 終了コード（int）。0は成功、1は--checkで違いあり、2は引数や指定パスの誤り]
+# }
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="サンプルデータの生成器。既定では無いファイルだけを作ります。")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--check", action="store_true", help="何も書かず、生成器と違うファイルを一覧にします")
+    group.add_argument(
+        "--overwrite",
+        nargs="+",
+        metavar="PATH",
+        help="指定したdata相対パスのファイルだけを生成器の内容で書き直します",
+    )
+    args = parser.parse_args([] if argv is None else argv)
+    documents = build_documents()
+    if args.check:
+        return check_documents(documents)
+    if args.overwrite is not None:
+        return overwrite_documents(documents, args.overwrite)
+    return create_missing(documents)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))
