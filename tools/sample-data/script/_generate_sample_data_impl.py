@@ -1179,6 +1179,27 @@ def normalize_relative(relative: str) -> str:
 
 
 # {
+#   責務: [same_json_value: 2つのJSON値が中身まで同じかを、真偽値と数値を区別して判定します]
+#   処理: [1: 真偽値はbool同士だけ一致とします。数値は1と1.0を同じとします。辞書と配列は中の値まで再帰的に比べ、その他は型と値を比べます]
+#   引数: [
+#     actual: dataから読んだJSON値（object）
+#     expected: 生成器が作るJSON値（object）
+#   ]
+#   戻り値: [result: 中身まで同じならTrue、違えばFalse（bool）]
+# }
+def same_json_value(actual: object, expected: object) -> bool:
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(same_json_value(actual[key], expected[key]) for key in expected)
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(same_json_value(left, right) for left, right in zip(actual, expected))
+    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        return actual == expected
+    return type(actual) is type(expected) and actual == expected
+
+
+# {
 #   責務: [read_status: 1ファイルが生成器の値と一致するかを判定し、違いの種類を返します]
 #   処理: [1: 無ければmissing、utf-8-sigで読めずJSONとして解釈できなければbroken、値が違えばdifferent、同じならsameを返します]
 #   引数: [
@@ -1194,7 +1215,7 @@ def read_status(path: Path, expected: dict) -> str:
         actual = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return "broken"
-    return "same" if actual == expected else "different"
+    return "same" if same_json_value(actual, expected) else "different"
 
 
 # {

@@ -320,3 +320,72 @@ def test_default_run_on_copy_of_real_data_keeps_every_existing_hash(tmp_path: Pa
     after = {path.relative_to(copied).as_posix(): sha256_of(path) for path in copied.rglob("*") if path.is_file()}
     changed = [relative for relative in before if after.get(relative) != before[relative]]
     assert changed == []
+
+
+# {
+#   責務: [test_overwrite_one_species_changes_only_its_stats: 1種族の能力値を変えた時、--checkが1件だけを示し、--overwriteがそのstats.jsonだけを書くことを検査します]
+#   処理: [1: 全件を生成し、1種族のfinalを変えた生成器で--checkの1件を確かめてから、そのstats.jsonだけを書き直して他のバイト不変を確かめます]
+#   引数: [
+#     tmp_path: pytestの一時フォルダ（Path）
+#     capsys: 標準出力の取得口（pytest.CaptureFixture[str]）
+#   ]
+#   戻り値: [result: なし（None）。想定と違えば失敗します]
+# }
+def test_overwrite_one_species_changes_only_its_stats(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "generated"
+    load_generator(out).main([])
+
+    generator = load_generator(out)
+    species_id = next(iter(generator.SPECIES))
+    relative = f"species/{species_id}/stats.json"
+    generator.SPECIES[species_id]["final"] = [value + 1 for value in generator.SPECIES[species_id]["final"]]
+    expected = generator.build_documents()[relative]
+
+    assert generator.main(["--check"]) == 1
+    printed = capsys.readouterr().out
+    assert [line for line in printed.splitlines() if line.startswith("値が違う")] == [f"値が違う: {relative}"]
+    assert "違い: 1件" in printed
+
+    before = snapshot(out)
+    assert generator.main(["--overwrite", relative]) == 0
+    after = snapshot(out)
+
+    assert read_json(out / relative) == expected
+    assert after[relative] != before[relative]
+    assert {key: value for key, value in after.items() if key != relative} == {
+        key: value for key, value in before.items() if key != relative
+    }
+    assert generator.main(["--check"]) == 0
+
+
+# {
+#   責務: [test_check_reports_bool_for_number_as_difference: 真偽値と数値の取り違えを--checkが値の違いとして出すことを検査します]
+#   処理: [1: 全件を生成し、schema_versionを真偽値にしたファイルと入れ子の数値1つを真偽値にしたファイルを作り、--checkの出力を確かめます]
+#   引数: [
+#     tmp_path: pytestの一時フォルダ（Path）
+#     capsys: 標準出力の取得口（pytest.CaptureFixture[str]）
+#   ]
+#   戻り値: [result: なし（None）。両方が「値が違う」と出なければ失敗します]
+# }
+def test_check_reports_bool_for_number_as_difference(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "generated"
+    generator = load_generator(out)
+    documents = generator.build_documents()
+    for relative, value in documents.items():
+        generator.write(out / relative, value)
+    keys = list(documents)
+    top_level = keys[1]
+    nested = next(key for key in keys if key.startswith("species/") and key.endswith("/stats.json"))
+
+    generator.write(out / top_level, {**read_json(out / top_level), "schema_version": True})
+    stats = read_json(out / nested)
+    level = next(iter(stats["levels"]))
+    stat = next(iter(stats["levels"][level]))
+    stats["levels"][level][stat] = True
+    generator.write(out / nested, stats)
+
+    assert generator.main(["--check"]) == 1
+    printed = capsys.readouterr().out
+    assert f"値が違う: {top_level}" in printed
+    assert f"値が違う: {nested}" in printed
+    assert "違い: 2件" in printed
