@@ -1635,6 +1635,12 @@
       "weight": 25,
       "min_level": 3,
       "max_level": 6
+    },
+    {
+      "species_id": "tsunomame",
+      "weight": 20,
+      "min_level": 3,
+      "max_level": 6
     }
   ],
   "events": [

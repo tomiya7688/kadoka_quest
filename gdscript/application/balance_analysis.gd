@@ -6,6 +6,10 @@
 #     _unsupported: 種族ID別の、解決契約がなく候補から外したLv100習得スキル（Dictionary）
 #     _rejections: 種族ID/スキルID/理由別の、行動拒否で候補から外した回数（Dictionary）
 #     _root: 店・果物・ドロップ表を読む基準ディレクトリ（String）
+#     _document: data/skillsの内容。敵の行動選びに渡します（Dictionary）
+#     _enemy_choice: 敵の行動の決め方。python（既定）・attack_only・production（戦闘画面と同じ選び方）（String）
+#     _uses: 直近の戦闘で敵が実行した行動の回数。こうげき・ぼうぎょを含みます（Dictionary）
+#     _rests: 直近の戦闘で休んだ番の回数（side別。productionの時だけ数えます）（Dictionary）
 #   ]
 # }
 extends RefCounted
@@ -22,6 +26,8 @@ const Documents = preload("res://data/json_documents.gd")
 const ShopData = preload("res://engine/shop_contract.gd")
 const FruitData = preload("res://engine/fruit_catalog.gd")
 const BattleApplication = preload("res://application/battle_session_application.gd")
+const EnemyAction = preload("res://application/enemy_action.gd")
+const StatusTurn = preload("res://engine/status_turn_action.gd")
 const MemoRepository = preload("res://application/balance_memo_repository.gd")
 const PICKS_PER_SKILL := 3
 const EXTRA_PICKS := 2
@@ -30,6 +36,10 @@ var _root: String = ""
 var _skills: Dictionary = {}
 var _unsupported: Dictionary = {}
 var _rejections: Dictionary = {}
+var _document: Dictionary = {}
+var _enemy_choice := "python"
+var _uses: Dictionary = {}
+var _rests: Dictionary = {}
 
 
 # {
@@ -61,6 +71,37 @@ func species_ids() -> Array:
 # }
 func prepare_measure() -> Dictionary:
 	return _load_all(species_ids())
+
+
+# {
+#   責務: [last_rests: 直近の戦闘で休んだ番の回数を、味方・敵の別に返します]
+#   処理: [1: side別の回数の写しを返します。production以外では空です]
+#   引数: []
+#   戻り値: [result: sideをキーにした回数の辞書（Dictionary）]
+# }
+func last_rests() -> Dictionary:
+	return _rests.duplicate()
+
+
+# {
+#   責務: [set_enemy_choice: 以後の測定で敵の行動をどう決めるかを切り替えます。既定は従来のpythonです]
+#   処理: [1: python・attack_only・productionのどれかだけを受け付け、それ以外は変えません]
+#   引数: [choice: 敵の行動の決め方（String）]
+#   戻り値: [result: なし（void）]
+# }
+func set_enemy_choice(choice: String) -> void:
+	if choice in ["python", "attack_only", "production"]:
+		_enemy_choice = choice
+
+
+# {
+#   責務: [last_enemy_uses: 直近の戦闘で敵が実行した行動の回数（こうげき・ぼうぎょを含む）を返します]
+#   処理: [1: 行動IDごとの回数の写しを返します。production以外では空です]
+#   引数: []
+#   戻り値: [result: 行動IDをキーにした回数の辞書（Dictionary）]
+# }
+func last_enemy_uses() -> Dictionary:
+	return _uses.duplicate()
 
 
 # {
@@ -230,6 +271,7 @@ func _load_all(known: Array) -> Dictionary:
 	var skills: Dictionary = _repository.load_skills()
 	if not skills["ok"]:
 		return {"ok": false, "reason": "skills_unavailable"}
+	_document = skills["value"]
 	_skills = {}
 	for entry: Variant in skills["value"].get("skills", []):
 		if entry is Dictionary:
@@ -354,6 +396,10 @@ func _fight(
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = battle_seed
+	_uses = {}
+	_rests = {}
+	# 攻撃しない行動は、味方と敵がそれぞれ1戦闘で1度までです。
+	var non_attack := {"allies": {"used": false}, "enemies": {"used": false}}
 	var left := _record(left_id, level, "left")
 	var right := _record(right_id, level, "right")
 	var left_key := {"side": "allies", "id": str(left["monster"]["id"])}
@@ -380,6 +426,13 @@ func _fight(
 				if pending["stage"] != "offered":
 					return {"ok": false, "reason": "action_not_finished"}
 				var side: String = pending["ticket"]["actor"]["side"]
+				# 戦闘画面と同じく、まひ・ねむりの番は行動を選ぶ前に休みます（productionの時だけ）。
+				if _enemy_choice == "production":
+					var rested: String = _rest_production(session, rng.randf, pending["ticket"])
+					if rested == "rested":
+						continue
+					if rested != "":
+						return {"ok": false, "reason": rested}
 				var acted := _act(
 					session,
 					rng,
@@ -388,7 +441,8 @@ func _fight(
 					ais[side],
 					species[side],
 					excluded[side],
-					left_attack_only and side == "allies"
+					non_attack[side],
+					(left_attack_only and side == "allies") or (_enemy_choice == "attack_only" and side == "enemies")
 				)
 				if not acted["ok"]:
 					return acted
@@ -429,6 +483,7 @@ func _fight(
 #     ai: 行動者の非学習の既定AI設定（Dictionary）
 #     species_id: 行動者の種族ID（String）
 #     excluded: 行動者について候補から外したスキルIDの集合。更新されます（Dictionary）
+#     non_attack: 行動者の攻撃しない行動を使ったかの印{"used": bool}。更新されます（Dictionary）
 #     attack_only: trueなら選択契約を使わず通常攻撃を選びます（bool）
 #   ]
 #   戻り値: [result: okまたは進行不能の理由（Dictionary）]
@@ -441,9 +496,13 @@ func _act(
 	ai: Dictionary,
 	species_id: String,
 	excluded: Dictionary,
+	non_attack: Dictionary,
 	attack_only: bool = false
 ) -> Dictionary:
 	var actor_key: Dictionary = ticket["actor"]
+	# 戦闘画面と同じ選び方を使う敵は、候補の集めから選びまで専用の処理に任せます。
+	if _enemy_choice == "production" and actor_key["side"] == "enemies" and not attack_only:
+		return _act_production(session, rng, ticket, species_id, ai, non_attack)
 	while true:
 		var state: Dictionary = session.snapshot()
 		var actor := _member(state, actor_key["side"], actor_key["id"])
@@ -495,6 +554,99 @@ func _act(
 
 
 # {
+#   責務: [_rest_production: 行動を選ぶ前に、まひ・ねむりの番を戦闘画面と同じ順と確率で休ませます]
+#   処理: [
+#     1: 番の持ち主の状態を読み、どちらもなければ乱数を引かずに空文字を返します
+#     2: ねむりは必ず休み、まひは25%の確率で休みます。ねむりがある時はまひを判定しません
+#     3: ねむりは番の終わりに2/3の確率で目を覚まします。休んだ回数を記録します
+#   ]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     roll: 0以上1未満の乱数を返す関数（Callable）
+#     ticket: 提示中の行動予約（Dictionary）
+#   ]
+#   戻り値: [result: 動ける場合は空文字、休んだ場合は"rested"、失敗は理由（String）]
+# }
+func _rest_production(session: RefCounted, roll: Callable, ticket: Dictionary) -> String:
+	var actor: Dictionary = ticket["actor"]
+	var status: String = session.blocking_status(actor)
+	if status == "":
+		return ""
+	if status == StatusTurn.PARALYSIS_ID and float(roll.call()) >= StatusTurn.PARALYSIS_SKIP_CHANCE:
+		return ""
+	var wake_roll := minf(float(roll.call()), 0.99999999) if status == StatusTurn.SLEEP_ID else 0.0
+	var result: Dictionary = session.rest_turn(ticket, status, wake_roll)
+	if not result["ok"]:
+		return str(result.get("reason", "rest_failed"))
+	_rests[actor["side"]] = int(_rests.get(actor["side"], 0)) + 1
+	return "rested"
+
+
+# {
+#   責務: [_act_production: 戦闘画面と同じ選び方（EnemyAction）で敵の行動を選び、解決して使用回数を記録します]
+#   処理: [
+#     1: 戦況と予約を読み、EnemyActionの選び方へ乱数を渡して行動を一つ選びます
+#     2: 選んだ行動を解決します。拒否された時は理由を返し、戦闘を失敗として数えます（候補の入れ替えはしません）
+#     3: 攻撃しない行動なら、この戦闘の印を立て、敵の使用回数を一つ増やします
+#   ]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     rng: 戦闘の乱数（RandomNumberGenerator）
+#     ticket: 現在の行動予約（Dictionary）
+#     species_id: 行動者の種族ID（String）
+#     ai: 行動者の性格の設定（Dictionary）
+#     non_attack: 攻撃しない行動を使ったかの印{"used": bool}。更新されます（Dictionary）
+#   ]
+#   戻り値: [result: okまたは進行不能・拒否の理由（Dictionary）]
+# }
+func _act_production(
+	session: RefCounted,
+	rng: RandomNumberGenerator,
+	ticket: Dictionary,
+	species_id: String,
+	ai: Dictionary,
+	non_attack: Dictionary
+) -> Dictionary:
+	var actor_key: Dictionary = ticket["actor"]
+	var state: Dictionary = session.snapshot()
+	var foe := _first_opponent(state, actor_key["side"])
+	var chosen: String = EnemyAction.choose(
+		state, ticket, session, ai, _document, non_attack["used"], func() -> float: return rng.randf()
+	)
+	var result := _resolve(session, rng, ticket, chosen, foe)
+	if not (result["ok"] and result.get("executed", false)):
+		return {
+			"ok": false, "reason": "action_rejected:%s:%s:%s" % [species_id, chosen, str(result.get("reason", "not_executed"))]
+		}
+	if EnemyAction.is_non_attack(_route_of(session, actor_key, chosen)):
+		non_attack["used"] = true
+	_uses[chosen] = int(_uses.get(chosen, 0)) + 1
+	return {"ok": true}
+
+
+# {
+#   責務: [_route_of: 行動者の特技の振り分け先を、戦闘画面と同じ区分で返します]
+#   処理: [
+#     1: こうげきとぼうぎょは、それぞれの区分を返します
+#     2: 覚えた特技の一覧から同じidの振り分け先を探して返します。見つからなければ空文字です
+#   ]
+#   引数: [
+#     session: 戦闘Session application（RefCounted）
+#     actor: 行動者のsideとidを持つ辞書（Dictionary）
+#     skill_id: 行動の特技id（String）
+#   ]
+#   戻り値: [result: 振り分け先の区分（String）]
+# }
+func _route_of(session: RefCounted, actor: Dictionary, skill_id: String) -> String:
+	if skill_id == "attack" or skill_id == "defend":
+		return skill_id
+	for listed: Dictionary in session.battle_skills(actor):
+		if str(listed["id"]) == skill_id:
+			return str(listed["route"])
+	return ""
+
+
+# {
 #   責務: [_resolver_of: スキル定義から、解決に使うSession入口の区分を決めます]
 #   処理: [
 #     1: 通常攻撃・ぼうぎょ・物理・魔法（自傷/通常）・吸MP・回復（治療付き/通常）・速度強化を対応付けます
@@ -510,6 +662,14 @@ func _resolver_of(skill_id: String) -> String:
 		return "attack"
 	if skill_id == "defend":
 		return "defend"
+	# 戦闘画面と同じ選び方では、状態付きの物理と状態だけの特技、攻撃の強化も解決します。
+	if _enemy_choice == "production":
+		if kind == "physical" and definition.has("status_effect"):
+			return "status_physical"
+		if kind == "status":
+			return "status"
+		if kind == "buff" and definition.has("attack_multiplier"):
+			return "attack_boost"
 	match kind:
 		"physical":
 			return "physical"
@@ -568,6 +728,16 @@ func _resolve(
 			return session.resolve_cure_heal_skill(
 				{"ticket": ticket, "target": self_key, "skill_id": skill_id, "roll": minf(rng.randf(), 0.99999999)}
 			)
+		"status_physical":
+			var physical := strike.duplicate()
+			physical["status_roll"] = minf(rng.randf(), 0.99999999)
+			return session.resolve_status_physical_skill(physical)
+		"status":
+			return session.resolve_status_skill(
+				{"ticket": ticket, "skill_id": skill_id, "target": foe, "status_roll": minf(rng.randf(), 0.99999999)}
+			)
+		"attack_boost":
+			return session.resolve_attack_boost_skill({"ticket": ticket, "skill_id": skill_id})
 		"speed":
 			var request := {"ticket": ticket, "skill_id": skill_id}
 			var duration: Variant = _skills[skill_id].get("duration")

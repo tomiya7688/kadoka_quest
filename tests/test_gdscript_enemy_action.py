@@ -81,6 +81,24 @@ class EnemyActionBoundaryTests(unittest.TestCase):
         self.assertIn('_session_of("hero", 5, "slime", 10)', probe)
         self.assertIn("_check_drain_mp_needs_absorb()", probe)
 
+    # {
+    #   責務: [test_status_physical_candidate_uses_read_only_affliction_forecast: 状態も付ける物理の候補が、付与の見込みを読み取り専用で使うことを静的に検査します]
+    #   処理: [
+    #     1: 敵の行動の選び方が、状態付き物理の見込みの入口を呼ぶことを確認します
+    #     2: 戦闘の入口と状態付き物理の行動処理が、読み取り専用の見込みの入口を持つことを確認します
+    #   ]
+    #   引数: [self: 検査のテストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_status_physical_candidate_uses_read_only_affliction_forecast(self):
+        action = (ROOT / "gdscript/application/enemy_action.gd").read_text(encoding="utf-8")
+        self.assertIn("battle.preview_status_physical(", action)
+        session = (ROOT / "gdscript/application/battle_session_application.gd").read_text(encoding="utf-8")
+        self.assertIn("func preview_status_physical(", session)
+        self.assertIn("_status_physical.preview_status(request)", session)
+        physical = (ROOT / "gdscript/engine/status_physical_skill_action.gd").read_text(encoding="utf-8")
+        self.assertIn("func preview_status(request: Variant) -> Dictionary:", physical)
+
 
 # {
 #   責務: [EnemyActionGodotTests: 専用の内容フォルダで実Godotの敵の特技を、行動の選び方と戦闘の入口から検査します]
@@ -101,9 +119,25 @@ class EnemyActionGodotTests(unittest.TestCase):
     # }
     def add_enemy_skills(self):
         learnset = self.content / "data" / "species" / "slime" / "skills.json"
-        skill_ids = ["attack", "defend", "body_bash", "small_heal", "piora", "focus", "ice_shard", "fireball", "possess"]
+        skill_ids = [
+            "attack",
+            "defend",
+            "body_bash",
+            "small_heal",
+            "piora",
+            "focus",
+            "ice_shard",
+            "fireball",
+            "possess",
+            "paralysis_needle",
+        ]
         entries = [{"level": 1, "skill_id": skill_id} for skill_id in skill_ids]
         learnset.write_text(json.dumps({"schema_version": 1, "learnset": entries}), encoding="utf-8")
+        # まひが効かない味方として、検査用の一時領域のゴーストにまひの無効を足します。実データは変えません。
+        ghost = self.content / "data" / "species" / "ghost" / "species.json"
+        ghost_data = json.loads(ghost.read_text(encoding="utf-8"))
+        ghost_data["status_resistances"]["paralysis"] = "immune"
+        ghost.write_text(json.dumps(ghost_data, ensure_ascii=False), encoding="utf-8")
 
     # {
     #   責務: [test_real_godot_enemy_action: 敵の特技の行動選び・実行・断り時の切り替え・敗北を実Godotで検証します]

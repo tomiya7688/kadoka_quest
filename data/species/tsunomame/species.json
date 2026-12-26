@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "tsunomame",
+  "display_name": "つのまめ",
+  "description": "豆の体に角が1本ある植物の敵で、力をためてから前のめりに突進してくる。",
+  "family": "plant",
+  "appearance": {
+    "type": "color",
+    "value": "#9CCC65",
+    "symbol": "T"
+  },
+  "ai_profile": "normal",
+  "field_ai_weights": {
+    "random": 30,
+    "chase": 65,
+    "idle": 5
+  },
+  "experience_curve": "normal",
+  "recruit": {
+    "scoutable": true,
+    "boss": false
+  },
+  "resistances": {
+    "ice": "weak",
+    "earth": "strong"
+  },
+  "defeat_message": null,
+  "portrait_path": "characters/tsunomame/portrait.png",
+  "field_sprite_path": "characters/tsunomame/field.png",
+  "field_sprites": {
+    "front": "characters/tsunomame/field_front.png",
+    "right": "characters/tsunomame/field_right.png",
+    "left": "characters/tsunomame/field_left.png",
+    "back": "characters/tsunomame/field_back.png"
+  }
+}

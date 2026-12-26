@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "learnset": [
+    {
+      "level": 1,
+      "skill_id": "attack"
+    },
+    {
+      "level": 3,
+      "skill_id": "focus"
+    },
+    {
+      "level": 5,
+      "skill_id": "body_bash"
+    },
+    {
+      "level": 14,
+      "skill_id": "roll"
+    },
+    {
+      "level": 20,
+      "skill_id": "heavy_strike"
+    },
+    {
+      "level": 30,
+      "skill_id": "baishiru"
+    }
+  ]
+}

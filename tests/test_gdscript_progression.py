@@ -166,7 +166,7 @@ class GDScriptProgressionTests(unittest.TestCase):
         self.assertEqual(
             set(ids),
             {"hero", "slime", "ball_slime", "metal_slime", "ghost", "maru", "kadoka", "dice_slime",
-             "kokedama", "hane_nezumi", "hidaneko"},
+             "kokedama", "hane_nezumi", "hidaneko", "kusakaburi", "tsunomame"},
         )
         cases = [{"template": identifier, "level": level} for identifier in ids for level in range(1, 101)]
         before = self.content_hashes()

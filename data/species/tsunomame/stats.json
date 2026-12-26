@@ -1,0 +1,805 @@
+{
+  "schema_version": 1,
+  "levels": {
+    "1": {
+      "attack": 13,
+      "defense": 7,
+      "speed": 11,
+      "magic": 6,
+      "hp": 25,
+      "mp": 16
+    },
+    "2": {
+      "attack": 16,
+      "defense": 9,
+      "speed": 14,
+      "magic": 7,
+      "hp": 30,
+      "mp": 19
+    },
+    "3": {
+      "attack": 19,
+      "defense": 11,
+      "speed": 16,
+      "magic": 9,
+      "hp": 34,
+      "mp": 22
+    },
+    "4": {
+      "attack": 22,
+      "defense": 13,
+      "speed": 19,
+      "magic": 10,
+      "hp": 39,
+      "mp": 25
+    },
+    "5": {
+      "attack": 25,
+      "defense": 14,
+      "speed": 21,
+      "magic": 12,
+      "hp": 43,
+      "mp": 27
+    },
+    "6": {
+      "attack": 27,
+      "defense": 16,
+      "speed": 24,
+      "magic": 13,
+      "hp": 48,
+      "mp": 30
+    },
+    "7": {
+      "attack": 30,
+      "defense": 18,
+      "speed": 27,
+      "magic": 15,
+      "hp": 53,
+      "mp": 33
+    },
+    "8": {
+      "attack": 33,
+      "defense": 20,
+      "speed": 29,
+      "magic": 16,
+      "hp": 57,
+      "mp": 36
+    },
+    "9": {
+      "attack": 36,
+      "defense": 22,
+      "speed": 32,
+      "magic": 18,
+      "hp": 62,
+      "mp": 39
+    },
+    "10": {
+      "attack": 39,
+      "defense": 24,
+      "speed": 35,
+      "magic": 19,
+      "hp": 66,
+      "mp": 42
+    },
+    "11": {
+      "attack": 42,
+      "defense": 25,
+      "speed": 37,
+      "magic": 21,
+      "hp": 71,
+      "mp": 45
+    },
+    "12": {
+      "attack": 45,
+      "defense": 27,
+      "speed": 40,
+      "magic": 22,
+      "hp": 76,
+      "mp": 48
+    },
+    "13": {
+      "attack": 48,
+      "defense": 29,
+      "speed": 42,
+      "magic": 23,
+      "hp": 80,
+      "mp": 50
+    },
+    "14": {
+      "attack": 51,
+      "defense": 31,
+      "speed": 45,
+      "magic": 25,
+      "hp": 85,
+      "mp": 53
+    },
+    "15": {
+      "attack": 54,
+      "defense": 33,
+      "speed": 48,
+      "magic": 26,
+      "hp": 89,
+      "mp": 56
+    },
+    "16": {
+      "attack": 56,
+      "defense": 35,
+      "speed": 50,
+      "magic": 28,
+      "hp": 94,
+      "mp": 59
+    },
+    "17": {
+      "attack": 59,
+      "defense": 37,
+      "speed": 53,
+      "magic": 29,
+      "hp": 99,
+      "mp": 62
+    },
+    "18": {
+      "attack": 62,
+      "defense": 38,
+      "speed": 55,
+      "magic": 31,
+      "hp": 103,
+      "mp": 65
+    },
+    "19": {
+      "attack": 65,
+      "defense": 40,
+      "speed": 58,
+      "magic": 32,
+      "hp": 108,
+      "mp": 68
+    },
+    "20": {
+      "attack": 68,
+      "defense": 42,
+      "speed": 61,
+      "magic": 34,
+      "hp": 112,
+      "mp": 71
+    },
+    "21": {
+      "attack": 71,
+      "defense": 44,
+      "speed": 63,
+      "magic": 35,
+      "hp": 117,
+      "mp": 73
+    },
+    "22": {
+      "attack": 74,
+      "defense": 46,
+      "speed": 66,
+      "magic": 37,
+      "hp": 122,
+      "mp": 76
+    },
+    "23": {
+      "attack": 77,
+      "defense": 48,
+      "speed": 69,
+      "magic": 38,
+      "hp": 126,
+      "mp": 79
+    },
+    "24": {
+      "attack": 80,
+      "defense": 50,
+      "speed": 71,
+      "magic": 39,
+      "hp": 131,
+      "mp": 82
+    },
+    "25": {
+      "attack": 83,
+      "defense": 51,
+      "speed": 74,
+      "magic": 41,
+      "hp": 135,
+      "mp": 85
+    },
+    "26": {
+      "attack": 85,
+      "defense": 53,
+      "speed": 76,
+      "magic": 42,
+      "hp": 140,
+      "mp": 88
+    },
+    "27": {
+      "attack": 88,
+      "defense": 55,
+      "speed": 79,
+      "magic": 44,
+      "hp": 144,
+      "mp": 91
+    },
+    "28": {
+      "attack": 91,
+      "defense": 57,
+      "speed": 82,
+      "magic": 45,
+      "hp": 149,
+      "mp": 93
+    },
+    "29": {
+      "attack": 94,
+      "defense": 59,
+      "speed": 84,
+      "magic": 47,
+      "hp": 154,
+      "mp": 96
+    },
+    "30": {
+      "attack": 97,
+      "defense": 61,
+      "speed": 87,
+      "magic": 48,
+      "hp": 158,
+      "mp": 99
+    },
+    "31": {
+      "attack": 100,
+      "defense": 62,
+      "speed": 89,
+      "magic": 50,
+      "hp": 163,
+      "mp": 102
+    },
+    "32": {
+      "attack": 103,
+      "defense": 64,
+      "speed": 92,
+      "magic": 51,
+      "hp": 167,
+      "mp": 105
+    },
+    "33": {
+      "attack": 106,
+      "defense": 66,
+      "speed": 95,
+      "magic": 53,
+      "hp": 172,
+      "mp": 108
+    },
+    "34": {
+      "attack": 109,
+      "defense": 68,
+      "speed": 97,
+      "magic": 54,
+      "hp": 177,
+      "mp": 111
+    },
+    "35": {
+      "attack": 112,
+      "defense": 70,
+      "speed": 100,
+      "magic": 55,
+      "hp": 181,
+      "mp": 114
+    },
+    "36": {
+      "attack": 114,
+      "defense": 72,
+      "speed": 103,
+      "magic": 57,
+      "hp": 186,
+      "mp": 116
+    },
+    "37": {
+      "attack": 117,
+      "defense": 74,
+      "speed": 105,
+      "magic": 58,
+      "hp": 190,
+      "mp": 119
+    },
+    "38": {
+      "attack": 120,
+      "defense": 75,
+      "speed": 108,
+      "magic": 60,
+      "hp": 195,
+      "mp": 122
+    },
+    "39": {
+      "attack": 123,
+      "defense": 77,
+      "speed": 110,
+      "magic": 61,
+      "hp": 200,
+      "mp": 125
+    },
+    "40": {
+      "attack": 126,
+      "defense": 79,
+      "speed": 113,
+      "magic": 63,
+      "hp": 204,
+      "mp": 128
+    },
+    "41": {
+      "attack": 129,
+      "defense": 81,
+      "speed": 116,
+      "magic": 64,
+      "hp": 209,
+      "mp": 131
+    },
+    "42": {
+      "attack": 132,
+      "defense": 83,
+      "speed": 118,
+      "magic": 66,
+      "hp": 213,
+      "mp": 134
+    },
+    "43": {
+      "attack": 135,
+      "defense": 85,
+      "speed": 121,
+      "magic": 67,
+      "hp": 218,
+      "mp": 136
+    },
+    "44": {
+      "attack": 138,
+      "defense": 86,
+      "speed": 123,
+      "magic": 69,
+      "hp": 223,
+      "mp": 139
+    },
+    "45": {
+      "attack": 141,
+      "defense": 88,
+      "speed": 126,
+      "magic": 70,
+      "hp": 227,
+      "mp": 142
+    },
+    "46": {
+      "attack": 143,
+      "defense": 90,
+      "speed": 129,
+      "magic": 71,
+      "hp": 232,
+      "mp": 145
+    },
+    "47": {
+      "attack": 146,
+      "defense": 92,
+      "speed": 131,
+      "magic": 73,
+      "hp": 236,
+      "mp": 148
+    },
+    "48": {
+      "attack": 149,
+      "defense": 94,
+      "speed": 134,
+      "magic": 74,
+      "hp": 241,
+      "mp": 151
+    },
+    "49": {
+      "attack": 152,
+      "defense": 96,
+      "speed": 137,
+      "magic": 76,
+      "hp": 246,
+      "mp": 154
+    },
+    "50": {
+      "attack": 155,
+      "defense": 98,
+      "speed": 139,
+      "magic": 77,
+      "hp": 250,
+      "mp": 157
+    },
+    "51": {
+      "attack": 158,
+      "defense": 99,
+      "speed": 142,
+      "magic": 79,
+      "hp": 255,
+      "mp": 159
+    },
+    "52": {
+      "attack": 161,
+      "defense": 101,
+      "speed": 144,
+      "magic": 80,
+      "hp": 259,
+      "mp": 162
+    },
+    "53": {
+      "attack": 164,
+      "defense": 103,
+      "speed": 147,
+      "magic": 82,
+      "hp": 264,
+      "mp": 165
+    },
+    "54": {
+      "attack": 167,
+      "defense": 105,
+      "speed": 150,
+      "magic": 83,
+      "hp": 269,
+      "mp": 168
+    },
+    "55": {
+      "attack": 170,
+      "defense": 107,
+      "speed": 152,
+      "magic": 85,
+      "hp": 273,
+      "mp": 171
+    },
+    "56": {
+      "attack": 172,
+      "defense": 109,
+      "speed": 155,
+      "magic": 86,
+      "hp": 278,
+      "mp": 174
+    },
+    "57": {
+      "attack": 175,
+      "defense": 111,
+      "speed": 158,
+      "magic": 87,
+      "hp": 282,
+      "mp": 177
+    },
+    "58": {
+      "attack": 178,
+      "defense": 112,
+      "speed": 160,
+      "magic": 89,
+      "hp": 287,
+      "mp": 180
+    },
+    "59": {
+      "attack": 181,
+      "defense": 114,
+      "speed": 163,
+      "magic": 90,
+      "hp": 292,
+      "mp": 182
+    },
+    "60": {
+      "attack": 184,
+      "defense": 116,
+      "speed": 165,
+      "magic": 92,
+      "hp": 296,
+      "mp": 185
+    },
+    "61": {
+      "attack": 187,
+      "defense": 118,
+      "speed": 168,
+      "magic": 93,
+      "hp": 301,
+      "mp": 188
+    },
+    "62": {
+      "attack": 190,
+      "defense": 120,
+      "speed": 171,
+      "magic": 95,
+      "hp": 305,
+      "mp": 191
+    },
+    "63": {
+      "attack": 193,
+      "defense": 122,
+      "speed": 173,
+      "magic": 96,
+      "hp": 310,
+      "mp": 194
+    },
+    "64": {
+      "attack": 196,
+      "defense": 123,
+      "speed": 176,
+      "magic": 98,
+      "hp": 315,
+      "mp": 197
+    },
+    "65": {
+      "attack": 199,
+      "defense": 125,
+      "speed": 178,
+      "magic": 99,
+      "hp": 319,
+      "mp": 200
+    },
+    "66": {
+      "attack": 201,
+      "defense": 127,
+      "speed": 181,
+      "magic": 101,
+      "hp": 324,
+      "mp": 202
+    },
+    "67": {
+      "attack": 204,
+      "defense": 129,
+      "speed": 184,
+      "magic": 102,
+      "hp": 328,
+      "mp": 205
+    },
+    "68": {
+      "attack": 207,
+      "defense": 131,
+      "speed": 186,
+      "magic": 103,
+      "hp": 333,
+      "mp": 208
+    },
+    "69": {
+      "attack": 210,
+      "defense": 133,
+      "speed": 189,
+      "magic": 105,
+      "hp": 338,
+      "mp": 211
+    },
+    "70": {
+      "attack": 213,
+      "defense": 135,
+      "speed": 192,
+      "magic": 106,
+      "hp": 342,
+      "mp": 214
+    },
+    "71": {
+      "attack": 216,
+      "defense": 136,
+      "speed": 194,
+      "magic": 108,
+      "hp": 347,
+      "mp": 217
+    },
+    "72": {
+      "attack": 219,
+      "defense": 138,
+      "speed": 197,
+      "magic": 109,
+      "hp": 351,
+      "mp": 220
+    },
+    "73": {
+      "attack": 222,
+      "defense": 140,
+      "speed": 199,
+      "magic": 111,
+      "hp": 356,
+      "mp": 223
+    },
+    "74": {
+      "attack": 225,
+      "defense": 142,
+      "speed": 202,
+      "magic": 112,
+      "hp": 361,
+      "mp": 225
+    },
+    "75": {
+      "attack": 228,
+      "defense": 144,
+      "speed": 205,
+      "magic": 114,
+      "hp": 365,
+      "mp": 228
+    },
+    "76": {
+      "attack": 230,
+      "defense": 146,
+      "speed": 207,
+      "magic": 115,
+      "hp": 370,
+      "mp": 231
+    },
+    "77": {
+      "attack": 233,
+      "defense": 147,
+      "speed": 210,
+      "magic": 117,
+      "hp": 374,
+      "mp": 234
+    },
+    "78": {
+      "attack": 236,
+      "defense": 149,
+      "speed": 212,
+      "magic": 118,
+      "hp": 379,
+      "mp": 237
+    },
+    "79": {
+      "attack": 239,
+      "defense": 151,
+      "speed": 215,
+      "magic": 119,
+      "hp": 383,
+      "mp": 240
+    },
+    "80": {
+      "attack": 242,
+      "defense": 153,
+      "speed": 218,
+      "magic": 121,
+      "hp": 388,
+      "mp": 243
+    },
+    "81": {
+      "attack": 245,
+      "defense": 155,
+      "speed": 220,
+      "magic": 122,
+      "hp": 393,
+      "mp": 245
+    },
+    "82": {
+      "attack": 248,
+      "defense": 157,
+      "speed": 223,
+      "magic": 124,
+      "hp": 397,
+      "mp": 248
+    },
+    "83": {
+      "attack": 251,
+      "defense": 159,
+      "speed": 226,
+      "magic": 125,
+      "hp": 402,
+      "mp": 251
+    },
+    "84": {
+      "attack": 254,
+      "defense": 160,
+      "speed": 228,
+      "magic": 127,
+      "hp": 406,
+      "mp": 254
+    },
+    "85": {
+      "attack": 257,
+      "defense": 162,
+      "speed": 231,
+      "magic": 128,
+      "hp": 411,
+      "mp": 257
+    },
+    "86": {
+      "attack": 259,
+      "defense": 164,
+      "speed": 233,
+      "magic": 130,
+      "hp": 416,
+      "mp": 260
+    },
+    "87": {
+      "attack": 262,
+      "defense": 166,
+      "speed": 236,
+      "magic": 131,
+      "hp": 420,
+      "mp": 263
+    },
+    "88": {
+      "attack": 265,
+      "defense": 168,
+      "speed": 239,
+      "magic": 133,
+      "hp": 425,
+      "mp": 266
+    },
+    "89": {
+      "attack": 268,
+      "defense": 170,
+      "speed": 241,
+      "magic": 134,
+      "hp": 429,
+      "mp": 268
+    },
+    "90": {
+      "attack": 271,
+      "defense": 172,
+      "speed": 244,
+      "magic": 135,
+      "hp": 434,
+      "mp": 271
+    },
+    "91": {
+      "attack": 274,
+      "defense": 173,
+      "speed": 246,
+      "magic": 137,
+      "hp": 439,
+      "mp": 274
+    },
+    "92": {
+      "attack": 277,
+      "defense": 175,
+      "speed": 249,
+      "magic": 138,
+      "hp": 443,
+      "mp": 277
+    },
+    "93": {
+      "attack": 280,
+      "defense": 177,
+      "speed": 252,
+      "magic": 140,
+      "hp": 448,
+      "mp": 280
+    },
+    "94": {
+      "attack": 283,
+      "defense": 179,
+      "speed": 254,
+      "magic": 141,
+      "hp": 452,
+      "mp": 283
+    },
+    "95": {
+      "attack": 286,
+      "defense": 181,
+      "speed": 257,
+      "magic": 143,
+      "hp": 457,
+      "mp": 286
+    },
+    "96": {
+      "attack": 288,
+      "defense": 183,
+      "speed": 260,
+      "magic": 144,
+      "hp": 462,
+      "mp": 289
+    },
+    "97": {
+      "attack": 291,
+      "defense": 184,
+      "speed": 262,
+      "magic": 146,
+      "hp": 466,
+      "mp": 291
+    },
+    "98": {
+      "attack": 294,
+      "defense": 186,
+      "speed": 265,
+      "magic": 147,
+      "hp": 471,
+      "mp": 294
+    },
+    "99": {
+      "attack": 297,
+      "defense": 188,
+      "speed": 267,
+      "magic": 149,
+      "hp": 475,
+      "mp": 297
+    },
+    "100": {
+      "attack": 300,
+      "defense": 190,
+      "speed": 270,
+      "magic": 150,
+      "hp": 480,
+      "mp": 300
+    }
+  }
+}

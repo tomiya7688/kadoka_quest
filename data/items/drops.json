@@ -18,8 +18,14 @@
     ],
     "hidaneko": [
       {"item_id": "herb", "chance": 0.12}
+    ],
+    "kusakaburi": [
+      {"item_id": "numb_herb", "chance": 0.15}
+    ],
+    "tsunomame": [
+      {"item_id": "apple", "chance": 0.2}
     ]
   },
   "fixed": [],
-  "gold": {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8, "kokedama": 9, "hane_nezumi": 8, "hidaneko": 12}
+  "gold": {"slime": 10, "ghost": 8, "kadoka": 8, "maru": 8, "kokedama": 9, "hane_nezumi": 8, "hidaneko": 12, "kusakaburi": 10, "tsunomame": 10}
 }

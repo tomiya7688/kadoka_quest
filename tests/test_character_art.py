@@ -24,7 +24,19 @@ import pygame  # noqa: E402
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = REPOSITORY_ROOT / "assets"
 SPECIES_ROOT = REPOSITORY_ROOT / "data" / "species"
-CHARACTER_IDS = ("hero", "ghost", "slime", "metal_slime", "ball_slime", "dice_slime", "kokedama", "hane_nezumi", "hidaneko")
+CHARACTER_IDS = (
+    "hero",
+    "ghost",
+    "slime",
+    "metal_slime",
+    "ball_slime",
+    "dice_slime",
+    "kokedama",
+    "hane_nezumi",
+    "hidaneko",
+    "kusakaburi",
+    "tsunomame",
+)
 EXPECTED_SIZE = (64, 64)
 MAX_OPAQUE_COLORS = 16
 

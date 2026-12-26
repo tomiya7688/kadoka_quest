@@ -1641,6 +1641,18 @@
       "weight": 30,
       "min_level": 6,
       "max_level": 10
+    },
+    {
+      "species_id": "tsunomame",
+      "weight": 20,
+      "min_level": 6,
+      "max_level": 9
+    },
+    {
+      "species_id": "kusakaburi",
+      "weight": 25,
+      "min_level": 7,
+      "max_level": 10
     }
   ],
   "events": [

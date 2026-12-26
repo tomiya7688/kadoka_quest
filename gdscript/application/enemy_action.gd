@@ -36,7 +36,7 @@ static func is_non_attack(route: String) -> bool:
 #   処理: [
 #     1: 乱数を1つ引き、この番に攻撃しない行動を候補へ入れるか（3分の1）を決めます。候補に関係なく毎回引きます
 #     2: こうげきと、敵が覚えた特技（ぼうぎょを含む）のうち、data/skillsに定義があり戦闘で実行できるものを集めます
-#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技、条件を満たさない攻撃しない行動（吸えるMPの見込みが0以下のMP吸収と、付く確率が0の状態の特技を含む）を外します
+#     3: MPが足りない候補、こうげきより見込みダメージが小さいか計算できない攻撃の特技（状態も付ける物理は、今の相手に状態を付けられる時だけ小さくても残す）、条件を満たさない攻撃しない行動（吸えるMPの見込みが0以下のMP吸収と、付く確率が0の状態の特技を含む）を外します
 #     4: 候補数に応じた乱数（候補数×3+2）を引き、性格の採点へ渡します
 #     5: 採点が選べなかった時は、こうげきを返します（乱数の数が足りるため通常は起きません）
 #   ]
@@ -106,8 +106,13 @@ static func choose(
 		elif route != ATTACK:
 			# こうげきの見込みが出せない時は比べられないため、攻撃の特技は外します。
 			var forecast: Dictionary = battle.preview_damage(offered, id, route, target_key, MIDDLE_ROLL, variance)
-			if not attack_forecast["ok"] or not forecast["ok"] or forecast["damage"] < attack_forecast["damage"]:
+			if not attack_forecast["ok"] or not forecast["ok"]:
 				continue
+			# 状態も付ける物理は、今の相手に状態を付けられる時だけ、見込みダメージが小さくても候補に残します。
+			if forecast["damage"] < attack_forecast["damage"]:
+				var afflicts := route == "status_physical" and _can_afflict_physical(battle, offered, id, target_key, variance)
+				if not afflicts:
+					continue
 		candidates.append(definition)
 	# 乱数は候補数に応じた数を、採点より前に引きます。同じ乱数列なら同じ行動になります。
 	var draws: Array = []
@@ -197,6 +202,25 @@ static func _drains_mp(
 # }
 static func _can_afflict(battle: RefCounted, actor: Dictionary, skill_id: String, target_key: Dictionary) -> bool:
 	var forecast: Dictionary = battle.preview_status(actor, skill_id, target_key)
+	return forecast["ok"] and float(forecast["apply_chance"]) > 0.0
+
+
+# {
+#   責務: [_can_afflict_physical: 状態も付ける物理の特技が、今の相手に状態を付けられる見込みがあるかを判定します。戦闘の状態は変えません]
+#   処理: [1: 提示中の予約・特技・相手・揺らぎで、付与の確率を読み取り専用に求め、0より大きい時だけ真を返します。計算できない時は偽です]
+#   引数: [
+#     battle: 見込みを読み取る戦闘の入口（RefCounted）
+#     offered: 提示中の予約のround・slot・actor（Dictionary）
+#     skill_id: 状態も付ける物理の特技のid（String）
+#     target_key: 相手のsideとid（Dictionary）
+#     variance: ダメージの揺らぎの値（float）
+#   ]
+#   戻り値: [result: 付く確率が0より大きければ真（bool）]
+# }
+static func _can_afflict_physical(
+	battle: RefCounted, offered: Dictionary, skill_id: String, target_key: Dictionary, variance: float
+) -> bool:
+	var forecast: Dictionary = battle.preview_status_physical(offered, skill_id, target_key, MIDDLE_ROLL, variance)
 	return forecast["ok"] and float(forecast["apply_chance"]) > 0.0
 
 
