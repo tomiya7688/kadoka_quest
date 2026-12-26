@@ -639,7 +639,7 @@ class DataFormatTests(unittest.TestCase):
     def test_map_references_known_blocks_and_species(self) -> None:
         block_ids = {item["id"] for item in self.repository.list_blocks()}
         species_ids = set(self.repository.list_species_ids())
-        self.assertEqual(set(self.repository.list_maps()), {"starting_town", "starting_ranch", "greenwood", "fresh_forest", "rokuta_village", "ghost_home", "komorebi_orchard", "rokuta_mountain"})
+        self.assertEqual(set(self.repository.list_maps()), {"starting_town", "starting_ranch", "greenwood", "fresh_forest", "rokuta_village", "ghost_home", "komorebi_orchard", "rokuta_mountain", "kazami_hill"})
         for map_id in self.repository.list_maps():
             map_data = self.repository.get_map(map_id)
             self.assertEqual(len(map_data["tiles"]), map_data["height"])

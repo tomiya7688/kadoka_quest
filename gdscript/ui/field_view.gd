@@ -9,6 +9,7 @@ extends Control
 ## Draw a supplied snapshot. Does not move actors or invoke repository/services.
 
 const CELL := 64
+const MARKER_BIG_SIZE := 48
 var model: Dictionary = {}
 var images: RefCounted
 
@@ -52,10 +53,13 @@ func _draw() -> void:
 			_draw_tile(Rect2(sx * CELL, sy * CELL, CELL, CELL), model["blocks"].get(block_id, {}))
 	# 目印は地形の上、キャラクターの下に描きます。人物が目印の手前に出ます。
 	for marker: Dictionary in model.get("markers", []):
-		_draw_marker(marker, camera)
+		_draw_marker(marker, camera, false)
 	for character: Dictionary in model["characters"]:
 		_draw_character(character, camera)
 	_draw_character(player, camera)
+	# 48×48の大きな目印の上の2段は、人物と主人公の手前に出します。人が木の後ろで葉に隠れます。
+	for marker: Dictionary in model.get("markers", []):
+		_draw_marker(marker, camera, true)
 
 
 # {
@@ -79,25 +83,87 @@ func _draw_tile(rect: Rect2, block: Dictionary) -> void:
 
 
 # {
-#   責務: [_draw_marker: 画面内にある目印の絵を1マスに描きます。画面の外の目印は描きません]
+#   責務: [marker_pieces: 目印の絵を描く矩形と層を計算します。16×16は1マス、48×48は3×3マスで、下の段の中央がイベントのマスです]
 #   処理: [
-#     1: 目印の位置をカメラ基準のマス位置へ変換し、画面と重ならなければ何もしません
-#     2: 画像を1マス（CELL）の矩形へ描きます。画像の拡大は表示の最近傍フィルタに任せます
+#     1: 48×48なら左上を（x-1, y-2）、16×16なら（x, y）として、絵全体の矩形を求めます
+#     2: 絵全体の矩形が画面と重ならなければ、空の一覧を返します
+#     3: 16×16は1つの描画（後ろの層）にします
+#     4: 48×48は上の32行を前の層（3×2マス）、下の16行を後ろの層（3×1マス）に分けます
 #   ]
 #   引数: [
-#     marker: 目印（x・y・sprite・textureを持つDictionary）
+#     texture_size: 絵の大きさ（Vector2）
+#     cell: イベントのマス（Vector2i）
 #     camera: カメラの左上のマス（Vector2i）
+#     view_size: 描画先の大きさ（Vector2）
+#   ]
+#   戻り値: [result: 描画の一覧。各要素は layer（"back"か"front"）、src（絵の切り出し Rect2）、dest（描く矩形 Rect2）（Array）。画面外なら空]
+# }
+static func marker_pieces(texture_size: Vector2, cell: Vector2i, camera: Vector2i, view_size: Vector2) -> Array:
+	var pieces: Array = []
+	var span := 1
+	var origin := cell
+	if int(texture_size.x) == MARKER_BIG_SIZE:
+		span = 3
+		origin = Vector2i(cell.x - 1, cell.y - 2)
+	var full := Rect2(
+		float((origin.x - camera.x) * CELL), float((origin.y - camera.y) * CELL), float(span * CELL), float(span * CELL)
+	)
+	if not Rect2(Vector2.ZERO, view_size).intersects(full):
+		return pieces
+	if span == 1:
+		pieces.append({"layer": "back", "src": Rect2(Vector2.ZERO, texture_size), "dest": full})
+		return pieces
+	var upper := int(texture_size.y) * 2 / 3
+	(
+		pieces
+		. append(
+			{
+				"layer": "front",
+				"src": Rect2(0, 0, texture_size.x, upper),
+				"dest": Rect2(full.position, Vector2(3 * CELL, 2 * CELL)),
+			}
+		)
+	)
+	(
+		pieces
+		. append(
+			{
+				"layer": "back",
+				"src": Rect2(0, upper, texture_size.x, texture_size.y - upper),
+				"dest": Rect2(full.position + Vector2(0, 2 * CELL), Vector2(3 * CELL, CELL)),
+			}
+		)
+	)
+	return pieces
+
+
+# {
+#   責務: [_draw_marker: 画面内にある目印の絵を描きます。層（後ろか前）が一致する部分だけを描きます]
+#   処理: [
+#     1: 絵がなければ何もしません
+#     2: marker_pieces で描く矩形と層を求めます
+#     3: 指定の層の部分を描きます。16×16は従来どおり draw_texture_rect で描きます
+#   ]
+#   引数: [
+#     marker: 目印（x・y・texture を持つDictionary）
+#     camera: カメラの左上のマス（Vector2i）
+#     front: 前の層（人物の手前）を描くならtrue（bool）
 #   ]
 #   戻り値: [result: なし（void）]
 # }
-func _draw_marker(marker: Dictionary, camera: Vector2i) -> void:
-	var rect := Rect2(float((int(marker["x"]) - camera.x) * CELL), float((int(marker["y"]) - camera.y) * CELL), CELL, CELL)
-	if not Rect2(Vector2.ZERO, size).intersects(rect):
-		return
+func _draw_marker(marker: Dictionary, camera: Vector2i, front: bool) -> void:
 	var texture: Variant = marker.get("texture")
 	if texture == null:
 		return
-	draw_texture_rect(texture, rect, false)
+	var wanted := "front" if front else "back"
+	var whole := Rect2(Vector2.ZERO, texture.get_size())
+	for piece: Dictionary in marker_pieces(texture.get_size(), Vector2i(int(marker["x"]), int(marker["y"])), camera, size):
+		if piece["layer"] != wanted:
+			continue
+		if piece["src"] == whole:
+			draw_texture_rect(texture, piece["dest"], false)
+		else:
+			draw_texture_rect_region(texture, piece["dest"], piece["src"])
 
 
 # {

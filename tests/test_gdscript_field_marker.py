@@ -40,6 +40,8 @@ REQUIRED_SPRITES = (
     "spring",
     "ledger",
     "unknown",
+    "bench",
+    "big_tree",
 )
 
 
@@ -67,12 +69,33 @@ class MarkerDataTests(unittest.TestCase):
             self.assertNotEqual(key, ".", "透明の文字は使えない")
             self.assertRegex(color, r"^#[0-9a-fA-F]{6}$", key)
         for name, rows in document["sprites"].items():
-            self.assertEqual(len(rows), 16, name)
+            self.assertIn(len(rows), (16, 48), name)
             for row in rows:
-                self.assertEqual(len(row), 16, name)
+                self.assertEqual(len(row), len(rows), name)
                 self.assertTrue(set(row) <= set(palette) | {"."}, name + ": " + row)
         for name in REQUIRED_SPRITES:
             self.assertIn(name, document["sprites"], name)
+
+    # {
+    #   責務: [test_big_tree_keeps_leaves_above_and_trunk_in_the_centre: 検証: 大きな木の絵は48×48で、下の16行は中央の16列の幹と根元だけ、葉は上の32行に収まること]
+    #   処理: [
+    #     1: big_tree が48行×48文字であることを確かめます
+    #     2: 下の16行（32〜47行）で、中央の16列（16〜31）以外が透明であることを確かめます
+    #     3: 下の16行に葉（v・n）が無いことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_big_tree_keeps_leaves_above_and_trunk_in_the_centre(self):
+        rows = json.loads((ROOT / "data/markers/markers.json").read_text(encoding="utf-8"))["sprites"]["big_tree"]
+        self.assertEqual(len(rows), 48)
+        self.assertTrue(all(len(row) == 48 for row in rows))
+        for y in range(32, 48):
+            for x in range(48):
+                if not 16 <= x <= 31:
+                    self.assertEqual(rows[y][x], ".", f"({x},{y})は透明")
+                self.assertNotIn(rows[y][x], "vn", f"({x},{y})に葉は描かない")
+        self.assertTrue(any(ch in "bl" for row in rows[32:] for ch in row), "下の段には幹がある")
 
     # {
     #   責務: [test_map_markers_name_known_sprites: 既存マップのイベントの marker が、絵の名前か「none」であることを確認します]
