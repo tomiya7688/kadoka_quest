@@ -5,7 +5,7 @@
     "fruit_basket": {"name": "果物のかご", "width": 1, "height": 1, "image_path": "appearance/objects/fruit_basket.png"},
     "water_bucket": {"name": "水おけ", "width": 1, "height": 1, "image_path": "appearance/objects/water_bucket.png"},
     "well": {"name": "井戸", "width": 1, "height": 2, "image_path": "appearance/objects/well.png"},
-    "work_shed": {"name": "作業小屋", "width": 3, "height": 3, "image_path": "appearance/objects/work_shed.png"},
+    "work_shed": {"name": "作業小屋", "width": 3, "height": 2, "image_path": "appearance/objects/work_shed.png"},
     "flowers_white": {"name": "白い花", "width": 1, "height": 1, "image_path": "appearance/objects/flowers_white.png"},
     "flowers_yellow": {"name": "黄色い花", "width": 1, "height": 1, "image_path": "appearance/objects/flowers_yellow.png"},
     "wind_vane": {"name": "風見", "width": 1, "height": 2, "image_path": "appearance/objects/wind_vane.png"},

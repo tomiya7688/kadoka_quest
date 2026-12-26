@@ -1,55 +1,31 @@
 # {
-#   責務: [content_images: External PNG adaptation/cache と置物の定義（objects.json）の読込; no game outcomes or species repository access.]
+#   責務: [content_images: External PNG adaptation/cache; no game outcomes or species repository access.]
 #   フィールド: [
 #     asset_root: asset・基準ディレクトリ（String）
 #     species: 種族（Dictionary）
 #     cache: cache（Dictionary）
-#     content_root: data/を含むコンテンツの基準ディレクトリ（String）
 #     warned: 一度出した警告の文。同じ警告を繰り返さないために持ちます（Dictionary）
-#     definitions_cache: 置物の定義。まだ読んでいなければnull（Variant）
 #   ]
 # }
 extends RefCounted
 ## External PNG adaptation/cache; no game outcomes or species repository access.
 
-const ObjectRepository = preload("res://data/object_repository.gd")
 const OBJECT_CELL := 64
 
 var asset_root: String
 var species: Dictionary = {}
 var cache: Dictionary = {}
-var content_root: String
 var warned: Dictionary = {}
-var definitions_cache: Variant = null
 
 
 # {
 #   責務: [_init: content・画像一覧が利用する初期状態と依存を設定する]
 #   処理: [1: content・画像一覧が利用する初期状態と依存を設定する]
-#   引数: [root_path: content・基準ディレクトリ（String）]
+#   引数: [content_root: content・基準ディレクトリ（String）]
 #   戻り値: [result: なし（void）。必要な状態更新は処理内で行う]
 # }
-func _init(root_path: String) -> void:
-	content_root = root_path.simplify_path()
-	asset_root = root_path.path_join("assets").simplify_path()
-
-
-# {
-#   責務: [object_definitions: 置物の定義を最初の1回だけ読み、以後は同じ辞書を返します]
-#   処理: [
-#     1: 読込済みならそのまま返します
-#     2: object_repository で読み、使えなかった理由を警告に出します
-#   ]
-#   引数: []
-#   戻り値: [result: 置物IDをキーにした定義の辞書（Dictionary）]
-# }
-func object_definitions() -> Dictionary:
-	if definitions_cache == null:
-		var repository := ObjectRepository.new(content_root)
-		definitions_cache = repository.load_definitions()
-		for message: String in repository.errors:
-			warn_once(message)
-	return definitions_cache
+func _init(content_root: String) -> void:
+	asset_root = content_root.path_join("assets").simplify_path()
 
 
 # {

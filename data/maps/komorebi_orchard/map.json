@@ -155,9 +155,9 @@
       "safe",
       "safe",
       "safe",
-      "wall",
-      "wall",
-      "wall",
+      "safe",
+      "safe",
+      "safe",
       "safe",
       "safe",
       "safe",
@@ -537,7 +537,7 @@
       "id": "orchard_shed",
       "object_id": "work_shed",
       "x": 14,
-      "y": 5
+      "y": 4
     },
     {
       "id": "orchard_crate_1",

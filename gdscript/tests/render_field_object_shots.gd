@@ -41,7 +41,7 @@ func _run() -> void:
 #   責務: [_render: 隔離プロフィールで果樹園と風見の丘の置物がある画面を描画して保存します]
 #   処理: [
 #     1: 隔離保存先の指定を確かめ、フィールド画面を起動します。失敗は failed に記録して戻ります。
-#     2: 果樹園の入口、水場と木箱の所、作業小屋の屋根の後ろを順に描画します。
+#     2: 果樹園の入口、水場と木箱の所、作業小屋の北の道を順に描画します。
 #     3: 風見の丘の入口と木の前を描画します。
 #   ]
 #   引数: []
@@ -69,8 +69,8 @@ func _render() -> void:
 	await _capture("orchard_entrance")
 	_open_and_capture(scene, "komorebi_orchard", {"x": 15, "y": 10, "direction": "back"}, "orchard_water")
 	await _capture("orchard_water")
-	_open_and_capture(scene, "komorebi_orchard", {"x": 15, "y": 2, "direction": "front"}, "orchard_behind_shed")
-	await _capture("orchard_behind_shed")
+	_open_and_capture(scene, "komorebi_orchard", {"x": 15, "y": 2, "direction": "front"}, "orchard_north_path")
+	await _capture("orchard_north_path")
 	_open_and_capture(scene, "kazami_hill", {"x": 22, "y": 9, "direction": "left"}, "hill_entrance")
 	await _capture("hill_entrance")
 	_open_and_capture(scene, "kazami_hill", {"x": 11, "y": 10, "direction": "back"}, "hill_tree")

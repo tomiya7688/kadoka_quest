@@ -38,6 +38,7 @@ func _init(content_root: String) -> void:
 # }
 func load_definitions() -> Dictionary:
 	errors = PackedStringArray()
+	# 読めない時は共通の読込の文（セーブ向け）でなく、置物の定義と分かる理由を残します。
 	var read: Dictionary = JsonDocuments.read_object(root.path_join(OBJECTS_PATH))
 	if not read["ok"]:
 		errors.append("置物の定義を読めません: " + OBJECTS_PATH)
@@ -58,6 +59,7 @@ func load_definitions() -> Dictionary:
 #   戻り値: [result: definitions（Dictionary）とerrors（PackedStringArray）を持つ辞書（Dictionary）]
 # }
 static func build(document: Variant) -> Dictionary:
+	# 文書の形が違う時は中身を信用できないため、全体を捨てます。
 	var definitions := {}
 	var problems := PackedStringArray()
 	var invalid := {"definitions": definitions, "errors": problems}
@@ -69,6 +71,7 @@ static func build(document: Variant) -> Dictionary:
 	if not (version is int or version is float) or float(version) != SCHEMA_VERSION or not objects is Dictionary:
 		problems.append("置物の定義が不正です: " + OBJECTS_PATH)
 		return invalid
+	# 定義は互いに独立なので、不正な1件だけを捨てて残りの置物は表示します。
 	for key: Variant in objects:
 		var entry: Variant = objects[key]
 		if (
@@ -82,6 +85,7 @@ static func build(document: Variant) -> Dictionary:
 		):
 			problems.append("置物の定義が不正です: " + str(key))
 			continue
+		# JSONの数値は小数で読まれるため、大きさは整数にそろえて渡します。
 		definitions[key] = {
 			"name": entry["name"],
 			"width": int(entry["width"]),

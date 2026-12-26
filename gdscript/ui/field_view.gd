@@ -77,7 +77,7 @@ func _draw() -> void:
 # {
 #   責務: [object_pieces: 今のマップの置物について、画面内の描画の一覧を作ります。見た目だけで、状態は変えません]
 #   処理: [
-#     1: objectsの無いマップは、定義も読まずに空を返します
+#     1: objectsの無いマップは、空を返します
 #     2: マップが替わった時だけ配置を作り直し、問題は1回だけ警告します
 #     3: 定義や絵が使えない置物は、置物全体の灰色の枠を後ろの層に1つ出します
 #     4: 使える置物は層ごとの矩形に、絵を付けます
@@ -92,7 +92,8 @@ func object_pieces(camera: Vector2i) -> Array:
 		return result
 	if not is_same(world, object_world):
 		object_world = world
-		var placed: Dictionary = FieldObject.placements(world, images.object_definitions())
+		# 定義は起動時に検査済みのものをモデルから受け取ります。無ければ全て枠になります。
+		var placed: Dictionary = FieldObject.placements(world, model.get("object_definitions", {}))
 		object_items = placed["items"]
 		for message: String in placed["problems"]:
 			images.warn_once(message)

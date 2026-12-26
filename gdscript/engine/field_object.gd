@@ -23,10 +23,12 @@ extends RefCounted
 static func placements(world: Dictionary, definitions: Dictionary) -> Dictionary:
 	var items: Array = []
 	var problems := PackedStringArray()
+	# objectsは任意の項目なので、無いマップは空として扱います。
 	var listed: Variant = world.get("objects", [])
 	if not listed is Array:
 		problems.append("objects が配列ではありません: " + str(world.get("id", "")))
 		return {"items": items, "problems": problems}
+	# 1件の間違いで他の置物が消えないよう、使えない配置だけを飛ばします。
 	for index in listed.size():
 		var entry: Variant = listed[index]
 		if (
@@ -38,6 +40,7 @@ static func placements(world: Dictionary, definitions: Dictionary) -> Dictionary
 		):
 			problems.append("置物の配置が不正です: %s の %d 件目" % [str(world.get("id", "")), index + 1])
 			continue
+		# 定義が無くても場所に気づけるよう、1×1の枠を出すための配置は残します。
 		var object_id: String = entry["object_id"]
 		var defined := definitions.has(object_id)
 		var definition: Dictionary = definitions.get(object_id, {})
@@ -59,6 +62,7 @@ static func placements(world: Dictionary, definitions: Dictionary) -> Dictionary
 				}
 			)
 		)
+	# 手前の置物が後から重なるように、足元の段の順へ並べます。
 	items.sort_custom(_before)
 	return {"items": items, "problems": problems}
 
@@ -103,6 +107,7 @@ static func pieces(item: Dictionary, camera: Vector2i, view_size: Vector2, cell:
 	var full := footprint(item, camera, cell)
 	if not Rect2(Vector2.ZERO, view_size).intersects(full):
 		return result
+	# 人物が後ろを通ると隠れるように、一番下より上の段だけを手前の層へ分けます。
 	var upper := full.size.y - cell
 	if upper > 0.0:
 		var upper_size := Vector2(full.size.x, upper)

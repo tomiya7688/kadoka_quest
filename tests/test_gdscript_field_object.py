@@ -28,7 +28,7 @@ EXPECTED = {
     "fruit_basket": (1, 1),
     "water_bucket": (1, 1),
     "well": (1, 2),
-    "work_shed": (3, 3),
+    "work_shed": (3, 2),
     "flowers_white": (1, 1),
     "flowers_yellow": (1, 1),
     "wind_vane": (1, 2),

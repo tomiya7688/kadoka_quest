@@ -179,7 +179,7 @@ func _run_definitions() -> void:
 # {
 #   責務: [_run_maps: 全マップの置物の定義・絵・はみ出し・固い物の置き場所と、歩行・敵・調べる結果が変わらないことを確認します]
 #   処理: [
-#     1: objectsの無いマップは、描く一覧が空で定義も読まないことを確認します
+#     1: objectsの無い全マップは、定義を渡しても描く一覧が空であることを確認します
 #     2: 置物があるマップは、配置の問題が無く、全マスがマップ内でイベントと重ならないことを確認します
 #     3: 花と草以外は、一番下の段が歩けないマスであることを確認します
 #     4: 置物を消したマップと、全マス・全方向の歩行結果、敵の可否、調べるイベントが同じことを確認します
@@ -191,6 +191,7 @@ func _run_maps(content: String) -> void:
 	var repository := ContentRepository.new(content)
 	var blocks: Dictionary = repository.load_blocks()
 	var images := ContentImages.new(content)
+	var definitions := ObjectRepository.new(content).load_definitions()
 	var view := FieldView.new()
 	view.size = VIEW
 	view.images = images
@@ -200,11 +201,10 @@ func _run_maps(content: String) -> void:
 		var world: Dictionary = repository.load_map(map_id)
 		_check(not world.is_empty(), map_id + " を読める")
 		if not world.has("objects"):
-			view.model = {"map": world}
+			view.model = {"map": world, "object_definitions": definitions}
 			_check(view.object_pieces(Vector2i.ZERO).is_empty(), map_id + " は置物を描かない")
-			_check(images.definitions_cache == null or total > 0, map_id + " のために定義を読まない")
 			continue
-		var placed := FieldObject.placements(world, images.object_definitions())
+		var placed := FieldObject.placements(world, definitions)
 		_check(placed["problems"].is_empty(), map_id + " の配置に問題が無い: " + str(placed["problems"]))
 		var events := {}
 		for event: Dictionary in world["events"]:
@@ -215,6 +215,10 @@ func _run_maps(content: String) -> void:
 		var plain := FieldEngine.new(bare, blocks)
 		for item: Dictionary in placed["items"]:
 			total += 1
+			# 地形を変えずに置くため、小屋の下の段は今の岩壁の上にある必要があります。
+			if item["object_id"] == "work_shed":
+				for cx in range(item["x"], item["x"] + item["width"]):
+					_check(world["tiles"][item["y"]][cx] == "wall", "小屋の下の段は岩壁: %d,%d" % [cx, item["y"]])
 			var label: String = map_id + "/" + str(item["id"])
 			_check(images.object_texture(item) != null, label + " の絵の大きさが定義と合う")
 			var top: int = item["y"] - item["height"] + 1
@@ -264,17 +268,18 @@ func _run_failures(broken: String) -> void:
 	var objects: Array = []
 	for name: String in ["good", "missing", "wrong_size", "undefined", "undefined"]:
 		objects.append({"id": name, "object_id": name, "x": objects.size(), "y": 2})
-	view.model = {"map": {"id": "broken", "objects": objects}}
+	var definitions := ObjectRepository.new(broken).load_definitions()
+	view.model = {"map": {"id": "broken", "objects": objects}, "object_definitions": definitions}
 	var first := view.object_pieces(Vector2i.ZERO)
 	var frames := first.filter(func(part: Dictionary) -> bool: return part["texture"] == null)
 	_check(first.size() == 5 and frames.size() == 4, "使えない置物4件だけが枠になる: %d/%d" % [frames.size(), first.size()])
 	var count := images.warned.size()
 	view.object_pieces(Vector2i.ZERO)
 	_check(count == 3 and images.warned.size() == count, "理由は1回ずつ: " + str(images.warned.keys()))
-	var empty := ContentImages.new(broken.path_join("nothing"))
-	view.images = empty
+	var missing := ObjectRepository.new(broken.path_join("nothing"))
+	_check(missing.load_definitions().is_empty() and missing.errors.size() == 1, "定義の文書が無ければ空と理由")
 	view.model = {"map": {"id": "no_definitions", "objects": objects}}
-	_check(view.object_pieces(Vector2i.ZERO).size() == 5, "定義の文書が無くても枠で描く")
+	_check(view.object_pieces(Vector2i.ZERO).size() == 5, "モデルに定義が無くても枠で描く")
 	view.free()
 
 
