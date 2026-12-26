@@ -532,6 +532,116 @@
     ]
   ],
   "spawns": [],
+  "objects": [
+    {
+      "id": "orchard_shed",
+      "object_id": "work_shed",
+      "x": 14,
+      "y": 4
+    },
+    {
+      "id": "orchard_crate_1",
+      "object_id": "wood_crate",
+      "x": 17,
+      "y": 12
+    },
+    {
+      "id": "orchard_crate_2",
+      "object_id": "wood_crate",
+      "x": 16,
+      "y": 12
+    },
+    {
+      "id": "orchard_basket_1",
+      "object_id": "fruit_basket",
+      "x": 14,
+      "y": 12
+    },
+    {
+      "id": "orchard_basket_2",
+      "object_id": "fruit_basket",
+      "x": 6,
+      "y": 9
+    },
+    {
+      "id": "orchard_bucket",
+      "object_id": "water_bucket",
+      "x": 20,
+      "y": 8
+    },
+    {
+      "id": "orchard_well",
+      "object_id": "well",
+      "x": 16,
+      "y": 8
+    },
+    {
+      "id": "orchard_flower_1",
+      "object_id": "flowers_white",
+      "x": 12,
+      "y": 3
+    },
+    {
+      "id": "orchard_flower_2",
+      "object_id": "flowers_white",
+      "x": 17,
+      "y": 4
+    },
+    {
+      "id": "orchard_flower_3",
+      "object_id": "flowers_white",
+      "x": 17,
+      "y": 3
+    },
+    {
+      "id": "orchard_flower_4",
+      "object_id": "flowers_white",
+      "x": 8,
+      "y": 4
+    },
+    {
+      "id": "orchard_flower_5",
+      "object_id": "flowers_white",
+      "x": 9,
+      "y": 4
+    },
+    {
+      "id": "orchard_flower_6",
+      "object_id": "flowers_white",
+      "x": 8,
+      "y": 13
+    },
+    {
+      "id": "orchard_flower_7",
+      "object_id": "flowers_white",
+      "x": 17,
+      "y": 14
+    },
+    {
+      "id": "orchard_flower_8",
+      "object_id": "flowers_white",
+      "x": 19,
+      "y": 13
+    },
+    {
+      "id": "orchard_flower_9",
+      "object_id": "flowers_white",
+      "x": 19,
+      "y": 15
+    },
+    {
+      "id": "orchard_flower_10",
+      "object_id": "flowers_white",
+      "x": 14,
+      "y": 8
+    },
+    {
+      "id": "orchard_flower_11",
+      "object_id": "flowers_white",
+      "x": 15,
+      "y": 9
+    }
+  ],
   "events": [
     {
       "id": "orchard_sign",

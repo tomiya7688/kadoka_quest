@@ -4,14 +4,18 @@
 #     asset_root: asset・基準ディレクトリ（String）
 #     species: 種族（Dictionary）
 #     cache: cache（Dictionary）
+#     warned: 一度出した警告の文。同じ警告を繰り返さないために持ちます（Dictionary）
 #   ]
 # }
 extends RefCounted
 ## External PNG adaptation/cache; no game outcomes or species repository access.
 
+const OBJECT_CELL := 64
+
 var asset_root: String
 var species: Dictionary = {}
 var cache: Dictionary = {}
+var warned: Dictionary = {}
 
 
 # {
@@ -22,6 +26,39 @@ var cache: Dictionary = {}
 # }
 func _init(content_root: String) -> void:
 	asset_root = content_root.path_join("assets").simplify_path()
+
+
+# {
+#   責務: [object_texture: 置物の絵を読み、定義の大きさ（幅×64、高さ×64）と合うものだけを返します]
+#   処理: [
+#     1: texture で assets の内側の絵を読みます（同じ絵の読込は1回だけ）
+#     2: 絵が無いか大きさが違えば、理由を1回だけ警告してnullを返します
+#   ]
+#   引数: [item: 置物の配置。image_path・width・heightを持ちます（Dictionary）]
+#   戻り値: [result: 絵のTexture2D。使えなければnull（Variant）]
+# }
+func object_texture(item: Dictionary) -> Variant:
+	var path := str(item.get("image_path", ""))
+	var image: Variant = texture(path)
+	if image == null:
+		warn_once("置物の絵を読めません: " + path)
+		return null
+	if image.get_size() != Vector2(int(item["width"]), int(item["height"])) * OBJECT_CELL:
+		warn_once("置物の絵の大きさが定義と違います: " + path)
+		return null
+	return image
+
+
+# {
+#   責務: [warn_once: 同じ警告を1回だけ出します]
+#   処理: [1: まだ出していない文なら記録して push_warning します]
+#   引数: [message: 警告の文（String）]
+#   戻り値: [result: なし（void）]
+# }
+func warn_once(message: String) -> void:
+	if not warned.has(message):
+		warned[message] = true
+		push_warning(message)
 
 
 # {

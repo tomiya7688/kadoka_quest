@@ -36,6 +36,7 @@ embedded. Search only the relevant file section after reading CODEMAP. Tests:
 - `affected-tests`: maps changed files to likely focused tests and signals when broader validation is safer.
 - `import-map`: emits a compact JSON index of Python files and imports for dependency-routing questions.
 - `character-sprites`: builds bundled character sprites from source sheets.
+- `object-art`: `python tools/object-art/script/make_objects.py` rebuilds the map object PNGs under `assets/appearance/objects/` from text pixel art (deterministic).
 - `sample-data`: regenerates bundled sample JSON data.
 - `code-docs`: AST-based code-derived documentation. `script/generate_class_diagram.py` generates or checks Mermaid class diagrams without reading implementation bodies into agent context. CI tracks the compact application-layer diagram under `docs/generated/application_class_diagram.mmd`.
 - `project-integrity`: checks machine-enforceable architecture rules such as the pygame/file-I/O-free `core/` boundary and required project entry paths, with concise failure output.

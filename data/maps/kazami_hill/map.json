@@ -10,6 +10,206 @@
     "y": 9
   },
   "spawns": [],
+  "objects": [
+    {
+      "id": "kazami_vane",
+      "object_id": "wind_vane",
+      "x": 23,
+      "y": 8
+    },
+    {
+      "id": "kazami_white_1",
+      "object_id": "flowers_white",
+      "x": 15,
+      "y": 6
+    },
+    {
+      "id": "kazami_white_2",
+      "object_id": "flowers_white",
+      "x": 16,
+      "y": 6
+    },
+    {
+      "id": "kazami_white_3",
+      "object_id": "flowers_white",
+      "x": 16,
+      "y": 5
+    },
+    {
+      "id": "kazami_white_4",
+      "object_id": "flowers_white",
+      "x": 4,
+      "y": 12
+    },
+    {
+      "id": "kazami_white_5",
+      "object_id": "flowers_white",
+      "x": 5,
+      "y": 12
+    },
+    {
+      "id": "kazami_white_6",
+      "object_id": "flowers_white",
+      "x": 5,
+      "y": 13
+    },
+    {
+      "id": "kazami_white_7",
+      "object_id": "flowers_white",
+      "x": 19,
+      "y": 3
+    },
+    {
+      "id": "kazami_white_8",
+      "object_id": "flowers_white",
+      "x": 20,
+      "y": 4
+    },
+    {
+      "id": "kazami_white_9",
+      "object_id": "flowers_white",
+      "x": 13,
+      "y": 14
+    },
+    {
+      "id": "kazami_white_10",
+      "object_id": "flowers_white",
+      "x": 14,
+      "y": 14
+    },
+    {
+      "id": "kazami_yellow_1",
+      "object_id": "flowers_yellow",
+      "x": 6,
+      "y": 4
+    },
+    {
+      "id": "kazami_yellow_2",
+      "object_id": "flowers_yellow",
+      "x": 7,
+      "y": 4
+    },
+    {
+      "id": "kazami_yellow_3",
+      "object_id": "flowers_yellow",
+      "x": 6,
+      "y": 5
+    },
+    {
+      "id": "kazami_yellow_4",
+      "object_id": "flowers_yellow",
+      "x": 18,
+      "y": 7
+    },
+    {
+      "id": "kazami_yellow_5",
+      "object_id": "flowers_yellow",
+      "x": 19,
+      "y": 7
+    },
+    {
+      "id": "kazami_yellow_6",
+      "object_id": "flowers_yellow",
+      "x": 9,
+      "y": 13
+    },
+    {
+      "id": "kazami_yellow_7",
+      "object_id": "flowers_yellow",
+      "x": 10,
+      "y": 13
+    },
+    {
+      "id": "kazami_yellow_8",
+      "object_id": "flowers_yellow",
+      "x": 10,
+      "y": 14
+    },
+    {
+      "id": "kazami_yellow_9",
+      "object_id": "flowers_yellow",
+      "x": 20,
+      "y": 14
+    },
+    {
+      "id": "kazami_yellow_10",
+      "object_id": "flowers_yellow",
+      "x": 21,
+      "y": 13
+    },
+    {
+      "id": "kazami_grass_1",
+      "object_id": "grass_tuft",
+      "x": 3,
+      "y": 7
+    },
+    {
+      "id": "kazami_grass_2",
+      "object_id": "grass_tuft",
+      "x": 4,
+      "y": 7
+    },
+    {
+      "id": "kazami_grass_3",
+      "object_id": "grass_tuft",
+      "x": 4,
+      "y": 6
+    },
+    {
+      "id": "kazami_grass_4",
+      "object_id": "grass_tuft",
+      "x": 12,
+      "y": 3
+    },
+    {
+      "id": "kazami_grass_5",
+      "object_id": "grass_tuft",
+      "x": 13,
+      "y": 3
+    },
+    {
+      "id": "kazami_grass_6",
+      "object_id": "grass_tuft",
+      "x": 16,
+      "y": 11
+    },
+    {
+      "id": "kazami_grass_7",
+      "object_id": "grass_tuft",
+      "x": 17,
+      "y": 10
+    },
+    {
+      "id": "kazami_grass_8",
+      "object_id": "grass_tuft",
+      "x": 7,
+      "y": 15
+    },
+    {
+      "id": "kazami_grass_9",
+      "object_id": "grass_tuft",
+      "x": 8,
+      "y": 15
+    },
+    {
+      "id": "kazami_grass_10",
+      "object_id": "grass_tuft",
+      "x": 17,
+      "y": 15
+    },
+    {
+      "id": "kazami_grass_11",
+      "object_id": "grass_tuft",
+      "x": 21,
+      "y": 5
+    },
+    {
+      "id": "kazami_grass_12",
+      "object_id": "grass_tuft",
+      "x": 2,
+      "y": 2
+    }
+  ],
   "tiles": [
     [
       "wall",

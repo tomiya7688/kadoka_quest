@@ -38,6 +38,7 @@
 #     _pending_resources: セーブへ書けていないHP・MPの更新。書けるか別の読込まで持ちます（RefCounted）
 #     _victory: 勝利した戦闘の保存する値と残り。戦闘画面を閉じるまで持ちます（RefCounted）
 #     marker_textures: 目印の絵の名前と画像の辞書。読めなければ空（Dictionary）
+#     object_definitions: 起動時に検査した置物の定義。読めなければ空（Dictionary）
 #     field_markers: 今のマップの目印の配列。マップを開いた時と道具を受け取った後にだけ作り直します（Array）
 #   ]
 # }
@@ -89,6 +90,7 @@ const RequestContract = preload("res://engine/request_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const DropTable = preload("res://engine/drop_table.gd")
 const MarkerRepository = preload("res://data/marker_repository.gd")
+const ObjectRepository = preload("res://data/object_repository.gd")
 const FieldMarker = preload("res://engine/field_marker.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
@@ -133,6 +135,7 @@ var _pending_resources := PendingResources.new()
 var _victory: VictoryProgress
 var marker_textures: Dictionary = {}
 var field_markers: Array = []
+var object_definitions: Dictionary = {}
 # 会話の選択肢で「渡す」を待っている頼みごと。event・claim_key・request（parseの結果）を持ち、一度の選択で必ず消します。
 var pending_request: Dictionary = {}
 
@@ -151,6 +154,11 @@ func _ready() -> void:
 	images = Images.new(content_root)
 	# 目印の絵は起動時に1回だけ読みます。読めなければ目印なしで地図を出します。
 	marker_textures = MarkerRepository.new(content_root).load_textures()
+	# 置物の定義も起動時に1回だけ読み、使えなかった理由はここで警告します。
+	var object_repository := ObjectRepository.new(content_root)
+	object_definitions = object_repository.load_definitions()
+	for message: String in object_repository.errors:
+		push_warning(message)
 	_create_ui()
 	roster_view.set_item_names(_item_names())
 	# ステータス画面の「次のLvまで」に使う設定を渡します。読めなければ表示しません。
@@ -2013,6 +2021,7 @@ func _refresh_view() -> void:
 				"characters": session.character_snapshot(),
 				"player": {"species_id": "hero", "x": session.x, "y": session.y, "direction": session.direction},
 				"markers": field_markers,
+				"object_definitions": object_definitions,
 			},
 			images
 		)
