@@ -28,6 +28,7 @@ signal roster_requested
 signal inventory_requested
 signal settings_requested
 signal monster_book_requested
+signal skills_requested
 signal save_requested
 signal load_requested
 signal choice_selected(index: int)
@@ -134,10 +135,11 @@ func _build_menu() -> void:
 	menu = PanelContainer.new()
 	add_child(menu)
 	Style.place_modal(menu)
-	# 図鑑の項目を足したため、説明文が960×540に収まるよう、メニューだけ上下の余白を詰めます。
+	# 図鑑ととくぎの項目を足したため、説明文が960×540に収まるよう、メニューだけ上下の余白と行間を詰めます。
 	menu.offset_top = 12.0
 	menu.offset_bottom = -8.0
 	var column := Style.modal_column(menu)
+	column.add_theme_constant_override("separation", 5)
 	var heading := Label.new()
 	heading.text = "KADOKA QUEST  /  メニュー"
 	column.add_child(heading)
@@ -184,6 +186,14 @@ func _build_menu() -> void:
 		func():
 			close_menu()
 			monster_book_requested.emit()
+	)
+	# とくぎは「図鑑」の次に置き、既存の項目の並びを変えません。
+	_add_menu_action(
+		column,
+		"とくぎ",
+		func():
+			close_menu()
+			skills_requested.emit()
 	)
 	_add_menu_action(column, "探索へ戻る", close_menu)
 	key_help = Label.new()

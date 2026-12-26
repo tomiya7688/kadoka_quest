@@ -97,6 +97,22 @@ JSONにはpygameの `Rect`、`Surface`、キーコードなどの実装固有値
 }
 ```
 
+| 項目 | 決まり |
+|---|---|
+| `radius` | 0以上の整数。省略は0。主人公との縦横の距離の合計がこの値以下なら範囲内 |
+| `required` | `kind` は `item` か `skill`、`id` は空でない文字列 |
+| `consume` | 道具を1個減らすか。省略は `false`。`skill` では書けない（MPを必ず使うため） |
+| `effect.kind` | `message` か `gain_item`。省略は `message` |
+| `effect.item`・`quantity` | `gain_item` で必須の道具と、1〜99の個数。個数の省略は1 |
+| `effect.once` | 一度きりか。省略は `false`。`message` にも書ける |
+| `effect.status` | 動いた時の文。無ければ `text` |
+| `look_text` | Godot版だけ。調べた時の手がかり。省略は「何かに使えそうな場所だ。」 |
+| `claimed_text` | Godot版だけ。一度きりの仕掛けが終わった後に調べた時の文 |
+
+`blocking` の仕掛けは、元から通れないマスに置きます。歩けるマスを塞ぐと、そのマスで保存したセーブが読めなくなります。
+
+終わった記録は、所持品の `claimed_events` の `<マップID>/<イベントID>` です。Godot版の動きは [場所で使う道具と特技設計](GDScript場所で使う道具と特技設計.md) を参照してください。
+
 マップエディタでは `U` キーで使用イベント編集を開き、「マップ上へ新規配置」からブロックと重ねて配置できます。
 
 イベントの主な `type` は `message / transition / church / reacquire_ghosts / inn` です。`inn` は Godot 版だけが解釈する回復施設で、`text` は省略可能です。話しかけると味方全員（戦闘不能の仲間を含む）のHP・MPを全快にします（保存済みの HP・MP を消す更新）。詳しくは [回復施設設計](GDScript回復施設設計.md) を参照してください。イベントは地形ブロックとは別レイヤーなので、同じ座標へ重ねて配置できます。Python版のゲーム中はイベント地点自体を色や印で描画せず、下にある地形ブロックの見た目をそのまま表示します。マップエディターでは編集時だけ種類別のオーバーレイを表示します。`"activation": "step"` は触れたとき、`"activation": "interact"` は隣または同じマスから調べたときに移動します。`church` の `revive` は全滅時の復活地点です。`ball_slime` は初期獲得専用のため、出現表へ設定しません。

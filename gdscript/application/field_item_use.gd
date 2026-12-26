@@ -93,7 +93,7 @@ func reason_for(item_id: String, items: Dictionary) -> String:
 #     4: 保存値の元の内容（なければnull）を、後で戻せるように残します
 #   ]
 #   引数: []
-#   戻り値: [result: 成功時はokとmembers（id・name・species_id・hp・max_hp・mp・max_mp・saved）、失敗時はokとmessage（Dictionary）]
+#   戻り値: [result: 成功時はokとmembers（id・name・species_id・hp・max_hp・mp・max_mp・saved・skill_ids）、失敗時はokとmessage（Dictionary）]
 # }
 func members() -> Dictionary:
 	if pending_resources != null:
@@ -137,6 +137,7 @@ func members() -> Dictionary:
 					"mp": mp,
 					"max_mp": max_mp,
 					"saved": original,
+					"skill_ids": built["skill_ids"].duplicate(),
 				}
 			)
 		)

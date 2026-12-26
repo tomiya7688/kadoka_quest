@@ -3,6 +3,8 @@
 #   フィールド: [
 #     close_requested: 閉じる操作の通知（signal）
 #     item_used: 道具を使えて保存できた通知（signal）。仲間の表示を読み直すために使います
+#     place_used: 場所の仕掛けが動いた通知。place_useの結果を渡します（signal）
+#     place_service: 今いる場所の仕掛けを判定して動かすplace_use。無ければnull（RefCounted）
 #     inventory: 所持品の読込・保存を行うInventory（RefCounted）
 #     use_service: 「使う」の対象・理由・保存を担当するfield_item_use（RefCounted）
 #     catalog: 道具IDごとの名前と説明（Dictionary）
@@ -33,6 +35,7 @@ extends PanelContainer
 
 signal close_requested
 signal item_used
+signal place_used(result: Dictionary)
 const Style = preload("res://ui/pixel_theme.gd")
 const Contract = preload("res://engine/inventory_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
@@ -46,6 +49,7 @@ const BUNDLE_RESULT := "orange_bundle"
 # 薬が治す状態IDの表示名は、FruitCatalog.STATUS_NAMESを使います。
 var inventory: RefCounted
 var use_service: RefCounted
+var place_service: RefCounted
 var catalog: Dictionary = {}
 var item_list: ItemList
 var detail: Label
@@ -292,7 +296,7 @@ func _update_sort_label() -> void:
 #   処理: [
 #     1: 行番号から道具IDを引き、選んだ道具として覚えます
 #     2: 名前と説明を表示します
-#     3: 「使う」対象でない道具は、ボタンを無効にして理由を説明に足します
+#     3: 回復の道具でも今の場所の仕掛けに使う道具でもなければ、ボタンを無効にして理由を説明に足します
 #   ]
 #   引数: [index: 一覧の行番号（int）]
 #   戻り値: [result: なし（void）]
@@ -305,22 +309,29 @@ func _on_item_selected(index: int) -> void:
 	var description := str(catalog.get(id, {}).get("description", ""))
 	detail.text = display_name(id) + "\n" + (description if not description.is_empty() else "説明はありません。")
 	var usable: bool = use_service != null and bool(use_service.can_use_kind(id))
+	# カギのように場所でだけ使う道具は、仕掛けの範囲内にいる時だけ押せます。
+	if not usable and place_service != null:
+		usable = place_service.matches_item(id)
 	use_button.disabled = not usable
 	if not usable:
 		detail.text += "\n「使う」は押せません。この道具は使えません。"
 
 
 # {
-#   責務: [configure_use: 「使う」の担当（field_item_use）を設定し、仲間を選ぶ画面と結果の文を開く前の状態へ戻します]
+#   責務: [configure_use: 「使う」の担当（field_item_use）と場所の仕掛けの担当を設定し、仲間を選ぶ画面と結果の文を開く前の状態へ戻します]
 #   処理: [
 #     1: 担当を保持します
 #     2: 仲間を選ぶ画面を閉じ、前回の結果の文を消します
 #   ]
-#   引数: [service: field_item_useの担当（RefCounted）]
+#   引数: [
+#     service: field_item_useの担当（RefCounted）
+#     place: 今いる場所の仕掛けを担当するplace_use。省略はnull（RefCounted）
+#   ]
 #   戻り値: [result: なし（void）]
 # }
-func configure_use(service: RefCounted) -> void:
+func configure_use(service: RefCounted, place: RefCounted = null) -> void:
 	use_service = service
+	place_service = place
 	_member_mode = false
 	_show_items_section(true)
 	use_note.text = ""
@@ -330,8 +341,9 @@ func configure_use(service: RefCounted) -> void:
 #   責務: [_on_use_pressed: 選んだ道具を使います。まとめたみかんは全員へすぐ使い、果物は仲間を選ぶ画面へ進みます]
 #   処理: [
 #     1: 担当か道具が無ければ、理由を結果の文に出します
-#     2: まとめたみかんは全員へ使い、結果を表示します
-#     3: 果物は編成中の仲間の一覧（倒れた仲間には「戦闘不能」を付けます）を作り、選ぶ画面を出します
+#     2: 今の場所の仕掛けに一致する道具は、仕掛けを先に動かします。動かなければ理由を出します
+#     3: まとめたみかんは全員へ使い、結果を表示します
+#     4: 果物は編成中の仲間の一覧（倒れた仲間には「戦闘不能」を付けます）を作り、選ぶ画面を出します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -341,6 +353,14 @@ func _on_use_pressed() -> void:
 		use_note.text = "使う道具を選んでください。"
 		return
 	_use_item = _selected_id
+	# 回復の道具でも、場所の仕掛けに一致すれば仕掛けを先に動かします。
+	if place_service != null and place_service.matches_item(_use_item):
+		var placed: Dictionary = place_service.use_item(_use_item)
+		if not placed["ok"]:
+			use_note.text = "使えません: " + str(placed["message"])
+			return
+		place_used.emit(placed)
+		return
 	if _use_item == BUNDLE_RESULT:
 		_finish_use(use_service.use_all(_use_item))
 		return

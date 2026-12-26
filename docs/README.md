@@ -43,6 +43,7 @@
 | 道具の入手方法 | [道具の入手方法設計.md](道具の入手方法設計.md) |
 | Godot版の頼みごとと報酬 | [GDScript頼みごと設計.md](GDScript頼みごと設計.md) |
 | Godot版の戦闘の「どうぐ」 | [GDScript戦闘どうぐ設計.md](GDScript戦闘どうぐ設計.md) |
+| Godot版の場所で使う道具と特技 | [GDScript場所で使う道具と特技設計.md](GDScript場所で使う道具と特技設計.md) |
 | Godot版の食べ物の回復量 | [GDScript食べ物回復設計.md](GDScript食べ物回復設計.md) |
 | Godot版の回復薬（HP・MP） | [GDScript回復薬設計.md](GDScript回復薬設計.md) |
 | Godot版のバランス分析 | [GDScriptバランス分析設計.md](GDScriptバランス分析設計.md) |

@@ -1317,6 +1317,28 @@
         "x": 22,
         "y": 9
       }
+    },
+    {
+      "id": "rokuta_mountain_rock_chest",
+      "x": 5,
+      "y": 4,
+      "type": "use_requirement",
+      "marker": "chest",
+      "blocking": true,
+      "radius": 1,
+      "required": {
+        "kind": "skill",
+        "id": "roll"
+      },
+      "look_text": "大きな岩が宝箱をふさいでいる。勢いよくぶつかれば動きそうだ。",
+      "text": "ころがって岩を押しのけた。宝箱が開いた。",
+      "claimed_text": "どかした岩のそばに、空の宝箱がある。",
+      "effect": {
+        "kind": "gain_item",
+        "item": "herb_special",
+        "quantity": 1,
+        "once": true
+      }
     }
   ]
 }

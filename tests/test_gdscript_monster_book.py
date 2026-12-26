@@ -18,7 +18,16 @@ import test_gdscript_roster as fixture
 ROOT = fixture.ROOT
 BOOK = "monster_book.json"
 ELEMENT_IDS = ["fire", "ice", "wind", "thunder", "light", "dark", "mental", "poison", "paralysis"]
-MENU_LABELS = ["なかま・パーティ", "冒険を保存する", "保存した冒険を読む", "もちもの", "せってい", "図鑑", "探索へ戻る"]
+MENU_LABELS = [
+    "なかま・パーティ",
+    "冒険を保存する",
+    "保存した冒険を読む",
+    "もちもの",
+    "せってい",
+    "図鑑",
+    "とくぎ",
+    "探索へ戻る",
+]
 BEFORE = {"x": 18, "y": 14, "direction": "front"}
 
 
