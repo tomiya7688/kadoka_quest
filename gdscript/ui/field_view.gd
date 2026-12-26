@@ -3,15 +3,22 @@
 #   フィールド: [
 #     model: model（Dictionary）
 #     images: 画像一覧（RefCounted）
+#     object_world: object_items を作った時のマップ（Dictionary）
+#     object_items: 今のマップの置物の配置（Array）
 #   ]
 # }
 extends Control
 ## Draw a supplied snapshot. Does not move actors or invoke repository/services.
 
+const FieldObject = preload("res://engine/field_object.gd")
+
 const CELL := 64
+const OBJECT_FRAME_COLOR := Color("#8a8a8a")
 const MARKER_BIG_SIZE := 48
 var model: Dictionary = {}
 var images: RefCounted
+var object_world: Dictionary = {}
+var object_items: Array = []
 
 
 # {
@@ -51,15 +58,75 @@ func _draw() -> void:
 		for sx in mini(columns, int(world["width"])):
 			var block_id: String = world["tiles"][sy + camera.y][sx + camera.x]
 			_draw_tile(Rect2(sx * CELL, sy * CELL, CELL, CELL), model["blocks"].get(block_id, {}))
+	# 置物の下の段は地形の上、目印より下に描きます。
+	var objects := object_pieces(camera)
+	_draw_objects(objects, "back")
 	# 目印は地形の上、キャラクターの下に描きます。人物が目印の手前に出ます。
 	for marker: Dictionary in model.get("markers", []):
 		_draw_marker(marker, camera, false)
 	for character: Dictionary in model["characters"]:
 		_draw_character(character, camera)
 	_draw_character(player, camera)
+	# 置物の上の段は人物の手前、大きな目印の上の段より下に描きます。
+	_draw_objects(objects, "front")
 	# 48×48の大きな目印の上の2段は、人物と主人公の手前に出します。人が木の後ろで葉に隠れます。
 	for marker: Dictionary in model.get("markers", []):
 		_draw_marker(marker, camera, true)
+
+
+# {
+#   責務: [object_pieces: 今のマップの置物について、画面内の描画の一覧を作ります。見た目だけで、状態は変えません]
+#   処理: [
+#     1: objectsの無いマップは、定義も読まずに空を返します
+#     2: マップが替わった時だけ配置を作り直し、問題は1回だけ警告します
+#     3: 定義や絵が使えない置物は、置物全体の灰色の枠を後ろの層に1つ出します
+#     4: 使える置物は層ごとの矩形に、絵を付けます
+#   ]
+#   引数: [camera: カメラの左上のマス（Vector2i）]
+#   戻り値: [result: layer・dest・src・textureを持つ描画の配列。textureがnullなら枠を描きます（Array）]
+# }
+func object_pieces(camera: Vector2i) -> Array:
+	var result: Array = []
+	var world: Dictionary = model.get("map", {})
+	if not world.has("objects"):
+		return result
+	if not is_same(world, object_world):
+		object_world = world
+		var placed: Dictionary = FieldObject.placements(world, images.object_definitions())
+		object_items = placed["items"]
+		for message: String in placed["problems"]:
+			images.warn_once(message)
+	for item: Dictionary in object_items:
+		var parts := FieldObject.pieces(item, camera, size, CELL)
+		if parts.is_empty():
+			continue
+		var image: Variant = images.object_texture(item) if item["defined"] else null
+		if image == null:
+			result.append({"layer": "back", "dest": FieldObject.footprint(item, camera, CELL), "texture": null})
+			continue
+		for part: Dictionary in parts:
+			part["texture"] = image
+			result.append(part)
+	return result
+
+
+# {
+#   責務: [_draw_objects: 置物の描画の一覧から、指定の層だけを描きます]
+#   処理: [1: 絵があれば切り出して描き、無ければ灰色の枠を描きます]
+#   引数: [
+#     parts: object_pieces の戻り値（Array）
+#     layer: 描く層。"back"か"front"（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _draw_objects(parts: Array, layer: String) -> void:
+	for part: Dictionary in parts:
+		if part["layer"] != layer:
+			continue
+		if part["texture"] == null:
+			draw_rect(part["dest"].grow(-4), OBJECT_FRAME_COLOR, false, 4.0)
+		else:
+			draw_texture_rect_region(part["texture"], part["dest"], part["src"])
 
 
 # {

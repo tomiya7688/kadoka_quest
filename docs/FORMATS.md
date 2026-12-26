@@ -416,6 +416,18 @@ Godot版が、イベントのマスに描く絵です。Python版は目印を描
 
 詳細は[GDScript地図の目印設計](GDScript地図の目印設計.md)です。
 
+## 地図の置物（data/objects/objects.json）
+
+Godot版が地図に描く、見た目だけの飾りです。歩けるか、敵が出るか、調べられるかは変わりません。Python版は描きません。
+
+- `schema_version` は `1` です。
+- `objects` は置物IDごとの定義で、`name`、`width`・`height`（1〜8マス）、`image_path`（`assets/` からの相対パス）を持ちます。
+- 絵は透過PNGで、大きさは `幅×64` × `高さ×64` ドットです。
+
+マップには任意の `objects` を書きます。各要素は `id`、`object_id`、`x`、`y` です。`x`・`y` は一番下の段の左端のマスです。
+
+詳細は[GDScript置物設計](GDScript置物設計.md)です。
+
 ## GDScript版の利用者設定
 
 `user://settings.json` は、セーブとは別に保存する利用者の設定です。検査では、環境変数 `KADOKA_GDSCRIPT_SETTINGS_PATH` の絶対パスに変えられます。
