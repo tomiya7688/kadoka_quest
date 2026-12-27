@@ -12,6 +12,7 @@ extends RefCounted
 ## Validate before applying a load or writing a save. Does not render or move a session.
 
 const Contract = preload("res://engine/field_save_contract.gd")
+const LocationRecovery = preload("res://engine/location_recovery.gd")
 const Roster = preload("res://application/owned_roster.gd")
 const MonsterStore = preload("res://data/monster_store.gd")
 var repository: RefCounted
@@ -41,10 +42,15 @@ func _init(content: RefCounted, saves: RefCounted, definitions: Dictionary, name
 
 
 # {
-#   責務: [load_position: 座標を読み込む]
-#   処理: [1: 座標を読み込む]
+#   責務: [load_position: 保存された座標を読み込みます。立てなくなった座標は、同じ地図の近くの立てるマスへ移して読みます]
+#   処理: [
+#     1: セーブを読み、文書と地図を検査します
+#     2: 座標が立てれば、今までどおりその座標の結果を返します
+#     3: 座標が立てない（blocked_position）時だけ、近くの立てるマスを探し、value.playerのxとyだけを移した結果を返します。digestは元のままです
+#     4: 移す先が無い時や、記録の形が壊れている時は、今までどおり拒否します
+#   ]
 #   引数: []
-#   戻り値: [result: 座標を読み込むための結果（Dictionary）]
+#   戻り値: [result: 成功ならok・value・digest・world（移した時はさらにrelocated・notice）、失敗なら理由（Dictionary）]
 # }
 func load_position() -> Dictionary:
 	var loaded: Dictionary = store.load_profile(profile_name)
@@ -59,9 +65,45 @@ func load_position() -> Dictionary:
 		return {"ok": false, "error": "invalid_map", "message": repository.last_error}
 	valid = Contract.validate_location(state, world, blocks)
 	if not valid["ok"]:
-		return valid
+		# 座標の形が壊れている場合や、地図が読めない場合は移さずに拒否します。
+		if valid.get("error", "") != "blocked_position":
+			return valid
+		return _relocate(loaded, world, valid)
 	loaded["world"] = world
 	return loaded
+
+
+# {
+#   責務: [_relocate: 立てない保存座標を、同じ地図の近くの立てるマスへ移した読込結果を作ります。ディスクは書き換えません]
+#   処理: [
+#     1: 地図の中で代わりのマスを決めます。決まらなければ元の拒否（blocked_position）を返します
+#     2: 読込結果の複製のvalue.playerのxとyだけを代わりのマスに変えます。ほかの記録とdigestは変えません
+#     3: 移した後の座標を同じ検査に通し、通らなければ元の拒否を返します
+#     4: relocatedとnotice（利用者への1行の知らせ）を結果の上に足します
+#   ]
+#   引数: [
+#     loaded: セーブの読込結果（value・digestを持つDictionary）
+#     world: 地図定義（Dictionary）
+#     refusal: 元の拒否（blocked_positionを持つDictionary）
+#   ]
+#   戻り値: [result: 移した読込結果（Dictionary）。移せない時は元の拒否をそのまま返します]
+# }
+func _relocate(loaded: Dictionary, world: Dictionary, refusal: Dictionary) -> Dictionary:
+	var player: Dictionary = loaded["value"]["player"]
+	var found: Dictionary = LocationRecovery.find(world, blocks, int(player["x"]), int(player["y"]))
+	if not found["ok"]:
+		return refusal
+	# JSONの数値は読込後に小数になるため、移した座標も同じ型にそろえます。型が違うと、書いた値と読み直した値が一致しないと判定されます。
+	var moved := loaded.duplicate(true)
+	moved["value"]["player"]["x"] = float(found["x"])
+	moved["value"]["player"]["y"] = float(found["y"])
+	var recheck: Dictionary = Contract.validate_location(moved["value"], world, blocks)
+	if not recheck["ok"]:
+		return refusal
+	moved["world"] = world
+	moved["relocated"] = true
+	moved["notice"] = LocationRecovery.NOTICE
+	return moved
 
 
 # {

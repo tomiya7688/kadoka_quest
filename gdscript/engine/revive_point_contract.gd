@@ -30,7 +30,7 @@ static func validate_point(value: Variant) -> Dictionary:
 #     world: マップ状態（Dictionary）
 #     blocks: ブロック定義（Dictionary）
 #   ]
-#   戻り値: [result: locationを妥当性を検査するための結果（Dictionary）]
+#   戻り値: [result: 妥当性の結果（Dictionary）。範囲外・移動できない地点は、ok=false・error・message・blocked=trueの拒否を返します]
 # }
 static func validate_location(point: Dictionary, world: Dictionary, blocks: Dictionary) -> Dictionary:
 	if world.get("id") != point["map_id"]:
@@ -41,14 +41,14 @@ static func validate_location(point: Dictionary, world: Dictionary, blocks: Dict
 	var x := int(point["x"])
 	var y := int(point["y"])
 	if x < 0 or y < 0 or x >= int(world["width"]) or y >= int(world["height"]):
-		return _invalid("復活先の座標がマップ範囲外です。")
+		return _blocked("復活先の座標がマップ範囲外です。")
 	var tile: Variant = world["tiles"][y][x]
 	if not tile is String or not blocks.get(tile) is Dictionary \
 		or not blocks[tile].get("player_walkable") is bool:
 		return _invalid("復活先のブロック定義が不正です。")
 	var move: Dictionary = Rules.new(world, blocks).resolve_player_move(x, y, 0, 0, "front", [], [])
 	if move["kind"] != "moved":
-		return _invalid("復活先へ移動できません: " + move["reason"])
+		return _blocked("復活先へ移動できません: " + move["reason"])
 	return {"ok": true}
 
 
@@ -78,10 +78,20 @@ static func _integer(value: Variant) -> bool:
 
 
 # {
-#   責務: [_invalid: 復活・地点・契約のinvalidを求める]
-#   処理: [1: 復活・地点・契約のinvalidを求める]
-#   引数: [message: message（String）]
-#   戻り値: [result: 復活・地点・契約のinvalidを求めるための結果（Dictionary）]
+#   責務: [_invalid: 記録が壊れている等、移しても直せない復活地点の拒否を作ります]
+#   処理: [1: error「invalid_revive」の拒否を作ります（blockedは付けません）]
+#   引数: [message: 利用者向けの理由（String）]
+#   戻り値: [result: ok=false・error・messageを持つ拒否（Dictionary）]
 # }
 static func _invalid(message: String) -> Dictionary:
 	return {"ok": false, "error": "invalid_revive", "message": message}
+
+
+# {
+#   責務: [_blocked: 地図の外や立てないマスのため、近くの立てるマスへ移せる復活地点の拒否を作ります]
+#   処理: [1: _invalidと同じ拒否に、移せることを示すblocked=trueを付けます]
+#   引数: [message: 利用者向けの理由（String）]
+#   戻り値: [result: ok=false・error・message・blockedを持つ拒否（Dictionary）]
+# }
+static func _blocked(message: String) -> Dictionary:
+	return {"ok": false, "error": "invalid_revive", "blocked": true, "message": message}

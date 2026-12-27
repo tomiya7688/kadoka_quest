@@ -429,6 +429,7 @@ func save_current_position() -> bool:
 #   処理: [
 #     1: 保存サービスが検証した位置・消滅済み固定モブを復元します
 #     2: 読み込んだ内容を使うため、未保存のHP・MPの更新を捨ててから所有個体一覧を読み直します
+#     3: 立てなくなった位置を近くへ移して読んだ時は、読込の文言に1行の知らせを足します
 #   ]
 #   引数: [
 #     silent_missing: 初回起動時の保存未作成だけを画面へ通知しない指定
@@ -449,6 +450,9 @@ func load_saved_position(silent_missing: bool = false) -> bool:
 	session.despawned_fixed_mobs = despawned.duplicate() if despawned is Array else []
 	_enter_world(result["world"], entry)
 	status.text = "読み込みました: " + profile_name
+	# 立てなくなった位置を近くへ移した時だけ、1行の知らせを足します。
+	if result.get("relocated", false):
+		status.text += "。" + str(result["notice"])
 	_pending_resources.clear()
 	_refresh_owned_snapshot()
 	return true
@@ -1939,6 +1943,7 @@ func _on_wild_battle_return_requested(winner: String) -> void:
 #     1: DefeatReturnで復活地点を選びます
 #     2: 失敗なら移動せず、「戦闘に敗北しました。」に理由を足して終えます
 #     3: 成功なら復活地点のマップへ移動し、移動後に「全滅しました。（地点名）から復活しました。」を設定します
+#     4: 復活地点を近くへ移した時だけ、同じ文言の後ろに1行の知らせを足します
 #   ]
 #   引数: []
 #   戻り値: [result: なし。画面状態を更新します。]
@@ -1951,6 +1956,8 @@ func _return_after_defeat() -> void:
 	_enter_world(revive["world"], revive["entry"])
 	# _enter_worldが文言を変えることがあるため、移動の後に文言を設定します。
 	status.text = "全滅しました。%sから復活しました。" % revive["name"]
+	if revive.get("relocated", false):
+		status.text += " " + str(revive["notice"])
 
 
 # {
