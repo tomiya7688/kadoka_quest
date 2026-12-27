@@ -613,7 +613,7 @@ BLOCKS = [
         "player_walkable": True,
         "enemy_spawnable": False,
         "enemy_walkable": False,
-        "appearance": {"type": "color", "value": "#8BCF9C"},
+        "appearance": {"type": "color", "value": "#6FA876"},
     },
     {
         "id": "town",
