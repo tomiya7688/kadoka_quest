@@ -14,6 +14,8 @@ const FieldView = preload("res://ui/field_view.gd")
 const ContentRepository = preload("res://data/content_repository.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Inventory = preload("res://application/inventory.gd")
+const FieldObject = preload("res://engine/field_object.gd")
+const ObjectRepository = preload("res://data/object_repository.gd")
 var failures: PackedStringArray = []
 var checks := 0
 
@@ -449,10 +451,11 @@ func _sprite(ch: String, size: int = 16) -> Array:
 
 
 # {
-#   責務: [_run_existing_maps: 実際の全マップで、全イベントに目印が1つずつ決まり、unknownが出ないことを確認します]
+#   責務: [_run_existing_maps: 実際の全マップで、目印を出すイベントには目印が1つずつ決まり、目印を消したイベント（marker が none）には同じマスを覆う置物があることを確認します]
 #   処理: [
-#     1: data/maps の各フォルダのマップを読みます
-#     2: 各マップの目印の数がイベントの数と同じで、unknownが無いことを確認します
+#     1: data/maps の各フォルダのマップと、置物の定義を読みます
+#     2: marker が none でないイベントの数と、出た目印の数が同じで、unknownが無いことを確認します
+#     3: marker が none のイベントごとに、そのマスを覆う置物が1つ以上あることを確認します。何も見えないイベントを見逃さないためです
 #   ]
 #   引数: [
 #     content: コンテンツのルート（String）
@@ -462,15 +465,52 @@ func _sprite(ch: String, size: int = 16) -> Array:
 # }
 func _run_existing_maps(content: String, textures: Dictionary) -> void:
 	var repository := ContentRepository.new(content)
+	var definitions := ObjectRepository.new(content).load_definitions()
 	var ids := DirAccess.get_directories_at(content.path_join("data/maps"))
 	_check(ids.size() >= 6, "マップが6つ以上ある")
 	for id: String in ids:
 		var world: Dictionary = repository.load_map(id)
 		_check(not world.is_empty(), "マップを読める: " + id)
 		var markers: Array = FieldMarker.markers(world, textures, {})
-		_check(markers.size() == world["events"].size(), "全イベントに目印: " + id)
+		var expected := 0
+		var hidden: Array = []
+		for event: Dictionary in world["events"]:
+			# 目印を消したイベント（marker が none）は目印を出さないため、数えずに置物の有無を確かめます。
+			if str(event.get("marker", "")) == "none":
+				hidden.append(event)
+			else:
+				expected += 1
+		_check(markers.size() == expected, "目印を出すイベントの数と目印の数が同じ: %s（目印 %d、イベント %d）" % [id, markers.size(), expected])
 		for marker: Dictionary in markers:
 			_check(marker["sprite"] != "unknown", "unknownにならない: %s %s" % [id, marker])
+		var placed: Array = FieldObject.placements(world, definitions)["items"] if world.has("objects") else []
+		for event: Dictionary in hidden:
+			_check(
+				_object_covers(placed, int(event["x"]), int(event["y"])), "目印を消したイベントに置物がある: %s %s" % [id, event.get("id", "")]
+			)
+
+
+# {
+#   責務: [_object_covers: 置物の配置のうち、指定のマスを覆うものが1つ以上あるかを返します]
+#   処理: [
+#     1: 置物の幅と高さから、置物が覆うマスの範囲を求めます。yは一番下の段です
+#     2: 指定のマスがどれかの置物の範囲に入っていれば真を返します
+#   ]
+#   引数: [
+#     placed: 配置済みの置物の一覧（Array）。x・y・width・heightを持ちます
+#     cell_x: 調べるマスのx座標（int）
+#     cell_y: 調べるマスのy座標（int）
+#   ]
+#   戻り値: [result: 覆う置物がある時は真（bool）]
+# }
+func _object_covers(placed: Array, cell_x: int, cell_y: int) -> bool:
+	for item: Dictionary in placed:
+		var left := int(item["x"])
+		var bottom := int(item["y"])
+		var top := bottom - int(item["height"]) + 1
+		if cell_x >= left and cell_x < left + int(item["width"]) and cell_y >= top and cell_y <= bottom:
+			return true
+	return false
 
 
 # {

@@ -16,7 +16,17 @@ const ContentImages = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const CELL := 64
 const VIEW := Vector2(960, 540)
-const SOFT := ["flowers_white", "flowers_yellow", "grass_tuft"]
+const SOFT := [
+	"flowers_white",
+	"flowers_yellow",
+	"grass_tuft",
+	"lone_shoe",
+	"broken_sign",
+	"old_box",
+	"lost_bag",
+	"rope_coil",
+	"rusty_kettle"
+]
 var failures: PackedStringArray = []
 var checks := 0
 
@@ -180,7 +190,7 @@ func _run_definitions() -> void:
 #   責務: [_run_maps: 全マップの置物の定義・絵・はみ出し・固い物の置き場所と、歩行・敵・調べる結果が変わらないことを確認します]
 #   処理: [
 #     1: objectsの無い全マップは、定義を渡しても描く一覧が空であることを確認します
-#     2: 置物があるマップは、配置の問題が無く、全マスがマップ内でイベントと重ならないことを確認します
+#     2: 置物があるマップは、配置の問題が無く、全マスがマップ内でイベントと重ならないことを確認します。ただし marker が none のイベント（目印を消して調べ物にしたもの）は例外で、落とし物6種（lone_shoe など）の置物と同じマスに置けるため、この重なり検査から除きます。
 #     3: 花と草以外は、一番下の段が歩けないマスであることを確認します
 #     4: 置物を消したマップと、全マス・全方向の歩行結果、敵の可否、調べるイベントが同じことを確認します
 #   ]
@@ -208,7 +218,9 @@ func _run_maps(content: String) -> void:
 		_check(placed["problems"].is_empty(), map_id + " の配置に問題が無い: " + str(placed["problems"]))
 		var events := {}
 		for event: Dictionary in world["events"]:
-			events[Vector2i(int(event["x"]), int(event["y"]))] = true
+			# 目印を消したイベント（marker が none）だけは、置物と同じマスに置けます。それ以外のイベントとは重ねられません。
+			if str(event.get("marker", "")) != "none":
+				events[Vector2i(int(event["x"]), int(event["y"]))] = true
 		var rules := FieldEngine.new(world, blocks)
 		var bare := world.duplicate(true)
 		bare.erase("objects")

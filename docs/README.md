@@ -22,6 +22,7 @@
 | Godot版のこもれび果樹園（寄り道の地図） | [こもれび果樹園設計.md](こもれび果樹園設計.md) |
 | ロクター山道 | [ロクター山道設計.md](ロクター山道設計.md) |
 | 風見の丘 | [風見の丘設計.md](風見の丘設計.md) |
+| 忘れもの原っぱ | [忘れもの原っぱ設計.md](忘れもの原っぱ設計.md) |
 | Godot版の所持品 | [GDScript所持品設計.md](GDScript所持品設計.md) |
 | Godot版の所持金 | [GDScript所持金設計.md](GDScript所持金設計.md) |
 | Godot版の店（買う・売る） | [GDScript店設計.md](GDScript店設計.md) |

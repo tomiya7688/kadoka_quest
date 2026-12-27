@@ -9,6 +9,12 @@
     "flowers_white": {"name": "白い花", "width": 1, "height": 1, "image_path": "appearance/objects/flowers_white.png"},
     "flowers_yellow": {"name": "黄色い花", "width": 1, "height": 1, "image_path": "appearance/objects/flowers_yellow.png"},
     "wind_vane": {"name": "風見", "width": 1, "height": 2, "image_path": "appearance/objects/wind_vane.png"},
-    "grass_tuft": {"name": "草むら", "width": 1, "height": 1, "image_path": "appearance/objects/grass_tuft.png"}
+    "grass_tuft": {"name": "草むら", "width": 1, "height": 1, "image_path": "appearance/objects/grass_tuft.png"},
+    "lone_shoe": {"name": "片方の靴", "width": 1, "height": 1, "image_path": "appearance/objects/lone_shoe.png"},
+    "broken_sign": {"name": "こわれた看板", "width": 1, "height": 1, "image_path": "appearance/objects/broken_sign.png"},
+    "old_box": {"name": "古い箱", "width": 1, "height": 1, "image_path": "appearance/objects/old_box.png"},
+    "lost_bag": {"name": "だれかの袋", "width": 1, "height": 1, "image_path": "appearance/objects/lost_bag.png"},
+    "rope_coil": {"name": "まいた縄", "width": 1, "height": 1, "image_path": "appearance/objects/rope_coil.png"},
+    "rusty_kettle": {"name": "さびたやかん", "width": 1, "height": 1, "image_path": "appearance/objects/rusty_kettle.png"}
   }
 }
