@@ -28,7 +28,7 @@ JSONにはpygameの `Rect`、`Surface`、キーコードなどの実装固有値
   "player_walkable": true,
   "enemy_spawnable": true,
   "enemy_walkable": true,
-  "appearance": {"type": "color", "value": "#4E9F3D"}
+  "appearance": {"type": "color", "value": "#4A8A45"}
 }
 ```
 
@@ -116,6 +116,7 @@ JSONにはpygameの `Rect`、`Surface`、キーコードなどの実装固有値
 マップエディタでは `U` キーで使用イベント編集を開き、「マップ上へ新規配置」からブロックと重ねて配置できます。
 
 イベントの主な `type` は `message / transition / church / reacquire_ghosts / inn` です。`inn` は Godot 版だけが解釈する回復施設で、`text` は省略可能です。話しかけると味方全員（戦闘不能の仲間を含む）のHP・MPを全快にします（保存済みの HP・MP を消す更新）。詳しくは [回復施設設計](GDScript回復施設設計.md) を参照してください。イベントは地形ブロックとは別レイヤーなので、同じ座標へ重ねて配置できます。Python版のゲーム中はイベント地点自体を色や印で描画せず、下にある地形ブロックの見た目をそのまま表示します。マップエディターでは編集時だけ種類別のオーバーレイを表示します。`"activation": "step"` は触れたとき、`"activation": "interact"` は隣または同じマスから調べたときに移動します。`church` の `revive` は全滅時の復活地点です。`ball_slime` は初期獲得専用のため、出現表へ設定しません。
+`message` イベントには任意の `party_texts` を書けます。要素は `species_id`（種族ID）と `text`（文）を持つ辞書で、編成の先頭四体にその種族がいる時だけ、上から最初に一致した要素の `text` を本文の代わりに出します。一致しない時と、項目が無い時は `text` を出します。形の違う要素（種族IDや文が空・文字列でない等）は飛ばし、会話は止めません。`then` の道具の入手は変えません。例: `"party_texts": [{"species_id": "maru", "text": "まるが靴をじっと見ている。"}]`。Python版の表示は変えません。
 
 `block_color_overrides` はそのマップ内だけでブロックの表示色を変更します。ブロック本体の移動・出現ルールは変えません。
 

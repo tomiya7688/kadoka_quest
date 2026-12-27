@@ -16,7 +16,17 @@ const ContentImages = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const CELL := 64
 const VIEW := Vector2(960, 540)
-const SOFT := ["flowers_white", "flowers_yellow", "grass_tuft"]
+const SOFT := [
+	"flowers_white",
+	"flowers_yellow",
+	"grass_tuft",
+	"lone_shoe",
+	"broken_sign",
+	"old_box",
+	"lost_bag",
+	"rope_coil",
+	"rusty_kettle"
+]
 var failures: PackedStringArray = []
 var checks := 0
 
@@ -208,7 +218,9 @@ func _run_maps(content: String) -> void:
 		_check(placed["problems"].is_empty(), map_id + " の配置に問題が無い: " + str(placed["problems"]))
 		var events := {}
 		for event: Dictionary in world["events"]:
-			events[Vector2i(int(event["x"]), int(event["y"]))] = true
+			# 目印を消したイベント（marker が none）だけは、置物と同じマスに置けます。それ以外のイベントとは重ねられません。
+			if str(event.get("marker", "")) != "none":
+				events[Vector2i(int(event["x"]), int(event["y"]))] = true
 		var rules := FieldEngine.new(world, blocks)
 		var bare := world.duplicate(true)
 		bare.erase("objects")

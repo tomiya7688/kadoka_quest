@@ -573,7 +573,7 @@ BLOCKS = [
         "player_walkable": True,
         "enemy_spawnable": True,
         "enemy_walkable": True,
-        "appearance": {"type": "color", "value": "#4E9F3D"},
+        "appearance": {"type": "color", "value": "#4A8A45"},
     },
     {
         "id": "path",

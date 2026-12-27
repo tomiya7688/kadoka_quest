@@ -33,6 +33,12 @@ EXPECTED = {
     "flowers_yellow": (1, 1),
     "wind_vane": (1, 2),
     "grass_tuft": (1, 1),
+    "lone_shoe": (1, 1),
+    "broken_sign": (1, 1),
+    "old_box": (1, 1),
+    "lost_bag": (1, 1),
+    "rope_coil": (1, 1),
+    "rusty_kettle": (1, 1),
 }
 
 
@@ -104,7 +110,11 @@ class ObjectDataTests(unittest.TestCase):
                 size = definitions[item["object_id"]]
                 self.assertTrue(0 <= item["x"] <= world["width"] - size["width"], item["id"])
                 self.assertTrue(size["height"] - 1 <= item["y"] < world["height"], item["id"])
-        self.assertEqual(placed_maps, ["kazami_hill", "komorebi_orchard"])
+            # 置物は他のイベントと同じマスに置けません。目印を消したイベント（marker が none）だけは例外で、調べ物として重ねられます。
+            blocked_cells = {(int(e["x"]), int(e["y"])) for e in world.get("events", []) if str(e.get("marker", "")) != "none"}
+            for item in objects:
+                self.assertNotIn((item["x"], item["y"]), blocked_cells, item["id"])
+        self.assertEqual(placed_maps, ["kazami_hill", "komorebi_orchard", "wasuremono_field"])
 
 
 # {

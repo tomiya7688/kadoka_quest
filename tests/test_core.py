@@ -639,7 +639,7 @@ class DataFormatTests(unittest.TestCase):
     def test_map_references_known_blocks_and_species(self) -> None:
         block_ids = {item["id"] for item in self.repository.list_blocks()}
         species_ids = set(self.repository.list_species_ids())
-        self.assertEqual(set(self.repository.list_maps()), {"starting_town", "starting_ranch", "greenwood", "fresh_forest", "rokuta_village", "ghost_home", "komorebi_orchard", "rokuta_mountain", "kazami_hill"})
+        self.assertEqual(set(self.repository.list_maps()), {"starting_town", "starting_ranch", "greenwood", "fresh_forest", "rokuta_village", "ghost_home", "komorebi_orchard", "rokuta_mountain", "kazami_hill", "wasuremono_field"})
         for map_id in self.repository.list_maps():
             map_data = self.repository.get_map(map_id)
             self.assertEqual(len(map_data["tiles"]), map_data["height"])
@@ -709,7 +709,12 @@ class DataFormatTests(unittest.TestCase):
             data = self.repository.get_map(map_id)
             self.assertTrue(all(data["tiles"][y][x] == "path" for y in range(center_y - 1, center_y + 2)))
         for map_id in ("starting_town", "greenwood", "fresh_forest", "rokuta_village"):
-            signs = [event for event in self.repository.get_map(map_id)["events"] if "sign" in event["id"]]
+            # 忘れもの原っぱへの案内（wasuremono_road_sign）は主要道の立て札ではなく、通行を止めない設定です。
+            signs = [
+                event
+                for event in self.repository.get_map(map_id)["events"]
+                if "sign" in event["id"] and event["id"] != "wasuremono_road_sign"
+            ]
             self.assertTrue(signs)
             self.assertTrue(all(event.get("blocking") for event in signs))
 
@@ -2350,7 +2355,7 @@ class FieldFlowTests(unittest.TestCase):
 
         draw_field(screen, self.game.field_session, self.game.character_images, self.game.party(), self.game.field_party_session.selected_index)
 
-        grass = pygame.Color("#4E9F3D")
+        grass = pygame.Color("#4A8A45")
         for x, y in ((2, 0), (2, 1)):
             pixel = screen.get_at((FIELD_RECT.x + x * TILE + TILE // 2, FIELD_RECT.y + y * TILE + TILE // 2))
             self.assertEqual(pixel, grass)

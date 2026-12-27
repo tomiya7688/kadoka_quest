@@ -50,6 +50,7 @@ const Repository = preload("res://data/content_repository.gd")
 const Session = preload("res://application/field_session.gd")
 const Keyboard = preload("res://ui/field_input.gd")
 const KeyBindings = preload("res://engine/key_bindings.gd")
+const PartyText = preload("res://engine/party_text.gd")
 const Images = preload("res://ui/content_images.gd")
 const FieldView = preload("res://ui/field_view.gd")
 const RosterView = preload("res://ui/roster_view.gd")
@@ -1343,7 +1344,8 @@ func _handle_event(event: Dictionary) -> void:
 		# 単独の give_item は入手結果の文だけを表示します。event.text は使わないため、本文が二重になりません。
 		status.text = _give_item_status(event, _claim_key(event)).strip_edges()
 	elif event.get("type") == "message":
-		status.text = str(event.get("text", ""))
+		# 編成にいる種族に合う party_texts の文があれば、その文を出します。無ければ text を出します。
+		status.text = PartyText.select(event, _party_species_ids())
 		# message の後ろに then の give_item を持つイベントは、親の本文の後ろに入手結果の文を足します。
 		var item_spec: Variant = event.get("then")
 		if item_spec is Dictionary and item_spec.get("type") == "give_item":
@@ -1809,6 +1811,23 @@ func _party_records() -> Array:
 			var member := {"monster": record["monster"].duplicate(true), "ai": record["ai"].duplicate(true)}
 			records.append(member)
 	return records
+
+
+# {
+#   責務: [_party_species_ids: 編成にいる仲間の種族IDを、_party_recordsの順に配列で返します。仲間で変わる文の判定に使います]
+#   処理: [
+#     1: _party_recordsの各個体のmonsterからspecies_idを取り出します。取れない個体は飛ばします
+#   ]
+#   引数: []
+#   戻り値: [result: 種族IDの文字列の配列（Array）]
+# }
+func _party_species_ids() -> Array:
+	var species_ids: Array = []
+	for member: Dictionary in _party_records():
+		var monster: Variant = member.get("monster")
+		if monster is Dictionary and monster.get("species_id") is String:
+			species_ids.append(monster["species_id"])
+	return species_ids
 
 
 # {

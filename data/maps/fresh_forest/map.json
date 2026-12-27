@@ -39,7 +39,7 @@
       "wall",
       "wall",
       "wall",
-      "wall",
+      "path",
       "wall",
       "wall",
       "wall",
@@ -1665,6 +1665,13 @@
       "text": "東へ進むと第二の村、ロクター村。"
     },
     {
+      "id": "wasuremono_road_sign",
+      "x": 29,
+      "y": 13,
+      "type": "message",
+      "text": "北のつきあたりに、忘れもの原っぱ。落とし物は、まだ持ち主を待っている。"
+    },
+    {
       "id": "ghost_home_note",
       "marker": "note",
       "x": 20,
@@ -1710,6 +1717,15 @@
         "map_id": "rokuta_village",
         "x": 2,
         "y": 12
+      }
+    },
+    {
+      "id": "wasuremono_field_exit", "x": 28, "y": 0, "type": "transition",
+      "activation": "step",
+      "target": {
+        "map_id": "wasuremono_field",
+        "x": 13,
+        "y": 16
       }
     }
   ]
