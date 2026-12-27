@@ -435,7 +435,7 @@ class GDScriptChurchTests(unittest.TestCase):
             b'{"bad":',
             b"[]",
             json.dumps(dict(baseline, schema_version=99)).encode(),
-            json.dumps(dict(baseline, player={"x": 0, "y": 0})).encode(),
+            json.dumps(dict(baseline, player={"x": 1.5, "y": 0})).encode(),
         ]
         for value in values:
             with self.subTest(value=value[:20]):

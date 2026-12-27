@@ -65,7 +65,7 @@ static func _integer(value: Variant) -> bool:
 #     blocks: ブロック定義
 #     characters: 現在占有。初期NPC座標を現在占有とみなさない
 #   ]
-#   戻り値: [result: okまたはblocked_position等の理由付き拒否]
+#   戻り値: [result: okまたはblocked_position等の理由付き拒否。読込では、blocked_positionの時だけ呼出し側（field_persistence）が近くのマスへ移します]
 # }
 static func validate_location(
 	state: Dictionary,

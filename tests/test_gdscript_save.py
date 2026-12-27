@@ -18,9 +18,32 @@ import unittest
 
 from kadoka_quest.data.savedata import SaveDataManager
 from kadoka_quest.data.state import DEFAULT_STATE, StateStore
+from test_gdscript_location_recovery import reference_recovery
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("KADOKA_GODOT_EXECUTABLE") or shutil.which("godot") or shutil.which("godot4")
+
+
+# {
+#   責務: [expected_relocation: はじまりの街で通れない保存位置が移される先を、本物のデータから別の実装で求めます]
+#   処理: [
+#     1: 地図定義（eventsフォルダーの分を含む）とブロック定義を本物のdataから読みます
+#     2: 位置の規則（代わりのマス）を、test_gdscript_location_recoveryの参照実装で求めます
+#   ]
+#   引数: [
+#     x: 保存位置のX座標（int）
+#     y: 保存位置のY座標（int）
+#   ]
+#   戻り値: [result: (x, y)のタプル。候補が無い時はNone（tuple）]
+# }
+def expected_relocation(x: int, y: int):
+    world = json.loads((ROOT / "data/maps/starting_town/map.json").read_text(encoding="utf-8"))
+    events = list(world.get("events", []))
+    for path in sorted((ROOT / "data/maps/starting_town/events").glob("*.json")):
+        events.extend(json.loads(path.read_text(encoding="utf-8")).get("events", []))
+    world["events"] = events
+    blocks = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in (ROOT / "data/blocks").glob("*.json")}
+    return reference_recovery(world, blocks, x, y)
 
 
 # {
@@ -255,10 +278,6 @@ class GDScriptSaveTests(unittest.TestCase):
             self.state(map_id="missing_map"),
             self.state(player={"x": 1.5, "y": 14}),
             self.state(player={"x": True, "y": 14}),
-            self.state(player={"x": 999, "y": 14}),
-            self.state(player={"x": -1, "y": 14}),
-            self.state(player={"x": 0, "y": 0}),
-            self.state(player={"x": 25, "y": 14}),
             self.state(player={"x": 18, "y": 14, "direction": "invalid"}),
         ]
         for index, state in enumerate(cases):
@@ -271,6 +290,26 @@ class GDScriptSaveTests(unittest.TestCase):
                 self.assertFalse(result[1]["outcome"])
                 self.assertFalse(result[2]["outcome"])
                 self.assertEqual(path.read_bytes(), before)
+
+    # {
+    #   責務: [test_blocked_or_outside_coordinates_relocate_to_reference: 地図の外・通れないイベント・壁の保存位置は、近くの立てるマスへ移して読むことを確かめます]
+    #   処理: [
+    #     1: 地図の外・壁・通れないイベントの座標ごとに、期待値（同じ規則の別実装）を求めます
+    #     2: 保存と読込を実行し、読み込んだ位置が期待値と一致することを照合します
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
+    # }
+    def test_blocked_or_outside_coordinates_relocate_to_reference(self) -> None:
+        for player in ({"x": 999, "y": 14}, {"x": -1, "y": 14}, {"x": 0, "y": 0}, {"x": 25, "y": 14}):
+            with self.subTest(player=player):
+                expected = expected_relocation(player["x"], player["y"])
+                self.assertIsNotNone(expected)
+                name = f"move_{player['x']}_{player['y']}".replace("-", "m")
+                self.seed(self.state(player=player), name)
+                result = self.probe([{"kind": "save"}, {"kind": "load"}], name)["observations"]
+                self.assertTrue(result[2]["outcome"])
+                self.assertEqual(self.pose(result[-1]), ("starting_town", expected[0], expected[1], "front"))
 
     # {
     #   責務: [test_missing_profile_read_is_readonly_and_reports_missing_on_f9: 検証: missing profile read is readonly and reports missing on f9]

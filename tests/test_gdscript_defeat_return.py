@@ -113,21 +113,6 @@ class DefeatReturnTests(unittest.TestCase):
         return state
 
     # {
-    #   責務: [wall_point: 復活地点に使う、立てないマス（壁）の座標を求めます]
-    #   処理: [1: rokuta_villageのマップのブロック定義を読み、player_walkableがfalseの最初のマスを返します]
-    #   引数: [self: テストケース]
-    #   戻り値: [result: x・yと地点名を持つ辞書（dict）]
-    # }
-    def wall_point(self) -> dict:
-        world = json.loads((ROOT / "data/maps/rokuta_village/map.json").read_text(encoding="utf-8"))
-        for y, row in enumerate(world["tiles"]):
-            for x, tile in enumerate(row):
-                block = json.loads((ROOT / "data/blocks" / f"{tile}.json").read_text(encoding="utf-8"))
-                if not block["player_walkable"]:
-                    return {"map_id": "rokuta_village", "x": x, "y": y, "name": "壁の中"}
-        self.fail("立てないマスが見つかりません")
-
-    # {
     #   責務: [test_defeat_returns_to_saved_point_on_other_map: 別のマップで全滅しても、保存された復活地点へ正面向きで戻ることを確認します]
     #   処理: [1: 戦闘の前後の場所と文言、戦闘画面の閉じ方を照合します]
     #   引数: [self: テストケース]
@@ -149,11 +134,11 @@ class DefeatReturnTests(unittest.TestCase):
     #   戻り値: [result: なし（None）]
     # }
     def test_unusable_or_missing_point_falls_back_to_initial_church(self):
+        # 壁の復活地点は、同じ地図の近くへ移して復活するため、この場面には含めません（test_gdscript_location_recovery で確かめます）。
         cases = {
             "missing": None,
             "bad_shape": {"map_id": "rokuta_village", "x": "14", "y": 10, "name": "壊れ"},
             "missing_map": {"map_id": "no_such_map", "x": 1, "y": 1, "name": "消えた地点"},
-            "wall": self.wall_point(),
         }
         for label, revive in cases.items():
             with self.subTest(case=label):
