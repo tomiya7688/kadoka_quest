@@ -416,14 +416,16 @@ func _check_keyboard() -> void:
 		await _key(KEY_TAB)
 		_check(buttons[index].has_focus(), "Tabが五コマンドを循環する: %d" % index)
 	await _key(KEY_UP)
-	_check(buttons[4].has_focus(), "上キーで末尾のにげるへ移る")
+	_check(buttons[4].has_focus(), "上キーで左の列の末尾のにげるへ移る")
 	await _key(KEY_DOWN)
 	_check(buttons[0].has_focus(), "下キーで末尾から先頭へ移る")
 	for code: Key in [KEY_LEFT, KEY_RIGHT]:
 		await _key(code)
-		_check(buttons[0].has_focus(), "左右キーでコマンドの外へ移らない")
-	await _key(KEY_UP)
-	await _key(KEY_UP)
+		_check(buttons[1].has_focus(), "左右キーは同じ行の隣へ移る")
+		await _key(code)
+		_check(buttons[0].has_focus(), "左右キーは同じ行の中で戻り、外へ移らない")
+	await _key(KEY_RIGHT)
+	await _key(KEY_DOWN)
 	await _key(KEY_ENTER)
 	# どうぐを開くと道具の一覧が出るため、まとめたみかんへ移って決定します。
 	_check(scene.view.command_buttons.size() == 3, "どうぐで道具の一覧を開く")
@@ -431,8 +433,8 @@ func _check_keyboard() -> void:
 	await _key(KEY_ENTER)
 	_check(scene.log_lines.has(USED_LINE), "Enterでどうぐを使う: " + str(scene.log_lines))
 	# 次の手番は先頭へフォーカスが戻るため、十字キーの上で末尾へ移して決定します。
-	await _pad(JOY_BUTTON_DPAD_UP)
-	await _pad(JOY_BUTTON_DPAD_UP)
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
 	_check(scene.view.command_buttons[3].has_focus(), "十字キーでどうぐへ移る")
 	var used: int = scene.log_lines.count(USED_LINE)
 	await _pad(JOY_BUTTON_A)
@@ -532,8 +534,8 @@ func _check_field() -> void:
 		var scene: Control = field.battle_scene
 		await process_frame
 		await process_frame
-		_check(scene.view.command_buttons.size() == 5, "フィールドの戦闘にどうぐを出す")
-		if scene.view.command_buttons.size() == 5:
+		_check(scene.view.command_buttons.size() == 6, "フィールドの戦闘にどうぐとスカウトを出す")
+		if scene.view.command_buttons.size() == 6:
 			await _use_bundle(scene)
 			_check(scene.log_lines.has(USED_LINE), "フィールドの戦闘でみかんを使う: " + str(scene.log_lines))
 	field.queue_free()

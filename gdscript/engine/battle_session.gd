@@ -781,6 +781,16 @@ func stop_by_escape() -> Dictionary:
 
 
 # {
+#   責務: [stop_by_scout: スカウトの成功が確定した戦闘を、逃走と同じ終わり方で停止段階へ移します]
+#   処理: [1: 勝敗なしの停止をstop_by_escapeへ委譲します]
+#   引数: []
+#   戻り値: [result: 停止後のsession、または未初期化の拒否（Dictionary）]
+# }
+func stop_by_scout() -> Dictionary:
+	return stop_by_escape()
+
+
+# {
 #   責務: [flee: 指定した参加個体をHPとMPを保持した逃走状態へ変更します]
 #   処理: [1: 指定した参加個体をHPとMPを保持した逃走状態へ変更します]
 #   引数: [key: sideとidで指定する戦闘参加個体（Variant）]

@@ -3,6 +3,8 @@
 #   フィールド: [
 #     LOG_LINES: 常時表示する戦闘ログの最大行数
 #     COMMAND_HEIGHT: コマンド欄が下段の高さを押し広げる上限。超える分はスクロールします
+#     GRID_MIN_ITEMS: コマンド欄を2列にする最小の項目数
+#     GRID_MAX_CHARS: コマンド欄を2列にできる項目名の最大の文字数
 #     enemy_cards: 敵モンスターの表示枠の並び
 #     ally_rows: 味方の資源表示枠の並び
 #     command_buttons: コマンドボタンの並び
@@ -16,6 +18,8 @@ extends Control
 const Style = preload("res://ui/pixel_theme.gd")
 const LOG_LINES := 3
 const COMMAND_HEIGHT := 196.0
+const GRID_MIN_ITEMS := 5
+const GRID_MAX_CHARS := 5
 const MonsterPortrait = preload("res://ui/monster_portrait.gd")
 signal command_selected(index: int)
 # 決着後に「フィールドへ戻る」が押されたことを通知します。
@@ -29,7 +33,7 @@ var log_label: Label
 var return_button: Control
 var _enemy_row: HBoxContainer
 var _ally_column: VBoxContainer
-var _command_column: VBoxContainer
+var _command_column: GridContainer
 # 種族idから絵のTexture2D（無ければnull）を返す取得元。未設定なら敵の絵は描きません。
 var _portrait_source := Callable()
 
@@ -70,9 +74,10 @@ func _ready() -> void:
 	command_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	command_scroll.follow_focus = true
 	lower.add_child(command_scroll)
-	_command_column = VBoxContainer.new()
+	_command_column = GridContainer.new()
 	_command_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_command_column.add_theme_constant_override("separation", 4)
+	_command_column.add_theme_constant_override("h_separation", 4)
+	_command_column.add_theme_constant_override("v_separation", 4)
 	command_scroll.add_child(_command_column)
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 24 * LOG_LINES
@@ -98,7 +103,7 @@ func set_portrait_source(source: Callable) -> void:
 #   処理: [
 #     1: 前回の表示枠を取り除きます
 #     2: 敵と味方をsnapshotの並び順に表示し、倒れた個体と逃げた個体は補助色で理由を示します
-#     3: コマンドを並べてコマンド欄の高さを合わせ、先頭へフォーカスし、ログは最後のLOG_LINES行だけ表示します
+#     3: コマンドを1列か2列に並べてコマンド欄の高さを合わせ、十字キーの移動先を結んで先頭へフォーカスし、ログは最後のLOG_LINES行だけ表示します
 #   ]
 #   引数: [
 #     session: 戦闘Sessionのsnapshot。teams.allies/enemiesに個体の辞書の並びを持ちます
@@ -133,8 +138,11 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 		ally_rows.append(row)
 	# コマンドは番号付きで作り、押下時に番号を通知します。1つ目へ初期フォーカスを置きます。
 	# 理由: 押したボタンを番号で返すと、画面の並びが変わっても呼び出し側は対象を特定できるためです。
+	# 短い名前が多い時は、スクロールせずに全部見えるよう2列にします。並びは左から右、上から下です。
+	_command_column.columns = _column_count(commands)
 	for index in commands.size():
 		var button := Style.button(str(commands[index]))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func(): command_selected.emit(index))
 		_command_column.add_child(button)
 		command_buttons.append(button)
@@ -143,13 +151,8 @@ func show_state(session: Dictionary, statuses: Dictionary, commands: Array, log_
 	if not command_buttons.is_empty():
 		# 十字キーの循環と初期フォーカスは、コマンドが一つ以上あるときだけ設定します。
 		Style.cycle_focus(command_buttons)
-		# cycle_focusはTabだけを結ぶため、十字キーも循環させ、左右は背面の画面へ抜けないようにします。
-		for index in command_buttons.size():
-			var current := command_buttons[index]
-			current.focus_neighbor_top = current.focus_previous
-			current.focus_neighbor_bottom = current.focus_next
-			current.focus_neighbor_left = NodePath(".")
-			current.focus_neighbor_right = NodePath(".")
+		# cycle_focusはTabだけを結ぶため、十字キーは別に結び、背面の画面へ抜けないようにします。
+		_link_arrows(_command_column.columns)
 		command_buttons[0].grab_focus.call_deferred()
 	# ログは直近の行数だけを表示し、古い行は切り捨てます。
 	# 理由: 行数を絞らないと長い戦闘で表示域を超え、最新の出来事が見えなくなるためです。
@@ -177,6 +180,8 @@ func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) ->
 	# 戻るボタンは command_buttons に入れません。決着後の操作を戻る一つだけに保つためです。
 	# pressed で処理するため、前の入力の離しでは発火しません。
 	var button := Style.button(RETURN_LABEL)
+	_command_column.columns = 1
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func(): return_selected.emit())
 	_command_column.add_child(button)
 	_fit_commands()
@@ -190,6 +195,47 @@ func show_result(session: Dictionary, statuses: Dictionary, log_lines: Array) ->
 	button.focus_neighbor_bottom = NodePath(".")
 	return_button = button
 	button.grab_focus.call_deferred()
+
+
+# {
+#   責務: [_column_count: コマンド欄の列数を決めます]
+#   処理: [1: 項目がGRID_MIN_ITEMS以上で、全部の名前がGRID_MAX_CHARS文字以下なら2列、それ以外は1列にします]
+#   引数: [commands: 表示する項目名の並び（Array）]
+#   戻り値: [result: 列数。1か2（int）]
+# }
+func _column_count(commands: Array) -> int:
+	if commands.size() < GRID_MIN_ITEMS:
+		return 1
+	var short := commands.all(func(command: Variant) -> bool: return str(command).length() <= GRID_MAX_CHARS)
+	return 2 if short else 1
+
+
+# {
+#   責務: [_link_arrows: 十字キーの移動先を、列の並びに合わせて結びます]
+#   処理: [
+#     1: 上下は同じ列の中で循環させます
+#     2: 左右は同じ行の中で循環させ、隣が無い項目と1列の時は自分に留めます
+#   ]
+#   引数: [columns: 列数（int）]
+#   戻り値: [result: なし（void）]
+# }
+func _link_arrows(columns: int) -> void:
+	var count := command_buttons.size()
+	for index in count:
+		var current := command_buttons[index]
+		var column := index % columns
+		var rows := ceili(float(count - column) / columns)
+		var row := index / columns
+		var above := column + posmod(row - 1, rows) * columns
+		var below := column + posmod(row + 1, rows) * columns
+		current.focus_neighbor_top = current.get_path_to(command_buttons[above])
+		current.focus_neighbor_bottom = current.get_path_to(command_buttons[below])
+		# 2列の行には2項目しか無いため、左右のどちらも同じ行のもう一方へ移ります。
+		var beside := index - column + (column + 1) % columns
+		if beside >= count:
+			beside = index
+		current.focus_neighbor_left = current.get_path_to(command_buttons[beside])
+		current.focus_neighbor_right = current.get_path_to(command_buttons[beside])
 
 
 # {

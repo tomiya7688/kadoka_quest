@@ -19,6 +19,7 @@
 #     _status_turn: 状態付き開始時だけ構築する、ねむりとまひで休む番の行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
 #     _escape: 味方の手番で逃走を試みるescape_action.gdの行動処理（RefCounted）
+#     _scout: 味方の手番で敵を仲間に誘うscout_action.gdの行動処理（RefCounted）
 #     _learned: 陣営と個体idごとの覚えた順のスキルid。開始が成功した戦闘の分だけ保持します（Dictionary）
 #     _skill_document: 開始に使ったスキル定義の一覧（Dictionary）
 #   ]
@@ -38,6 +39,7 @@ const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const AttackBoost = preload("res://engine/attack_boost_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
+const Scout = preload("res://engine/scout_action.gd")
 const SkillMenu = preload("res://engine/battle_skill_menu.gd")
 const StatusSkill = preload("res://engine/status_skill_action.gd")
 const StatusTurn = preload("res://engine/status_turn_action.gd")
@@ -59,6 +61,7 @@ var _status_skill: RefCounted
 var _status_turn: RefCounted
 var _party_item: RefCounted
 var _escape: RefCounted
+var _scout: RefCounted
 var _learned: Dictionary = {}
 var _skill_document: Dictionary = {}
 
@@ -273,6 +276,7 @@ func _start(
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
 	_party_item = PartyItem.new(candidate)
 	_escape = Escape.new(candidate)
+	_scout = Scout.new(candidate)
 	_skill_document = skills["value"]
 	_learned = {}
 	for side: String in ["allies", "enemies"]:
@@ -612,6 +616,42 @@ func inspect_escape(request: Variant) -> Dictionary:
 # }
 func resolve_escape(request: Variant) -> Dictionary:
 	return {"ok": false, "reason": "not_initialized"} if _escape == null else _escape.resolve(request)
+
+
+# {
+#   責務: [can_scout: 今の戦闘に誘える敵がいるかを返します]
+#   処理: [1: snapshotと種族の設定をscout_actionの対象選びへ渡します]
+#   引数: [recruits: 種族idからrecruit設定への辞書（Dictionary）]
+#   戻り値: [result: 誘える敵がいれば真（bool）]
+# }
+func can_scout(recruits: Dictionary) -> bool:
+	return _scout != null and not Scout.target(_session.snapshot(), recruits).is_empty()
+
+
+# {
+#   責務: [inspect_scout: 乱数を使う前の、スカウトできる予約と対象の検査を行動処理へ委譲します]
+#   処理: [1: 開始前は拒否し、開始後はscout_actionの検査へ渡します]
+#   引数: [
+#     request: ticketを持つ要求（Variant）
+#     recruits: 種族idからrecruit設定への辞書（Dictionary）
+#   ]
+#   戻り値: [result: ok・target_id・rate、または理由付き拒否（Dictionary）]
+# }
+func inspect_scout(request: Variant, recruits: Dictionary) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _scout == null else _scout.inspect(request, recruits)
+
+
+# {
+#   責務: [resolve_scout: スカウトの成否判定と手番の完了を行動処理へ委譲します]
+#   処理: [1: 開始前は拒否し、開始後はscout_actionの解決へ渡します]
+#   引数: [
+#     request: ticketとrollを持つ要求（Variant）
+#     recruits: 種族idからrecruit設定への辞書（Dictionary）
+#   ]
+#   戻り値: [result: 行動の結果、または理由付き拒否（Dictionary）]
+# }
+func resolve_scout(request: Variant, recruits: Dictionary) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _scout == null else _scout.resolve(request, recruits)
 
 
 # {
