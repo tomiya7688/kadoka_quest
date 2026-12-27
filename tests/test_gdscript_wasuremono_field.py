@@ -26,6 +26,8 @@ from pathlib import Path
 
 from kadoka_quest.data.savedata import SaveDataManager
 
+import wasuremono_forest_before_fixture as before_forest
+
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("KADOKA_GODOT_EXECUTABLE") or shutil.which("godot") or shutil.which("godot4")
 DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -213,28 +215,6 @@ def blocking_cells(world: dict) -> set:
 
 
 # {
-#   責務: [subprocess_head_forest: 変更前の新緑の森の地図をgitの履歴から読みます。履歴が読めない時はNoneを返します]
-#   処理: [1: HEADの data/maps/fresh_forest/map.json を読み、辞書にします。失敗時はNoneにします]
-#   引数: []
-#   戻り値: [result: 変更前の森の地図データ（dict）またはNone]
-# }
-def subprocess_head_forest() -> dict | None:
-    try:
-        text = subprocess.run(
-            ["git", "show", "HEAD:data/maps/fresh_forest/map.json"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=True,
-            timeout=30,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return json.loads(text)
-
-
-# {
 #   責務: [WasuremonoFieldDataTests: 地図データの形、接続、到達、道の一周、置物と調べ物の対応、案内の立て札を検査します]
 #   フィールド: []
 # }
@@ -293,7 +273,7 @@ class WasuremonoFieldDataTests(unittest.TestCase):
     #   責務: [test_forest_only_gains_the_exit_cell: 森は出口の1マスだけが壁から道へ変わり、歩けたマスは全て歩けるままであることを確かめます]
     #   処理: [
     #     1: 森の歩けるマス数が変更前より1だけ増えていることを確かめます
-    #     2: 出口（28,0）以外の地形と出現表が、変更前（gitの履歴）と同じであることを確かめます
+    #     2: 出口（28,0）以外の地形と出現表が、変更前の固定fixture（before_forest）と同じであることを確かめます
     #   ]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（void）]
@@ -302,13 +282,13 @@ class WasuremonoFieldDataTests(unittest.TestCase):
         walkable = walkable_cells(FOREST, BLOCKS)
         self.assertEqual(len(walkable), FOREST_WALKABLE_BEFORE + 1)
         self.assertIn(FOREST_EXIT, walkable)
-        head = subprocess_head_forest()
-        if head is not None:
-            for y, row in enumerate(FOREST["tiles"]):
-                for x, tile in enumerate(row):
-                    if (x, y) != FOREST_EXIT:
-                        self.assertEqual(tile, head["tiles"][y][x], (x, y))
-            self.assertEqual(FOREST["spawns"], head["spawns"])
+        # 比較元は固定のfixtureです。gitの履歴を読むと、コミット後に比較が自分同士になるため使いません。
+        self.assertEqual((FOREST["width"], FOREST["height"]), (before_forest.WIDTH, before_forest.HEIGHT))
+        for y, row in enumerate(FOREST["tiles"]):
+            for x, tile in enumerate(row):
+                if (x, y) != FOREST_EXIT:
+                    self.assertEqual(tile, before_forest.TILES[y][x], (x, y))
+        self.assertEqual(FOREST["spawns"], before_forest.SPAWNS)
 
     # {
     #   責務: [test_forest_sign_is_walkable_and_passable: 森の案内の立て札が通れるマスにあり、通行を止めないことを確かめます]
@@ -486,6 +466,8 @@ class WasuremonoFieldGodotTests(unittest.TestCase):
             result = subprocess.run(
                 [str(GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script", script, "--", str(request_path)],
                 cwd=work,
+                # 普段のユーザー保存（user://savedata）を読まないよう、保存先を一時フォルダ内に向けます。
+                env=dict(os.environ, KADOKA_GDSCRIPT_SAVE_ROOT=str(work / "savedata")),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
