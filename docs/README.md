@@ -35,6 +35,7 @@
 | Godot版のタイトル画面（夜の丘の背景） | [GDScriptタイトル画面設計.md](GDScriptタイトル画面設計.md) |
 | Godot版のキー設定 | [GDScriptキー設定設計.md](GDScriptキー設定設計.md) |
 | Godot版のキャラクター図鑑 | [GDScriptキャラクター図鑑設計.md](GDScriptキャラクター図鑑設計.md) |
+| Godot版のスカウト（敵を仲間にする） | [GDScriptスカウト設計.md](GDScriptスカウト設計.md) |
 | Godot版の戦闘の特技 | [GDScript戦闘とくぎ設計.md](GDScript戦闘とくぎ設計.md) |
 | Godot版の敵の特技 | [GDScript敵の特技設計.md](GDScript敵の特技設計.md) |
 | Godot版の攻撃力アップ | [GDScript攻撃力アップ設計.md](GDScript攻撃力アップ設計.md) |

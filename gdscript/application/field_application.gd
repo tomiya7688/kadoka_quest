@@ -83,6 +83,7 @@ const BattleSessionApplication = preload("res://application/battle_session_appli
 const EnemyAction = preload("res://application/enemy_action.gd")
 const VictoryProgress = preload("res://application/victory_progress.gd")
 const PendingResources = preload("res://application/pending_resources.gd")
+const ScoutProgress = preload("res://application/scout_progress.gd")
 const ExperienceRules = preload("res://engine/experience_rules.gd")
 const Inventory = preload("res://application/inventory.gd")
 const FieldItemUse = preload("res://application/field_item_use.gd")
@@ -1685,7 +1686,7 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 #     2: WildEncounterで種族とレベルを決め、種族定義から敵の個体レコードを作ります
 #     3: 一ラウンド目の参加者順をPython版と同じく乱数で入れ替え、先頭四体までのパーティと敵一体でbattle.tscnを開き、戦闘が終わったらフィールドへ戻します
 #     4: 保存先がある場合は、同じプロファイルの所持品を戦闘の道具として渡します
-#     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走の時に生き残りの値を保存します
+#     5: 戦闘の開始直後に、保存されている味方の現在HP・MPを反映し、決着・逃走・スカウト成功の時に生き残りの値を保存します。保存先があれば敵の種族の仲間化設定を戦闘画面へ渡します
 #     6: 勝利時のドロップ表・固定の報酬・敵ごとの所持金の表（種族idから金額への辞書）をdata/items/drops.jsonから読み、戦闘画面へ渡し、戦利品の文に使う道具・装備の名前も渡してから開始します（読めなければ空）
 #     7: 戦闘画面の開始に成功した時だけ、図鑑へ戦った記録を足して、図鑑ファイルへ書きます
 #     8: 敵のレベルと経験値の設定は、敵のidで引ける形で決着の処理へ渡します
@@ -1761,6 +1762,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 敵のレベルと種族の経験値設定は戦闘の状態に含まれないため、敵のidで引ける形にして渡します。
 	var enemy_record: Dictionary = built["record"]["monster"]
 	var enemy_details := {enemy_record["id"]: {"level": enemy_record["level"], "reward": species.get("experience_reward")}}
+	# 仲間を書く保存先がある時だけ、種族の設定を渡して「スカウト」を出せるようにします。
+	if persistence != null:
+		battle_scene.set_recruits({species["id"]: species.get("recruit")})
+		battle_scene.battle_scouted.connect(_on_wild_battle_scouted.bind(battle, species, enemy_record["level"]))
 	battle_scene.battle_finished.connect(_on_wild_battle_finished.bind(battle, enemy_details))
 	# start()が同期的に終了を通知しても結果の文言を上書きしないよう、開始前に文言を設定します。
 	var previous_status: String = status.text
@@ -1969,6 +1974,41 @@ func _on_wild_battle_escaped(battle: RefCounted) -> void:
 		_flush_resources_after_battle()
 	_close_battle_scene()
 	status.text = "戦闘から逃げ切った。"
+	if not _resource_save_error.is_empty():
+		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
+	_refresh_view()
+
+
+# {
+#   責務: [_on_wild_battle_scouted: スカウトに成功した戦闘の結果を保存し、戦闘シーンを閉じて結果の文をフィールドへ出します]
+#   処理: [
+#     1: 味方の現在HP・MPを未保存の更新へ加えます
+#     2: 個体の作成と編成の保存を試し、残れば戦闘シーンを閉じる前に1回だけ試し直します
+#     3: 編成と一緒に書けなかったHP・MPは、戦闘後の保存と同じ経路で書きます
+#     4: 所有個体一覧と図鑑を読み直し、戦闘シーンを閉じて結果の文を出します
+#   ]
+#   引数: [
+#     battle: 戦闘Session application
+#     species: 仲間にする敵の種族定義（Dictionary）
+#     level: 仲間にする敵のレベル（int）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _on_wild_battle_scouted(battle: RefCounted, species: Dictionary, level: int) -> void:
+	_resource_save_error = ""
+	_pending_resources.add(SaveContract.battle_updates(battle.snapshot()["teams"]["allies"], ""))
+	var scout := ScoutProgress.new(persistence, species, level, _pending_resources)
+	scout.commit()
+	if scout.has_pending():
+		scout.commit()
+	if not _pending_resources.is_empty():
+		_flush_resources_after_battle()
+	# セーブが無い時に読み直すと、今の一覧が空になるため、読める時だけ読み直します。
+	if persistence.load_position()["ok"]:
+		_refresh_owned_snapshot()
+		monster_book_session.flush()
+	_close_battle_scene()
+	status.text = scout.message()
 	if not _resource_save_error.is_empty():
 		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	_refresh_view()

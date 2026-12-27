@@ -12,6 +12,8 @@
 #     BACK_COMMAND: 道具・対象の選択を取り消して元のコマンドへ戻る項目名
 #     BUNDLE_USED_LINE: まとめたみかんを使えた時の戦闘ログ
 #     ESCAPE_COMMAND: 常に末尾へ出す逃走のコマンド名
+#     SCOUT_COMMAND: 誘える敵がいる時だけ、逃走の前に出すスカウトのコマンド名
+#     _recruits: 種族idからrecruit設定への辞書。空なら「スカウト」を出しません
 #     view: 戦闘画面の表示部品
 #     log_lines: 戦闘ログの行の並び
 #     _session: 開始済みの戦闘Session
@@ -61,15 +63,19 @@ const BUNDLE_USED_LINE := "まとめたみかんを分けた。パーティのHP
 const PartyItem = preload("res://engine/party_item_action.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const ESCAPE_COMMAND := "にげる"
+const SCOUT_COMMAND := "スカウト"
 signal battle_finished(winner: String)
 signal battle_halted(reason: String)
 # 味方の逃走が成功し、勝敗なしで戦闘を終えたことを通知します。
 signal battle_escaped
+# 味方のスカウトが成功し、勝敗なしで戦闘を終えたことを通知します。
+signal battle_scouted
 # 決着後に利用者が戻る操作をしたことを、勝者とともに通知します。
 signal return_requested(winner: String)
 var view: Control
 var log_lines: Array[String] = []
 var _session: RefCounted
+var _recruits: Dictionary = {}
 var _enemy_skill: Callable
 var _roll: Callable
 var _inventory: RefCounted
@@ -332,7 +338,7 @@ func _on_command_selected(index: int) -> void:
 
 # {
 #   責務: [_commands: 今の戦闘で味方へ出すコマンド名の並びを返します]
-#   処理: [1: 使える特技がある場合だけ「とくぎ」を、所持品がある場合だけ「どうぐ」を足し、最後に必ず「にげる」を足します]
+#   処理: [1: 使える特技がある場合だけ「とくぎ」を、所持品がある場合だけ「どうぐ」を、誘える敵がいる場合だけ「スカウト」を足し、最後に必ず「にげる」を足します]
 #   引数: []
 #   戻り値: [result: コマンド名の並び（Array）]
 # }
@@ -342,6 +348,8 @@ func _commands() -> Array:
 		names.append(SKILL_COMMAND)
 	if _inventory != null:
 		names.append(ITEM_COMMAND)
+	if not _recruits.is_empty() and _session.can_scout(_recruits):
+		names.append(SCOUT_COMMAND)
 	names.append(ESCAPE_COMMAND)
 	return names
 
@@ -694,7 +702,7 @@ func _standing_ally_ids() -> Array:
 # {
 #   責務: [_apply_command: 味方の行動を解決し、成功なら進行し、拒否なら入力を待ち直します。]
 #   処理: [
-#     1: 一覧の最中ならその処理へ回します。コマンドは番号ではなく並びの名前を引き、とくぎとどうぐは一覧を開き、逃走は専用の処理へ分けます
+#     1: 一覧の最中ならその処理へ回します。コマンドは番号ではなく並びの名前を引き、とくぎとどうぐは一覧を開き、スカウトと逃走は専用の処理へ分けます
 #     2: それ以外は選ばれたスキルを解決します
 #     3: 拒否の理由をログに残し、予約が未使用なら同じ手番の入力を待ちます
 #   ]
@@ -728,6 +736,9 @@ func _apply_command(index: int) -> void:
 		_waiting = true
 		_show(_entries())
 		return
+	if name == SCOUT_COMMAND:
+		_try_scout()
+		return
 	if name == ESCAPE_COMMAND:
 		_try_escape()
 		return
@@ -736,6 +747,48 @@ func _apply_command(index: int) -> void:
 		_advance()
 		return
 	_wait_again("こうどうできません（%s）" % _reason_of(result), _reason_of(result))
+
+
+# {
+#   責務: [set_recruits: 誘える敵を判断する種族の設定を受け取ります。開始前に呼びます]
+#   処理: [1: 設定を保持します]
+#   引数: [recruits: 種族idからrecruit設定（scoutable・boss）への辞書（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func set_recruits(recruits: Dictionary) -> void:
+	_recruits = recruits
+
+
+# {
+#   責務: [_try_scout: 予約の検査後に乱数を一回だけ使い、スカウトの成否に応じて戦闘を止めるか手番を進めます]
+#   処理: [
+#     1: 何も消費せずに予約と対象を検査し、拒否なら入力を待ち直します
+#     2: 乱数を一回呼び、スカウトを解決します。拒否なら入力を待ち直します
+#     3: 成功ならログを残して画面を更新し、勝敗なしの成功を通知します（報酬と決着の経路は通しません）
+#     4: 失敗ならログを残して次の行動者へ進めます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _try_scout() -> void:
+	var checked: Dictionary = _session.inspect_scout({"ticket": _ticket}, _recruits)
+	if not checked["ok"]:
+		_wait_again("こうどうできません（%s）" % _reason_of(checked), _reason_of(checked))
+		return
+	var result: Dictionary = _session.resolve_scout({"ticket": _ticket, "roll": float(_roll.call())}, _recruits)
+	if not result["ok"] or not result["executed"]:
+		var reason := _reason_of(result)
+		_wait_again("こうどうできません（%s）" % reason, reason)
+		return
+	var target_name := _name_of(_member(_session.snapshot(), "enemies", result["target_id"]))
+	if result["scouted"]:
+		log_lines.append("%sのスカウトに成功した。" % target_name)
+		_waiting = false
+		_show([])
+		battle_scouted.emit()
+		return
+	log_lines.append("%sは仲間にならなかった。" % target_name)
+	_advance()
 
 
 # {
