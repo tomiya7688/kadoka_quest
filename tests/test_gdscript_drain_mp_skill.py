@@ -212,6 +212,33 @@ class DrainMpQuoteTests(unittest.TestCase):
                          (14, 5, 100, 66))
 
     # {
+    #   責務: [test_mana_drain_transfer_caps_and_difference_from_possess: 魔力を吸うの通常吸収・敵MP不足・術者MP上限を実Pythonと照合し、とりつくとの差を確認します]
+    #   処理: [
+    #     1: 通常時・敵MP不足時・術者満タン時の3条件をPython数値と比較します
+    #     2: 吸収量が魔力100でとりつくの14より多く、HPダメージが少ないことを確認します
+    #   ]
+    #   引数: [self: 魔力を吸うの数値を検証するテストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_mana_drain_transfer_caps_and_difference_from_possess(self):
+        # 吸える量は魔力x0.35=35。敵MPで頭打ち、術者は最大MPまでしか回復しない。
+        mana = self.definitions["mana_drain"]
+        conditions = {"normal": dict(current_mp=50, target_mp=80), "target_short": dict(current_mp=50, target_mp=12),
+                      "actor_full": dict(current_mp=100, target_mp=80)}
+        cases = [{"operation": "quote", "definition": mana, "request": self.quote_request(**changes)}
+                 for changes in conditions.values()]
+        self.assert_matches_python(cases)
+        results = self.run_probe({"cases": cases})["results"]
+        observed = [(r["result"]["drained_mp"], r["result"]["recovered_mp"], r["result"]["remaining_mp"],
+                     r["result"]["remaining_target_mp"]) for r in results]
+        self.assertEqual(observed, [(35, 35, 77, 45), (12, 12, 54, 0), (35, 8, 100, 45)])
+        # とりつくと比べ、MP吸収は大きく、HPダメージは小さい。
+        possess = self.run_probe({"cases": [{"operation": "quote", "definition": self.definitions["possess"],
+                                            "request": self.quote_request(**conditions["normal"])}]})["results"][0]["result"]
+        self.assertGreater(results[0]["result"]["drained_mp"], possess["drained_mp"])
+        self.assertLess(results[0]["result"]["dealt"], possess["dealt"])
+
+    # {
     #   責務: [test_definition_selection_and_unsupported_effects: 一意な吸MP選択と、未対応効果/不正な定義の拒否を検証します]
     #   処理: [
     #     1: 正規possessの独立定義を確認します

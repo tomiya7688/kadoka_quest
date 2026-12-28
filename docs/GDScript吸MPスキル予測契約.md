@@ -4,6 +4,10 @@
 
 GDScript版はPython版の戦闘を小さな単位で移植します。吸MP付きのpossess（とりつく）は、敵への魔法効果に加えて、敵のMPを奪い術者のMPを回復する効果を持ちます。この契約は敵HP・敵MP・術者MPを、入力を変更せず予測します。実際の行動権取得・MP支払い・資源更新・AI判断・画面表示・保存は行いません。
 
+## スキルの位置づけ
+
+吸MP区分には、おばけ族が覚えるpossess（とりつく）と、MP妨害の中級スキルであるmana_drain（魔力を吸う）があります。mana_drainはpower 0.05・mp_power 0.35・mp_cost 8で、HPダメージを最小級に抑えて魔力x0.35のMPを奪う設計です。possess（power 0.25・mp_power 0.14・mp_cost 5）より消費が重い代わりに吸収量が大きい点で差別化します。習得は将来の精霊系・魔法生物向けで、現時点では既存種族に習得させません。
+
 ## 定義を選択するAPI
 
 開発者はgdscript/engine/drain_mp_skill_contract.gdのprepare(document, skill_id)へ、schema_version: 1とskills配列を持つ一覧、および空でない文字列IDを渡してください。処理は指定IDの欠落・重複を拒否し、成功時に原本と独立したskill辞書を返します。一覧の選択はmagic_skill_contract.select_definitionと共用し、選択後に吸MPの対応効果を検証します。
