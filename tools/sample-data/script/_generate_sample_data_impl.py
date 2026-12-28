@@ -428,6 +428,15 @@ SKILLS = [
         "mp_cost": 5,
     },
     {
+        "id": "mana_drain",
+        "display_name": "魔力を吸う",
+        "kind": "drain_mp",
+        "power": 0.05,
+        "mp_power": 0.35,
+        "element": "mental",
+        "mp_cost": 8,
+    },
+    {
         "id": "pick_up_maru",
         "display_name": "変なものを拾う",
         "kind": "field",

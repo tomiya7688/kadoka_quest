@@ -24,6 +24,7 @@ const USABLE_ALL := [
 	"poke",
 	"metal_burst",
 	"possess",
+	"mana_drain",
 	"focus",
 	"healy",
 	"cheer",

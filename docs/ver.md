@@ -2792,3 +2792,29 @@ pygameの終了・キーダウン・キーアップを、画面モードと戦�
 
 - `docs/可変キャンバス機能説明書.md`
 - `tests/test_pixel_editor_canvas.py`
+
+# 30. スキル「魔力を吸う」（Issue #336）
+
+- MP妨害の中級スキル `mana_drain`（魔力を吸う）を追加（kind=drain_mp、power 0.05、mp_power 0.35、element mental、mp_cost 8）
+- とりつく（power 0.25、mp_power 0.14、mp_cost 5）より消費を重くし、吸収量を大きく、HPダメージを小さくして差別化
+- 既存モンスターには習得させない（species dataは変更なし）
+- 通常吸収・敵MP不足・術者MP上限の3条件を実Pythonと照合するテストを追加
+
+変更したファイル
+
+- `data/skills/skills.json`
+- `tools/sample-data/script/_generate_sample_data_impl.py`
+- `tests/test_gdscript_drain_mp_skill.py`
+- `docs/GDScript吸MPスキル予測契約.md`
+- `docs/ver.md`
+
+追加したファイル
+
+- なし
+
+検証
+
+- `tests/test_gdscript_drain_mp_skill.py`: 8 passed（実Godot 4.7.2、skip 0）
+- `tests/test_gdscript_battle_skill.py`: 1 passed（戦闘画面の特技一覧の期待値に`mana_drain`を追加）
+- `gdformat --line-length=127 --check`と`ruff check`: 成功
+
