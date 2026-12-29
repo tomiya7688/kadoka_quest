@@ -21,8 +21,8 @@ from kadoka_quest.core.status_effects import status_stat_multiplier
 #     equipment: 装備（dict[str, Any] | None）
 #     status_effects: この戦闘個体へ適用中の状態異常（list[dict[str, Any] | str]）
 #     status_resistances: 状態異常名ごとの付与に対する耐性（dict[str, str]）
-#     hp: この戦闘個体の現在HP
-#     mp: この戦闘個体の現在MP
+#     hp: この戦闘個体の現在HP。Noneなら初期化時に最大HPを設定します（int | None）
+#     mp: この戦闘個体の現在MP。Noneなら初期化時に最大MPを設定します（int | None）
 #     guard: この戦闘個体が受ける物理ダメージに掛ける防御倍率。魔法には適用しません（float）
 #     evade_physical: 物理攻撃を回避する状態かどうか（bool）
 #     evade_physical_source: 物理回避を付与したスキルID。回避ログの表現に使います（str | None）
@@ -49,8 +49,8 @@ class Combatant:
     equipment: dict[str, Any] | None = None
     status_effects: list[dict[str, Any] | str] = field(default_factory=list)
     status_resistances: dict[str, str] = field(default_factory=dict)
-    hp: int = 0
-    mp: int = 0
+    hp: int | None = None
+    mp: int | None = None
     guard: float = 1.0
     evade_physical: bool = False
     evade_physical_source: str | None = None
@@ -68,14 +68,16 @@ class Combatant:
     experience_reward: dict[str, int] | None = None
 
     # {
-    #   責務: [__post_init__: 偽と評価される初期HP/MPを、能力値にある最大HP/MPへ置き換えます]
-    #   処理: [1: 現在値が0等なら最大値を設定し、それ以外の現在値は保持します]
+    #   責務: [__post_init__: 未指定（None）の初期HP/MPを、能力値にある最大HP/MPで補完します]
+    #   処理: [1: hp/mpがNoneのときのみstatsの最大値を設定し、0を含む明示値はそのまま保持します]
     #   引数: [self: 戦闘用のHP/MPと能力値を所有するCombatant]
     #   戻り値: [result: なし（None）。戦闘用HP/MPを初期化します]
     # }
     def __post_init__(self) -> None:
-        self.hp = self.hp or self.stats["hp"]
-        self.mp = self.mp or self.stats["mp"]
+        if self.hp is None:
+            self.hp = self.stats["hp"]
+        if self.mp is None:
+            self.mp = self.stats["mp"]
 
     # {
     #   責務: [alive: HPが正で逃走していない戦闘個体だけを生存と判定します]
