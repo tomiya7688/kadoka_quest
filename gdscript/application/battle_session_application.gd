@@ -8,6 +8,7 @@
 #     _defend: battle_session.gdの戦闘状態へ基本ぼうぎょの倍率を反映するbasic_defend_action.gdの行動処理（RefCounted）
 #     _physical: battle_session.gdの戦闘状態へMP付き単体物理スキルの結果を反映するphysical_skill_action.gdの行動処理（RefCounted）
 #     _magic: 戦闘状態へMP付き単体魔法の結果を反映するmagic_skill_action.gdの行動処理（RefCounted）
+#     _breath: 戦闘状態へ敵全体ブレス系スキルの結果を反映するbreath_skill_action.gdの行動処理（RefCounted）
 #     _self_magic: 敵への魔法効果と術者のHP代償を反映する、自傷専用設定のmagic_skill_action.gd（RefCounted）
 #     _drain_magic: 敵HP効果・敵MP喪失・術者MP回復を反映する、吸MP専用設定のmagic_skill_action.gd（RefCounted）
 #     _heal: 生存する味方1体のHP回復と術者MP消費を同じSessionへ反映するheal_skill_action.gd（RefCounted）
@@ -33,6 +34,7 @@ const Attack = preload("res://engine/normal_attack_action.gd")
 const Defend = preload("res://engine/basic_defend_action.gd")
 const Physical = preload("res://engine/physical_skill_action.gd")
 const Magic = preload("res://engine/magic_skill_action.gd")
+const Breath = preload("res://engine/breath_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
@@ -50,6 +52,7 @@ var _attack: RefCounted
 var _defend: RefCounted
 var _physical: RefCounted
 var _magic: RefCounted
+var _breath: RefCounted
 var _self_magic: RefCounted
 var _drain_magic: RefCounted
 var _heal: RefCounted
@@ -209,6 +212,11 @@ func _start(
 	var magical: Dictionary = magic.start(prepared["teams"], skills["value"])
 	if not magical["ok"]:
 		return magical
+	# 敵全体のブレス系スキルも呪文とは別の行動処理として同じ候補Sessionへ接続する。
+	var breath = Breath.new(candidate)
+	var breathing: Dictionary = breath.start(prepared["teams"], skills["value"])
+	if not breathing["ok"]:
+		return breathing
 	# 通常魔法と別の入口で自傷効果を扱い、資源更新の順序は共用の行動処理へ任せる。
 	var self_magic = Magic.new(candidate, true)
 	var self_magical: Dictionary = self_magic.start(prepared["teams"], skills["value"])
@@ -264,6 +272,7 @@ func _start(
 	_defend = defend
 	_physical = physical
 	_magic = magic
+	_breath = breath
 	_self_magic = self_magic
 	_drain_magic = drain_magic
 	_heal = heal
@@ -461,6 +470,7 @@ func battle_skills(key: Dictionary) -> Array:
 	var owners := {
 		"physical": _physical,
 		"magic": _magic,
+		"breath": _breath,
 		"self_damage_magic": _self_magic,
 		"drain_mp": _drain_magic,
 		"heal": _heal,
@@ -684,6 +694,17 @@ func resolve_physical_skill(request: Variant) -> Dictionary:
 func resolve_magic_skill(request: Variant) -> Dictionary:
 	# 呼び出し処理は数値・習得判定を重複実装せず、単体魔法の担当へ委譲する。
 	return {"ok": false, "reason": "not_initialized"} if _magic == null else _magic.resolve(request)
+
+
+# {
+#   責務: [resolve_breath_skill: 明示された敵全体ブレス系スキルの検証・MP消費・各対象HP変化をブレス行動処理へ委譲します]
+#   処理: [1: 初期化済みのbreath_skill_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticket・skill_id・varianceの3キーを持つ要求（Variant）]
+#   戻り値: [result: ブレス行動の適用結果または未初期化の拒否（Dictionary）]
+# }
+func resolve_breath_skill(request: Variant) -> Dictionary:
+	# 呼び出し処理は数値・対象列挙を重複実装せず、ブレス系の担当へ委譲する。
+	return {"ok": false, "reason": "not_initialized"} if _breath == null else _breath.resolve(request)
 
 
 # {

@@ -214,6 +214,15 @@
       "mp_cost": 5
     },
     {
+      "id": "fire_breath",
+      "display_name": "かえんの息",
+      "kind": "breath",
+      "target": "all_enemies",
+      "power": 0.55,
+      "element": "fire",
+      "mp_cost": 6
+    },
+    {
       "id": "ice_shard",
       "display_name": "小氷弾",
       "kind": "magic",

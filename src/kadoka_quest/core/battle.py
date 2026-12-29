@@ -544,10 +544,16 @@ class BattleEngine:
         reward = 0.0
         actor.action_history.append(str(chosen["id"]))
 
-        if kind in {"physical", "magic", "drain_mp", "random"}:
-            intended = min(foes, key=lambda item: item.hp / item.stats["hp"])
-            target = self._resolve_attack_target(intended, foes, chosen)
-            reward = self._attack(actor, target, chosen)
+        if kind in {"physical", "magic", "breath", "drain_mp", "random"}:
+            if not self._is_single_target_attack(chosen):
+                # 全体対象攻撃は生存している敵全体へ適用し、報酬を合算する。
+                for target in list(foes):
+                    if target.alive:
+                        reward += self._attack(actor, target, chosen)
+            else:
+                intended = min(foes, key=lambda item: item.hp / item.stats["hp"])
+                target = self._resolve_attack_target(intended, foes, chosen)
+                reward = self._attack(actor, target, chosen)
         elif kind == "heal":
             # 回復量は対象の最大HPから求める。魔力や装備倍率は使わず、満HPでは実回復0になる。
             target = min(friends, key=lambda item: item.hp / item.stats["hp"])
@@ -663,7 +669,7 @@ class BattleEngine:
         resistance_kind = str(target.resistances.get(element, "normal"))
         resistance_blocks_effect = False
         resistance_absorbs = False
-        if actual_kind in {"magic", "drain_mp"}:
+        if actual_kind in {"magic", "breath", "drain_mp"}:
             resistance = RESISTANCE_MULTIPLIER.get(resistance_kind, 1.0)
             damage = int(actor.stats["magic"] * power * resistance)
             resistance_blocks_effect = resistance_kind == "immune"

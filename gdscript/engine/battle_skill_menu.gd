@@ -11,6 +11,7 @@ extends RefCounted
 const Physical = preload("res://engine/physical_skill_contract.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_contract.gd")
 const Magic = preload("res://engine/magic_skill_contract.gd")
+const Breath = preload("res://engine/breath_skill_contract.gd")
 const SelfDamage = preload("res://engine/self_damage_magic_contract.gd")
 const DrainMp = preload("res://engine/drain_mp_skill_contract.gd")
 const Heal = preload("res://engine/heal_skill_contract.gd")
@@ -22,6 +23,7 @@ const ROUTES := {
 	"physical": Physical,
 	"status_physical": StatusPhysical,
 	"magic": Magic,
+	"breath": Breath,
 	"self_damage_magic": SelfDamage,
 	"drain_mp": DrainMp,
 	"heal": Heal,
@@ -34,6 +36,7 @@ const TARGETS := {
 	"physical": "enemy",
 	"status_physical": "enemy",
 	"magic": "enemy",
+	"breath": "all_enemies",
 	"self_damage_magic": "enemy",
 	"drain_mp": "enemy",
 	"heal": "ally",
