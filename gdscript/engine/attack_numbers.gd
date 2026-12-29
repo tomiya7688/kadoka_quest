@@ -9,7 +9,7 @@ const Numbers = preload("res://engine/stat_numbers.gd")
 const NORMAL_ATTACK_CRITICAL_CHANCE := 1.0 / 16.0
 const VARIANCE_MIN := 0.92
 const VARIANCE_MAX := 1.08
-const DAMAGE_KINDS := ["physical", "magic", "drain_mp"]
+const DAMAGE_KINDS := ["physical", "magic", "breath", "drain_mp"]
 
 
 # {
@@ -121,7 +121,7 @@ static func defend_multiplier(definition: Variant = {}) -> Dictionary:
 static func finish_damage(request: Variant) -> Dictionary:
 	# 通常ダメージの最終化だけを担当する。属性耐性と吸収回復はmagic_numbersが先に判定する。
 	if not request is Dictionary or request.get("kind") not in DAMAGE_KINDS:
-		return _failure("最終ダメージにはphysical/magic/drain_mpの数値入力が必要です")
+		return _failure("最終ダメージにはphysical/magic/breath/drain_mpの数値入力が必要です")
 	var damage := Numbers.integer_value(request.get("damage"))
 	var guard := Numbers.float_value(request.get("guard", 1.0))
 	var variance := Numbers.float_value(request.get("variance"))

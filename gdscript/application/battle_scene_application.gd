@@ -566,6 +566,9 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		"magic":
 			request["variance"] = _variance()
 			return _session.resolve_magic_skill(request)
+		"breath":
+			request["variance"] = _variance()
+			return _session.resolve_breath_skill(request)
 		"self_damage_magic":
 			request["variance"] = _variance()
 			return _session.resolve_self_damage_magic_skill(request)
@@ -624,6 +627,17 @@ func _chance_roll() -> float:
 #   戻り値: [result: 結果の文（String）]
 # }
 func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds: Dictionary) -> String:
+	if entry["route"] == "breath":
+		var parts: Array = []
+		for item: Dictionary in result.get("targets", []):
+			var hit_target: Dictionary = item["target"]
+			var hit_name := _name_of(_member(before, hit_target["side"], hit_target["id"]))
+			var hit_numbers: Dictionary = item["numbers"]
+			if hit_numbers.get("resistance_kind", "") == "absorb":
+				parts.append("%sは吸収し、HPが%d回復した。" % [hit_name, int(hit_numbers["healed"])])
+			else:
+				parts.append(_damage_text(hit_name, int(hit_numbers["dealt"])))
+		return "".join(parts)
 	var target: Dictionary = result["target"]
 	var target_name := _name_of(_member(before, target["side"], target["id"]))
 	if entry["route"] == "speed":

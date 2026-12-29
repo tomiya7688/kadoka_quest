@@ -32,6 +32,7 @@ const USABLE_ALL := [
 	"spirit_recover",
 	"heavy_strike",
 	"fireball",
+	"fire_breath",
 	"ice_shard",
 	"thunder_bolt",
 	"paralysis_needle",
