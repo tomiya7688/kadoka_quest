@@ -34,9 +34,11 @@ class AgentSharedRulesTests(unittest.TestCase):
         # Claude CodeはCLAUDE.mdの@参照でAGENTS.mdを読み込むため、参照行そのものを要求します。
         claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("\n@AGENTS.md\n", claude)
+        gemini = (ROOT / "GEMINI.md").read_text(encoding="utf-8")
+        self.assertIn("(AGENTS.md)", gemini)
         copilot = (ROOT / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
         self.assertIn("(../AGENTS.md)", copilot)
-        for text in (claude, copilot):
+        for text in (claude, gemini, copilot):
             self.assertIn("ワークフロー/ワークフロー.md", text)
         # Copilotは@参照を使えないため、共同開発で必須のリモート確認コマンドを入口に直接要求します。
         self.assertIn("sync_remote_context.py", copilot)
@@ -67,9 +69,12 @@ class AgentSharedRulesTests(unittest.TestCase):
     # }
     def test_workflow_documents_agent_entry_points(self) -> None:
         workflow = (ROOT / "docs" / "ワークフロー" / "ワークフロー.md").read_text(encoding="utf-8")
-        for name in ("CLAUDE.md", ".github/copilot-instructions.md", ".agents/skills/", ".claude/skills/",
+        for name in ("CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".agents/skills/", ".claude/skills/",
                      "tests/test_agent_shared_rules.py"):
             self.assertIn(name, workflow)
+        # 特定AI（Claude）のモデル名を共有ワークフローへ戻さないことを保証します。
+        for claude_only in ("haiku", "sonnet", "opus"):
+            self.assertNotIn(claude_only, workflow.lower())
 
 
 if __name__ == "__main__":
