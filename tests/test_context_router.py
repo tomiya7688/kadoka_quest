@@ -168,3 +168,94 @@ def test_optional_local_rules_are_ignored_without_becoming_required_paths() -> N
     for name in ("README.md", "コーディング規約.md", "CODING_RULES.md", "COMMENT_RULES.md"):
         assert f'"docs/開発者向け/{name}"' in checker
     assert "ローカル専用/" not in checker
+
+
+# {
+#   責務: [test_staged_rules_do_not_force_full_reading_on_local_fixes: 通常修正で三規約の全文必読を強制せず、Hard boundariesを維持することを確認します]
+#   処理: [
+#     1: AGENTS・規約入口・両ワークフローに無条件の三規約全文必読が残っていないことを照合します
+#     2: AGENTSのHard boundariesと安全・品質の検査入口が削除されていないことを照合します
+#     3: 規約入口が常時必読の軽量層と通常修正での不要範囲を明示していることを照合します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（None）。無条件の全文強制や境界基準の欠落はassertionで失敗します]
+# }
+def test_staged_rules_do_not_force_full_reading_on_local_fixes() -> None:
+    # 段階読込とContext Budgetの矛盾が再発しないよう、旧来の全文必読文言を禁止します。
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    rules_index = (ROOT / "docs/開発者向け/README.md").read_text(encoding="utf-8")
+    workflow = (ROOT / "docs/ワークフロー/ワークフロー.md").read_text(encoding="utf-8")
+    context_workflow = (ROOT / "docs/context/WORKFLOW.md").read_text(encoding="utf-8")
+
+    assert "Read all three mandatory rules" not in agents
+    assert "次の三文書を全文読んでください" not in rules_index
+    assert "三つの必読規約を確認してください" not in workflow
+    assert "its mandatory coding, responsibility, and comment rules before implementation" not in context_workflow
+
+    # 軽量化を理由にHard boundariesや安全・品質基準が削られていないことを確認します。
+    for boundary in (
+        "## Hard boundaries",
+        "`core/`",
+        "`application/`",
+        "`apps/`",
+        "`data/`",
+        "`ui/`",
+        "check_comments.py",
+        "check_project_rules.py",
+        "upd-commander-checker",
+        "実行速度の保護",
+    ):
+        assert boundary in agents
+
+    # 開発規約の入口が軽量層と条件付き読込の二段階を明示していることを確認します。
+    assert "常時必読（軽量層）" in rules_index
+    assert "Hard boundaries" in rules_index
+    assert "条件付き読込表" in rules_index
+    assert "全文読込は不要" in rules_index
+
+
+# {
+#   責務: [test_staged_rules_route_conditional_triggers_and_align_docs: 条件付きトリガーで三規約へ到達でき、AGENTS・入口・ワークフローが整合することを確認します]
+#   処理: [
+#     1: 規約入口の条件付き読込表がコード変更・責務/性能変更・宣言コメントの三トリガーと正本を結ぶことを照合します
+#     2: AGENTSの条件付き規約案内が同じ三領域のトリガーと正本リンクを持つことを照合します
+#     3: 両ワークフローが軽量層の先読みとトリガー時読込で整合し、ローカルリンクが解決することを照合します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（None）。トリガー欠落や文書間の読込順矛盾はassertionで失敗します]
+# }
+def test_staged_rules_route_conditional_triggers_and_align_docs() -> None:
+    # 代表タスク（通常修正・architecture/hot-path・宣言コメント）から各正本へ到達できることを固定します。
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    rules_index_path = ROOT / "docs/開発者向け/README.md"
+    rules_index = rules_index_path.read_text(encoding="utf-8")
+    workflow_path = ROOT / "docs/ワークフロー/ワークフロー.md"
+    workflow = workflow_path.read_text(encoding="utf-8")
+    context_workflow_path = ROOT / "docs/context/WORKFLOW.md"
+    context_workflow = context_workflow_path.read_text(encoding="utf-8")
+
+    # 開発規約の入口にある条件付き読込表の各行がトリガーと正本を対応付けることを確認します。
+    expected_rows = (
+        ("コード変更・レビュー時", "(コーディング規約.md)"),
+        ("アーキテクチャ/責務変更・UPD検査・性能ホットパス変更時", "(CODING_RULES.md)"),
+        ("新規/変更したクラス・関数・メソッドの宣言コメント記述時", "(COMMENT_RULES.md)"),
+    )
+    for trigger, link_target in expected_rows:
+        matching_lines = [line for line in rules_index.splitlines() if trigger in line and link_target in line]
+        assert len(matching_lines) == 1, (trigger, link_target)
+
+    # AGENTS側でも同じ条件付きトリガーで三規約へ分岐できることを確認します。
+    assert "when triggered" in agents
+    assert "Code change or review" in agents
+    assert "Architecture/responsibility, UPD check, or hot-path change" in agents
+    assert "New/modified declaration comments" in agents
+
+    # ワークフロー二文書もAGENTSのHard boundariesと入口の条件付き読込表を先読みする順で揃えます。
+    assert "Hard boundaries" in workflow
+    assert "条件付き読込表" in workflow
+    assert "トリガーに該当する場合だけ" in workflow
+    assert "Hard boundaries" in context_workflow
+    assert "conditional reading table" in context_workflow
+    assert "when their task triggers apply" in context_workflow
+
+    assert_resolving_local_links([workflow_path, context_workflow_path], forbid_private=True)

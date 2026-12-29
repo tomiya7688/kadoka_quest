@@ -2,7 +2,7 @@
 
 Use the smallest context that can complete the assigned task. Accuracy comes before context reduction.
 
-Read the [developer rules index](../開発者向け/README.md) and its mandatory coding, responsibility, and comment rules before implementation. Keep their text in the linked canonical documents rather than copying it into AGENTS or game specifications.
+Read `AGENTS.md` (`Hard boundaries`) and the [developer rules index](../開発者向け/README.md) conditional reading table first, and load the detailed coding, responsibility, and comment rules only when their task triggers apply. Keep their text in the linked canonical documents rather than copying it into AGENTS or game specifications.
 
 ## Start and stop conditions
 
