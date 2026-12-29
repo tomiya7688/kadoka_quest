@@ -16,7 +16,7 @@ During active migration, prefer gdscript P1 units; read [migration units](docs/�
 
 ## Co-development
 
-The user, Codex, Claude Code, Copilot, and ChatGPT work concurrently; follow [the task workflow](docs/ワークフロー/ワークフロー.md). Skip units already in an active remote branch or open PR. Branch from latest `origin/main` with an author prefix (`codex/`, `claude/`, `copilot/`, `kadoka/`). `CLAUDE.md`, `.github/copilot-instructions.md`, and the `kadoka-task` skill only route here.
+The user, Codex, Claude Code, Gemini (Antigravity), Copilot, and ChatGPT work concurrently; follow [the task workflow](docs/ワークフロー/ワークフロー.md). Skip units already in an active remote branch or open PR. Branch from latest `origin/main` with an author prefix (`codex/`, `claude/`, `gemini/`, `copilot/`, `kadoka/`). `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and the `kadoka-task` skill route here (AI-specific model/hook settings stay in each AI's own entry).
 
 ## Project basics
 
