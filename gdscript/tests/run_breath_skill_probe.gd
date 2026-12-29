@@ -74,14 +74,17 @@ func _initialize() -> void:
 	var action := BreathAction.new(session)
 	if not action.start(teams, doc)["ok"]:
 		failures.append("breath_action_start_failed")
-	var began := session.begin_round(
-		[
-			{"side": "allies", "id": "ally_1"},
-			{"side": "enemies", "id": "enemy_1"},
-			{"side": "enemies", "id": "enemy_2"},
-			{"side": "enemies", "id": "enemy_3"},
-			{"side": "enemies", "id": "enemy_4"},
-		]
+	var began := (
+		session
+		. begin_round(
+			[
+				{"side": "allies", "id": "ally_1"},
+				{"side": "enemies", "id": "enemy_1"},
+				{"side": "enemies", "id": "enemy_2"},
+				{"side": "enemies", "id": "enemy_3"},
+				{"side": "enemies", "id": "enemy_4"},
+			]
+		)
 	)
 	if not began["ok"]:
 		failures.append("begin_round_failed:" + str(began))
@@ -101,11 +104,7 @@ func _initialize() -> void:
 			if by_id.size() != 4:
 				failures.append("should_hit_all_4_enemies")
 			else:
-				if not (
-					by_id["enemy_1"] > by_id["enemy_2"]
-					and by_id["enemy_2"] > by_id["enemy_3"]
-					and by_id["enemy_3"] > 0
-				):
+				if not (by_id["enemy_1"] > by_id["enemy_2"] and by_id["enemy_2"] > by_id["enemy_3"] and by_id["enemy_3"] > 0):
 					failures.append("resistance_damage_order_mismatch:" + str(by_id))
 				if by_id["enemy_4"] != 0:
 					failures.append("immune_damage_should_be_zero")
