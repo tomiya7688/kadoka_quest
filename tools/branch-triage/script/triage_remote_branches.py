@@ -104,7 +104,7 @@ def should_include_branch(
         return False
     if prefix:
         remote_prefix = f"{remote}/"
-        short_name = name[len(remote_prefix):] if name.startswith(remote_prefix) else name
+        short_name = name[len(remote_prefix) :] if name.startswith(remote_prefix) else name
         return short_name.startswith(prefix)
     return True
 
@@ -381,9 +381,7 @@ def format_markdown(report: dict[str, object], unmerged_only: bool = False) -> s
             subject = item.get("subject", "")
             files_count = item.get("files_count", 0)
             sample_files = list(item.get("sample_files", []))  # type: ignore[arg-type]
-            lines.append(
-                f"- `{branch}` | +{ahead}/-{behind} | {commit_date} | {subject} ({files_count} files)"
-            )
+            lines.append(f"- `{branch}` | +{ahead}/-{behind} | {commit_date} | {subject} ({files_count} files)")
             if sample_files:
                 joined = ", ".join(f"`{path}`" for path in sample_files)
                 suffix = " ..." if int(files_count) > len(sample_files) else ""
@@ -401,9 +399,7 @@ def format_markdown(report: dict[str, object], unmerged_only: bool = False) -> s
 #   戻り値: [result: 設定済みのArgumentParser（argparse.ArgumentParser）]
 # }
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Classify remote branches into merged and unmerged against a base ref."
-    )
+    parser = argparse.ArgumentParser(description="Classify remote branches into merged and unmerged against a base ref.")
     parser.add_argument("--base", default=DEFAULT_BASE, help="Base ref to compare against (default: origin/main).")
     parser.add_argument(
         "--prefix",

@@ -12,13 +12,7 @@ import json
 from pathlib import Path
 
 
-SCRIPT_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "tools"
-    / "branch-triage"
-    / "script"
-    / "triage_remote_branches.py"
-)
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "tools" / "branch-triage" / "script" / "triage_remote_branches.py"
 
 
 # {
