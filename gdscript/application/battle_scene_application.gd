@@ -566,6 +566,10 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		"magic":
 			request["variance"] = _variance()
 			return _session.resolve_magic_skill(request)
+		"status_magic":
+			request["variance"] = _variance()
+			request["status_roll"] = _chance_roll()
+			return _session.resolve_status_magic_skill(request)
 		"breath":
 			request["variance"] = _variance()
 			return _session.resolve_breath_skill(request)
@@ -669,6 +673,15 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		if applied.get("applied", false):
 			return "%s%sは%sになった。" % [dealt, target_name, applied["applied_name"]]
 		return dealt + "状態は変わらなかった。"
+	if entry["route"] == "status_magic":
+		var magic_numbers: Dictionary = result["numbers"]["magic"]
+		if magic_numbers.get("resistance_kind", "") == "absorb":
+			return "%sは吸収し、HPが%d回復した。" % [target_name, int(magic_numbers["healed"])]
+		var magic_dealt := _damage_text(target_name, int(result["dealt"]))
+		var magic_applied: Dictionary = result["applied_status"]
+		if magic_applied.get("applied", false):
+			return "%s%sは%sになった。" % [magic_dealt, target_name, magic_applied["applied_name"]]
+		return magic_dealt + "状態は変わらなかった。"
 	var numbers: Dictionary = result["numbers"]
 	if numbers.get("resistance_kind", "") == "absorb":
 		var absorbed := "%sは吸収し、HPが%d回復した。" % [target_name, int(numbers["healed"])]

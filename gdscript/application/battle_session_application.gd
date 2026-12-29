@@ -13,6 +13,7 @@
 #     _drain_magic: 敵HP効果・敵MP喪失・術者MP回復を反映する、吸MP専用設定のmagic_skill_action.gd（RefCounted）
 #     _heal: 生存する味方1体のHP回復と術者MP消費を同じSessionへ反映するheal_skill_action.gd（RefCounted）
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
+#     _status_magic: 状態付き開始時だけ設定し、付与付き単体魔法の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
@@ -36,6 +37,7 @@ const Physical = preload("res://engine/physical_skill_action.gd")
 const Magic = preload("res://engine/magic_skill_action.gd")
 const Breath = preload("res://engine/breath_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
+const StatusMagic = preload("res://engine/status_magic_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const AttackBoost = preload("res://engine/attack_boost_action.gd")
@@ -60,6 +62,7 @@ var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _attack_boost: RefCounted
 var _status_physical: RefCounted
+var _status_magic: RefCounted
 var _status_skill: RefCounted
 var _status_turn: RefCounted
 var _party_item: RefCounted
@@ -239,6 +242,7 @@ func _start(
 		return boosting
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
+	var status_magic: RefCounted
 	var speed_skill: RefCounted
 	var status_skill: RefCounted
 	var status_turn: RefCounted
@@ -253,6 +257,11 @@ func _start(
 		var status_checked: Dictionary = status_physical.start(prepared["teams"], skills["value"], initial_statuses)
 		if not status_checked["ok"]:
 			return status_checked
+		# 付与付き単体魔法も、同じ候補Sessionと状態所有者を使う専用行動へ委譲します。
+		status_magic = StatusMagic.new(candidate)
+		var status_magic_checked: Dictionary = status_magic.start(prepared["teams"], skills["value"])
+		if not status_magic_checked["ok"]:
+			return status_magic_checked
 		# 速度強化は速度所有者を持つ状態付き開始だけで構築し、MP消費・対象選択・付与は担当行動へ任せます。
 		speed_skill = SpeedSkill.new(candidate)
 		var speed_checked: Dictionary = speed_skill.start(prepared["teams"], skills["value"])
@@ -278,6 +287,7 @@ func _start(
 	_heal = heal
 	_cure_heal = cure_heal
 	_status_physical = status_physical
+	_status_magic = status_magic
 	_speed_skill = speed_skill
 	_attack_boost = attack_boost
 	_status_skill = status_skill
@@ -329,6 +339,7 @@ func preview_damage(
 		"physical": _physical,
 		"status_physical": _status_physical,
 		"magic": _magic,
+		"status_magic": _status_magic,
 		"self_damage_magic": _self_magic,
 	}
 	var owner: Variant = owners.get(route)
@@ -340,12 +351,16 @@ func preview_damage(
 		request["critical_roll"] = roll_value
 	if route == "status_physical":
 		request["status_roll"] = roll_value
+	if route == "status_magic":
+		request["status_roll"] = roll_value
 	var checked: Dictionary = owner.preview(request)
 	if not checked["ok"] or not checked.has("numbers"):
 		return {"ok": false, "reason": str(checked.get("reason", "not_computable"))}
 	var numbers: Dictionary = checked["numbers"]
 	if route == "status_physical":
 		numbers = numbers["physical"]
+	elif route == "status_magic":
+		numbers = numbers["magic"]
 	return {"ok": true, "damage": int(numbers["damage"])}
 
 
@@ -470,6 +485,7 @@ func battle_skills(key: Dictionary) -> Array:
 	var owners := {
 		"physical": _physical,
 		"magic": _magic,
+		"status_magic": _status_magic,
 		"breath": _breath,
 		"self_damage_magic": _self_magic,
 		"drain_mp": _drain_magic,
@@ -694,6 +710,16 @@ func resolve_physical_skill(request: Variant) -> Dictionary:
 func resolve_magic_skill(request: Variant) -> Dictionary:
 	# 呼び出し処理は数値・習得判定を重複実装せず、単体魔法の担当へ委譲する。
 	return {"ok": false, "reason": "not_initialized"} if _magic == null else _magic.resolve(request)
+
+
+# {
+#   責務: [resolve_status_magic_skill: 明示された付与付き単体魔法の検証・MP消費・HP効果・状態付与を専用行動処理へ委譲します]
+#   処理: [1: 初期化済みのstatus_magic_skill_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticket・敵target・skill_id・varianceと任意status_rollを持つ要求（Variant）]
+#   戻り値: [result: 付与付き単体魔法の適用結果または未初期化の拒否（Dictionary）]
+# }
+func resolve_status_magic_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _status_magic == null else _status_magic.resolve(request)
 
 
 # {

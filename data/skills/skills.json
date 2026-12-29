@@ -271,6 +271,19 @@
         "display_name": "毒",
         "chance": 0.7
       }
+    },
+    {
+      "id": "poison_beam",
+      "display_name": "毒光線",
+      "kind": "magic",
+      "power": 0.45,
+      "element": "poison",
+      "mp_cost": 5,
+      "status_effect": {
+        "id": "poison",
+        "display_name": "毒",
+        "chance": 0.5
+      }
     }
   ]
 }
