@@ -54,6 +54,30 @@ def test_context_routes_cover_major_task_areas() -> None:
 
 
 # {
+#   責務: [assert_resolving_local_links: 指定されたMarkdown文書群のローカルリンクがリポジトリ内の実在ファイルを指すことを確認します]
+#   処理: [1: 文書内のMarkdownリンクを抽出し、外部URLや文書内アンカーを除いて相対解決と実在性を照合します]
+#   引数: [
+#     documents: 検査対象のMarkdownファイル一覧（list[Path]）
+#     forbid_private: ローカル専用フォルダへの参照を禁止するか（bool）
+#   ]
+#   戻り値: [result: なし（None）。リンク切れや境界外参照はassertionで失敗します]
+# }
+def assert_resolving_local_links(documents: list[Path], *, forbid_private: bool = False) -> None:
+    # 既知の案内文書だけのリンクを検査し、全仕様書の再走査や外部通信へ対象を広げません。
+    for document in documents:
+        content = document.read_text(encoding="utf-8")
+        for target in re.findall(r"\[[^\]]*\]\(([^)\s]+)\)", content):
+            if target.startswith(("https://", "http://", "#")):
+                continue
+            relative = target.split("#", 1)[0]
+            resolved = (document.parent / relative).resolve()
+            assert resolved.is_relative_to(ROOT), (document, target)
+            assert resolved.is_file(), (document, target)
+            if forbid_private:
+                assert "ローカル専用" not in resolved.parts, (document, target)
+
+
+# {
 #   責務: [test_developer_rules_have_direct_agent_links_and_resolving_local_links: AGENTSと規約入口のリンクが実在する共有文書を指し、ローカル専用文書を必須参照しないことを確認します]
 #   処理: [1: 正本三規約と入口への参照を確認し、選定した文書内のローカルMarkdownリンクをリポジトリ内で解決します]
 #   引数: []
@@ -70,17 +94,40 @@ def test_developer_rules_have_direct_agent_links_and_resolving_local_links() -> 
     documents = [ROOT / "AGENTS.md", ROOT / developer_root / "README.md"]
     documents += [ROOT / developer_root / name for name in rules]
     documents += [ROOT / "コーディング規約.md", ROOT / "docs/CODING_RULES.md", ROOT / "docs/COMMENT_RULES.md"]
-    # 既知の規約文書だけのリンクを検査し、全仕様書の再走査や外部通信へ対象を広げません。
-    for document in documents:
-        content = document.read_text(encoding="utf-8")
-        for target in re.findall(r"\[[^\]]*\]\(([^)\s]+)\)", content):
-            if target.startswith(("https://", "http://", "#")):
-                continue
-            relative = target.split("#", 1)[0]
-            resolved = (document.parent / relative).resolve()
-            assert resolved.is_relative_to(ROOT), (document, target)
-            assert resolved.is_file(), (document, target)
-            assert "ローカル専用" not in resolved.parts, (document, target)
+    assert_resolving_local_links(documents, forbid_private=True)
+
+
+# {
+#   責務: [test_tools_readme_is_a_lightweight_index_with_resolving_links: tools/README.mdが軽量索引を保ち、個別性能検査の分離先とリンク先が実在することを確認します]
+#   処理: [
+#     1: tools/README.mdのサイズ上限・性能READMEへのリンク・個別GDScriptベンチマーク詳細の非混入を確認します
+#     2: tools/performance-check/README.mdに分離された検査名が存在することを確認し、両文書のローカルリンクを解決します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（None）。索引肥大化・分離漏れ・リンク切れはassertionで失敗します]
+# }
+def test_tools_readme_is_a_lightweight_index_with_resolving_links() -> None:
+    # 開発ツール案内へ個別性能検査の詳細が再混入して読込量が増えることを防ぎます。
+    tools_readme = ROOT / "tools" / "README.md"
+    perf_readme = ROOT / "tools" / "performance-check" / "README.md"
+    tools_content = tools_readme.read_text(encoding="utf-8")
+    perf_content = perf_readme.read_text(encoding="utf-8")
+
+    assert len(tools_content.encode("utf-8")) <= 6500
+    assert "(performance-check/README.md)" in tools_content
+    assert "check_gdscript_speed_buff.py" not in tools_content
+    assert "20000回" not in tools_content
+    assert "20,000 iterations" not in tools_content
+
+    for script_name in (
+        "check_runtime_performance.py",
+        "check_gdscript_speed_buff.py",
+        "check_gdscript_status_cure.py",
+        "check_gdscript_status_physical_action.py",
+    ):
+        assert script_name in perf_content
+
+    assert_resolving_local_links([tools_readme, perf_readme])
 
 
 # {
