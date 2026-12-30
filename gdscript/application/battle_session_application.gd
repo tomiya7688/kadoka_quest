@@ -16,6 +16,7 @@
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
+#     _draw_attacks: 全ての開始方法で構築する、標的集中防御スキルの実行を委譲する行動処理（RefCounted）
 #     _status_skill: 状態付き開始時だけ構築する、状態だけを付ける特技の行動処理（RefCounted）
 #     _status_turn: 状態付き開始時だけ構築する、ねむりとまひで休む番の行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
@@ -39,6 +40,7 @@ const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const AttackBoost = preload("res://engine/attack_boost_action.gd")
+const DrawAttacks = preload("res://engine/draw_attacks_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
 const Scout = preload("res://engine/scout_action.gd")
@@ -59,6 +61,7 @@ var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _attack_boost: RefCounted
+var _draw_attacks: RefCounted
 var _status_physical: RefCounted
 var _status_skill: RefCounted
 var _status_turn: RefCounted
@@ -237,6 +240,11 @@ func _start(
 	var boosting: Dictionary = attack_boost.start(prepared["teams"], skills["value"])
 	if not boosting["ok"]:
 		return boosting
+	# 標的集中防御も状態や速度を使わないため、どの開始方法でも構築します。
+	var draw_attacks = DrawAttacks.new(candidate)
+	var drawing: Dictionary = draw_attacks.start(prepared["teams"], skills["value"])
+	if not drawing["ok"]:
+		return drawing
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
 	var speed_skill: RefCounted
@@ -280,6 +288,7 @@ func _start(
 	_status_physical = status_physical
 	_speed_skill = speed_skill
 	_attack_boost = attack_boost
+	_draw_attacks = draw_attacks
 	_status_skill = status_skill
 	_status_turn = status_turn
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
@@ -478,6 +487,7 @@ func battle_skills(key: Dictionary) -> Array:
 		"status_physical": _status_physical,
 		"speed": _speed_skill,
 		"attack_boost": _attack_boost,
+		"draw_attacks": _draw_attacks,
 		"status": _status_skill,
 	}
 	var entries: Array = []
@@ -759,6 +769,36 @@ func resolve_speed_skill(request: Variant) -> Dictionary:
 # }
 func resolve_attack_boost_skill(request: Variant) -> Dictionary:
 	return {"ok": false, "reason": "not_initialized"} if _attack_boost == null else _attack_boost.resolve(request)
+
+
+# {
+#   責務: [resolve_draw_attacks_skill: 標的集中防御スキルの検証・MP消費・引きつけ設定を担当行動へ委譲します]
+#   処理: [1: 初期化済みのdraw_attacks_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketとskill_idだけを持つ要求（Variant）]
+#   戻り値: [result: 実行結果/spent_mp/applied_guard/session、または理由付き拒否（Dictionary）]
+# }
+func resolve_draw_attacks_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _draw_attacks == null else _draw_attacks.resolve(request)
+
+
+# {
+#   責務: [draw_attacks: 指定参加者の標的集中状態をSessionから読み取ります]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [key: 対象のside/id（Variant）]
+#   戻り値: [result: ok=true/draw_attacks、または拒否理由（Dictionary）]
+# }
+func draw_attacks(key: Variant) -> Dictionary:
+	return _session.draw_attacks(key)
+
+
+# {
+#   責務: [draw_attacks_target: 指定陣営で単体攻撃を引きつけている生存個体のkeyをSessionから取得します]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [side: alliesまたはenemies（String）]
+#   戻り値: [result: 対象のside/id辞書、または空辞書（Dictionary）]
+# }
+func draw_attacks_target(side: String) -> Dictionary:
+	return _session.draw_attacks_target(side)
 
 
 # {

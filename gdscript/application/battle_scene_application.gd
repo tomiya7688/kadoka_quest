@@ -582,6 +582,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 			return _session.resolve_cure_heal_skill(request)
 		"attack_boost":
 			return _session.resolve_attack_boost_skill(request)
+		"draw_attacks":
+			return _session.resolve_draw_attacks_skill(request)
 		"speed":
 			var duration: Dictionary = entry["duration"]
 			if duration["mode"] == "range":
@@ -649,6 +651,8 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		if float(result["multiplier"]) <= float(result["previous_multiplier"]):
 			return "これ以上強くならなかった。"
 		return "%sの次の攻撃が強くなった。" % target_name
+	if entry["route"] == "draw_attacks":
+		return "壁になって攻撃を引きつけた。"
 	if entry["target"] == "ally":
 		var healed := int(result["healed"])
 		var text := "%sのHPが%d回復した。" % [target_name, healed]
@@ -1203,6 +1207,10 @@ func _reason_of(result: Dictionary) -> String:
 # }
 func _first_opponent(state: Dictionary, side: String) -> Dictionary:
 	var other := "enemies" if side == "allies" else "allies"
+	if _session != null:
+		var wall: Dictionary = _session.draw_attacks_target(other)
+		if not wall.is_empty():
+			return wall
 	for member: Dictionary in state["teams"][other]:
 		if _standing(member):
 			return {"side": other, "id": member["identity"]["id"]}

@@ -177,6 +177,14 @@
       "mp_cost": 3
     },
     {
+      "id": "become_wall",
+      "display_name": "壁になる",
+      "kind": "defend",
+      "damage_multiplier": 1.0,
+      "draw_attacks": true,
+      "mp_cost": 3
+    },
+    {
       "id": "cheer",
       "display_name": "おうえん",
       "kind": "buff",

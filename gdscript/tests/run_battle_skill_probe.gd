@@ -27,6 +27,7 @@ const USABLE_ALL := [
 	"mana_drain",
 	"focus",
 	"healy",
+	"become_wall",
 	"cheer",
 	"baishiru",
 	"spirit_recover",

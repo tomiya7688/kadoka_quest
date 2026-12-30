@@ -324,15 +324,15 @@ class BattleEngine:
         return str(skill.get("target", "single")) not in MULTI_TARGET_MARKERS
 
     # {
-    #   責務: [_resolve_attack_target: 単体攻撃の対象を、生存してかばっている別個体へ必要な場合だけ差し替えます]
-    #   処理: [1: 全体対象は変更せず、単体対象は防御側の順に身代わり候補を探し、成立時だけログを追加します]
+    #   責務: [_resolve_attack_target: 単体攻撃の対象を、攻撃を引きつける個体やかばっている別個体へ必要な場合だけ差し替えます]
+    #   処理: [1: 全体対象は変更せず、単体対象はdraw_attacks、次にprotect_allyの順に生存中の候補を探し、差し替え時だけログを追加します]
     #   引数: [
-    #     self: 身代わり成立の戦闘ログを所有するBattleEngine
+    #     self: 対象変更の戦闘ログを所有するBattleEngine
     #     intended: 攻撃で選ばれた元の対象個体（Combatant）
-    #     defenders: 身代わり候補を探索する防御側の並び（list[Combatant]）
+    #     defenders: 対象変更候補を探索する防御側の並び（list[Combatant]）
     #     skill: 対象範囲を判定する攻撃スキル定義（dict[str, Any]）
     #   ]
-    #   戻り値: [result: 元の対象、または最初に見つかった生存中でprotect_allyが真の別個体（Combatant）]
+    #   戻り値: [result: 引きつけ役・元の対象・または最初に見つかった生存中でprotect_allyが真の別個体（Combatant）]
     # }
     def _resolve_attack_target(
         self,
@@ -340,9 +340,17 @@ class BattleEngine:
         defenders: list[Combatant],
         skill: dict[str, Any],
     ) -> Combatant:
-        # 全体攻撃は身代わりに変えず、単体攻撃だけで元の対象以外の保護者を探します。
+        # 全体攻撃は対象変更せず、単体攻撃だけで引きつけ役や保護者を探します。
         if not self._is_single_target_attack(skill):
             return intended
+        wall = next(
+            (member for member in defenders if member.alive and member.draw_attacks),
+            None,
+        )
+        if wall is not None:
+            if wall is not intended:
+                self.log.append(f"{wall.name}が攻撃を引きつけた。")
+            return wall
         protector = next(
             (
                 member
@@ -464,6 +472,7 @@ class BattleEngine:
             member.evade_element = None
             member.counter_ready = False
             member.protect_ally = False
+            member.draw_attacks = False
             if member.physical_locked:
                 member.physical_locked -= 1
             self._tick_timed_buffs(member)
@@ -571,11 +580,14 @@ class BattleEngine:
             actor.guard = float(chosen.get("damage_multiplier", 0.5))
             actor.counter_ready = bool(chosen.get("counter", False))
             actor.protect_ally = bool(chosen.get("protect_ally", False))
+            actor.draw_attacks = bool(chosen.get("draw_attacks", False))
             reward = 0.1
             if actor.counter_ready:
                 self.log.append(f"{actor.name}は反撃のかまえをとった。")
             elif actor.protect_ally:
                 self.log.append(f"{actor.name}は味方をかばう構えに入った。")
+            elif actor.draw_attacks:
+                self.log.append(f"{actor.name}は壁になって攻撃を引きつけた。")
             else:
                 self.log.append(f"{actor.name}は防御した。")
         elif kind == "evade":
