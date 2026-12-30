@@ -184,14 +184,17 @@ func _validate(request: Variant) -> Dictionary:
 		return selected
 	var target_member: Dictionary = _context.get("members", {}).get(target_side, {}).get(target_id, {})
 	var resistances: Dictionary = target_member.get("resistances", {})
-	var quoted := Quote.quote_mp_damage(
-		selected["skill"],
-		{
-			"magic": actor_state["stats"]["magic"],
-			"current_mp": actor_state["mp"],
-			"target_mp": target_state["mp"],
-			"target_resistances": resistances,
-		},
+	var quoted := (
+		Quote
+		. quote_mp_damage(
+			selected["skill"],
+			{
+				"magic": actor_state["stats"]["magic"],
+				"current_mp": actor_state["mp"],
+				"target_mp": target_state["mp"],
+				"target_resistances": resistances,
+			},
+		)
 	)
 	if not quoted["ok"]:
 		return quoted

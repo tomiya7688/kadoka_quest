@@ -109,12 +109,7 @@ static func _validate_definition(definition: Variant) -> Dictionary:
 		return _reject("invalid_skill_id")
 	var raw_cost: Variant = definition.get("mp_cost")
 	var cost := Numbers.integer_value(raw_cost)
-	if (
-		not (raw_cost is int or raw_cost is float)
-		or not cost["ok"]
-		or cost["value"] != raw_cost
-		or cost["value"] < 0
-	):
+	if not (raw_cost is int or raw_cost is float) or not cost["ok"] or cost["value"] != raw_cost or cost["value"] < 0:
 		return _reject("invalid_mp_damage_cost")
 	var power := Numbers.float_value(definition.get("mp_power", 0.08))
 	if not power["ok"] or power["value"] <= 0.0:
@@ -145,12 +140,7 @@ static func _validate_request(request: Variant) -> Dictionary:
 	for field in ["magic", "current_mp", "target_mp"]:
 		var value: Variant = request.get(field)
 		var checked := Numbers.integer_value(value)
-		if (
-			not (value is int or value is float)
-			or not checked["ok"]
-			or checked["value"] != value
-			or checked["value"] < 0
-		):
+		if not (value is int or value is float) or not checked["ok"] or checked["value"] != value or checked["value"] < 0:
 			return _reject("invalid_mp_damage_resources")
 		result[field] = checked["value"]
 	var raw_resistances: Variant = request.get("target_resistances", {})

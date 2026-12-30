@@ -50,22 +50,18 @@ func _check(condition: bool, message: String) -> void:
 #   戻り値: [member: 開始用個体辞書（Dictionary）]
 # }
 func _make_member(
-	id: String,
-	hp: int,
-	mp: int,
-	max_mp: int,
-	magic: int,
-	skill_ids: Array,
-	resistances: Dictionary = {}
+	id: String, hp: int, mp: int, max_mp: int, magic: int, skill_ids: Array, resistances: Dictionary = {}
 ) -> Dictionary:
 	return {
-		"snapshot": {
+		"snapshot":
+		{
 			"identity": {"id": id, "species_id": "slime", "name": id},
 			"hp": hp,
 			"mp": mp,
 			"fled": false,
 			"alive": hp > 0,
-			"stats": {
+			"stats":
+			{
 				"hp": hp,
 				"mp": max_mp,
 				"attack": 20,
@@ -111,24 +107,30 @@ func _run() -> void:
 	_check(possess_prepared["ok"], "possess should prepare cleanly")
 
 	# 契約レベルの比較（bad_mouth < possess）
-	var bm_quote := MpDamageContract.quote_mp_damage(
-		prepared["skill"],
-		{"magic": 50, "current_mp": 10, "target_mp": 30, "target_resistances": {}},
+	var bm_quote := (
+		MpDamageContract
+		. quote_mp_damage(
+			prepared["skill"],
+			{"magic": 50, "current_mp": 10, "target_mp": 30, "target_resistances": {}},
+		)
 	)
-	var pos_quote := DrainMpContract.quote_damage(
-		possess_prepared["skill"],
-		{
-			"magic": 50,
-			"target_hp": 120,
-			"target_max_hp": 120,
-			"current_mp": 10,
-			"actor_max_mp": 30,
-			"target_mp": 30,
-			"target_resistances": {},
-			"guard": 1.0,
-			"variance": 1.0,
-			"fixed_bonus_damage": 0,
-		},
+	var pos_quote := (
+		DrainMpContract
+		. quote_damage(
+			possess_prepared["skill"],
+			{
+				"magic": 50,
+				"target_hp": 120,
+				"target_max_hp": 120,
+				"current_mp": 10,
+				"actor_max_mp": 30,
+				"target_mp": 30,
+				"target_resistances": {},
+				"guard": 1.0,
+				"variance": 1.0,
+				"fixed_bonus_damage": 0,
+			},
+		)
 	)
 	_check(bm_quote["ok"] and bm_quote["mp_loss"] == 4, "bad_mouth quote mp_loss should be 4")
 	_check(bm_quote["remaining_mp"] == 7, "bad_mouth quote remaining_mp should be 7 (no absorb)")
@@ -187,21 +189,31 @@ func _check_session_case(
 		session.pay_mp({"side": "allies", "id": "ally_1"}, actor_max_mp - actor_mp)
 	if target_mp < 30:
 		session.pay_mp({"side": "enemies", "id": "enemy_1"}, 30 - target_mp)
-	var round_res: Dictionary = session.begin_round([
-		{"side": "allies", "id": "ally_1"},
-		{"side": "enemies", "id": "enemy_1"},
-	])
+	var round_res: Dictionary = (
+		session
+		. begin_round(
+			[
+				{"side": "allies", "id": "ally_1"},
+				{"side": "enemies", "id": "enemy_1"},
+			]
+		)
+	)
 	_check(round_res["ok"], "begin_round should succeed")
 	var offer: Dictionary = session.next_actor()
 	_check(offer["ok"] and offer.has("pending"), "next_actor should succeed: " + str(offer))
 	if not offer["ok"] or not offer.has("pending"):
 		return
 	var ticket: Dictionary = offer["pending"]["ticket"]
-	var resolved: Dictionary = action.resolve({
-		"ticket": ticket,
-		"target": {"side": "enemies", "id": "enemy_1"},
-		"skill_id": "bad_mouth",
-	})
+	var resolved: Dictionary = (
+		action
+		. resolve(
+			{
+				"ticket": ticket,
+				"target": {"side": "enemies", "id": "enemy_1"},
+				"skill_id": "bad_mouth",
+			}
+		)
+	)
 	_check(resolved["ok"] and resolved["executed"], "resolve should succeed: " + str(resolved))
 	var snap: Dictionary = resolved["session"]
 	var after_actor: Dictionary = snap["teams"]["allies"]["ally_1"]
