@@ -12,7 +12,7 @@ from typing import Any
 
 MIN_OBSERVATIONS = 5
 _ATTACK_KINDS = frozenset({"physical", "magic", "breath", "drain_mp", "random"})
-_BATTLE_KINDS = _ATTACK_KINDS | {"heal", "defend", "evade", "buff"}
+_BATTLE_KINDS = _ATTACK_KINDS | {"heal", "defend", "evade", "buff", "mp_damage"}
 _SPECS = (
     ("aggression", None, _ATTACK_KINDS),
     ("healing", None, frozenset({"heal"})),

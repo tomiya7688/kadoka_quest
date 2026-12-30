@@ -12,6 +12,7 @@
 #     _full_guards: side+id別の完全防御フラグ。資源snapshotとは別に保持する（Dictionary）
 #     _next_turn_penalties: 次ラウンドに有効化する一時ステータスペナルティ（Dictionary）
 #     _active_turn_penalties: 現ラウンドに適用中の一時ステータスペナルティ（Dictionary）
+#     _draw_attacks: side+id別の標的集中フラグ。資源snapshotとは別に保持し、ラウンド終了で解除する（Dictionary）
 #     _statuses: 専用開始でだけ保持するbattle_status_state。従来開始と未開始ではnullです（RefCounted）
 #     _speeds: 専用開始でだけ保持する参加者別の速度所有者集合（RefCounted）
 #     _status_updates: 取得済み予約の治療/付与を種類別一回に制限する内部所有者（RefCounted）
@@ -44,6 +45,7 @@ var _guards: Dictionary = {"allies": {}, "enemies": {}}
 var _full_guards: Dictionary = {"allies": {}, "enemies": {}}
 var _next_turn_penalties: Dictionary = {"allies": {}, "enemies": {}}
 var _active_turn_penalties: Dictionary = {"allies": {}, "enemies": {}}
+var _draw_attacks: Dictionary = {"allies": {}, "enemies": {}}
 var _statuses: RefCounted
 var _speeds: RefCounted
 var _status_updates: RefCounted
@@ -154,6 +156,7 @@ func _commit_start(prepared: Dictionary, statuses: RefCounted, speeds: RefCounte
 			_full_guards[side][id] = false
 			_next_turn_penalties[side][id] = {}
 			_active_turn_penalties[side][id] = {}
+			_draw_attacks[side][id] = false
 	_phase = "between_rounds"
 	return {"ok": true, "session": snapshot()}
 
@@ -281,6 +284,26 @@ func apply_status_application(ticket: Variant, target: Variant, request: Variant
 
 
 # {
+#   責務: [apply_status_applications: 取得済み予約で、複数の生存対象への状態付与を一回判定として委譲します]
+#   処理: [1: 現在予約と取得段階を照合し、複数対象の個別付与判定と一回記録を専用所有者へ渡します]
+#   引数: [
+#     ticket: 現在round/slot/actorに一致する取得済み行動票（Variant）
+#     entries: 各要素がtargetとrequestを持つ配列（Array）
+#   ]
+#   戻り値: [result: ok=trueとtargets配列、または状態/資源/予約を保持した拒否（Dictionary）]
+# }
+func apply_status_applications(ticket: Variant, entries: Array) -> Dictionary:
+	var checked := _check_claimed_update_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	return _status_updates.apply_many(
+		_pending["ticket"],
+		entries,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
+
+
+# {
 #   責務: [apply_speed_multiplier: 現在取得済みの予約から、生存対象の速度強化を一回だけ委譲します]
 #   処理: [1: 現在予約と取得段階を照合し、最新生存・対象検査・速度更新と一回記録を専用所有者へ渡します]
 #   引数: [
@@ -330,10 +353,11 @@ func attack_multiplier(key: Dictionary) -> float:
 #     ticket: 現在の取得済み行動票（Variant）
 #     target: 生存する対象のside/id（Variant）
 #     multiplier: 正の有限な倍率（Variant）
+#     next_turn: 真なら次の自分の番の行動後に倍率を解除します（bool）
 #   ]
 #   戻り値: [result: 更新前後の倍率previous/multiplier、または何も変えない理由付き拒否（Dictionary）]
 # }
-func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Variant) -> Dictionary:
+func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Variant, next_turn := false) -> Dictionary:
 	var checked := _check_claimed_update_ticket(ticket)
 	if not checked["ok"]:
 		return checked
@@ -346,7 +370,7 @@ func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Varia
 		return _failure("actor_cannot_apply_attack_boost")
 	if not (multiplier is int or multiplier is float) or not is_finite(float(multiplier)) or float(multiplier) <= 0:
 		return _failure("invalid_attack_multiplier")
-	return _attack_boosts.apply(_pending["ticket"], target, float(multiplier))
+	return _attack_boosts.apply(_pending["ticket"], target, float(multiplier), next_turn)
 
 
 # {
@@ -635,6 +659,8 @@ func finish(ticket: Variant) -> Dictionary:
 		return checked
 	if _pending["stage"] != "claimed":
 		return _failure("pending_not_claimed")
+	if _attack_boosts != null:
+		_attack_boosts.consume_if_expired_after_action(_pending["ticket"])
 	_pending.clear()
 	_cursor += 1
 	_update_phase()
@@ -817,6 +843,64 @@ func apply_hide_in_shell(ticket: Variant, penalty: Variant) -> Dictionary:
 	_full_guards[actor["side"]][actor["id"]] = true
 	_next_turn_penalties[actor["side"]][actor["id"]] = penalty.duplicate(true)
 	return {"ok": true, "full_guard": true, "next_turn_penalty": penalty.duplicate(true)}
+
+
+# {
+#   責務: [draw_attacks: 指定参加者が現在ラウンド中に相手の単体攻撃を引きつけているかを読み取ります]
+#   処理: [1: side+idを検証し保持中のフラグを返します]
+#   引数: [key: 対象のside+id（Variant）]
+#   戻り値: [result: ok=trueとdraw_attacks、または拒否理由（Dictionary）]
+# }
+func draw_attacks(key: Variant) -> Dictionary:
+	var checked := _resolve(key)
+	return checked if not checked["ok"] else {"ok": true, "draw_attacks": bool(_draw_attacks[key["side"]][key["id"]])}
+
+
+# {
+#   責務: [draw_attacks_target: 指定陣営で生存して単体攻撃を引きつけている最初の個体のkeyを返します]
+#   処理: [1: _teams[side]の順に生存かつdraw_attacksが真の個体を探索します]
+#   引数: [side: alliesまたはenemies（String）]
+#   戻り値: [result: 対象のside/id辞書、またはいなければ空辞書（Dictionary）]
+# }
+func draw_attacks_target(side: String) -> Dictionary:
+	if _phase == "not_started" or side not in Order.SIDES:
+		return {}
+	for state: RefCounted in _teams[side]:
+		if not state.alive():
+			continue
+		var id: String = str(state.snapshot()["identity"]["id"])
+		if bool(_draw_attacks[side].get(id, false)):
+			return {"side": side, "id": id}
+	return {}
+
+
+# {
+#   責務: [apply_draw_attacks: 取得済み予約で生存する行動者本人の標的集中フラグと防御倍率を更新します]
+#   処理: [
+#     1: ticket一致・claimed段階・有限倍率・最新行動可否を検証します
+#     2: 本人のdraw_attacksを真、_guardsを指定倍率へ設定します
+#   ]
+#   引数: [
+#     ticket: 単一行動権のticket（Variant）
+#     multiplier: 検証済みの防御倍率（Variant）
+#   ]
+#   戻り値: [result: ok=true/guard/draw_attacks、または非破壊的失敗（Dictionary）]
+# }
+func apply_draw_attacks(ticket: Variant, multiplier: Variant) -> Dictionary:
+	var checked := _check_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	if _pending["stage"] != "claimed":
+		return _failure("pending_not_claimed")
+	var value := StatNumbers.float_value(multiplier)
+	if not value["ok"]:
+		return _failure("invalid_guard")
+	if not _check(ticket["actor"])["can_act"]:
+		return _failure("actor_cannot_defend")
+	var actor: Dictionary = ticket["actor"]
+	_guards[actor["side"]][actor["id"]] = value["value"]
+	_draw_attacks[actor["side"]][actor["id"]] = true
+	return {"ok": true, "guard": value["value"], "draw_attacks": true}
 
 
 # {
@@ -1024,11 +1108,12 @@ func _end_round(phase: String) -> void:
 	_phase = phase
 	if _speeds != null:
 		_speeds.elapse_round()
-	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御を解除し、次ターンペナルティを1ターンだけ昇格します。
+	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御と標的集中を解除し、次ターンペナルティを1ターンだけ昇格します。
 	for side in Order.SIDES:
 		for id: String in _guards[side]:
 			_guards[side][id] = 1.0
 			_full_guards[side][id] = false
+			_draw_attacks[side][id] = false
 			var next_penalty: Dictionary = _next_turn_penalties[side][id]
 			_active_turn_penalties[side][id] = next_penalty.duplicate(true) if not next_penalty.is_empty() else {}
 			_next_turn_penalties[side][id] = {}

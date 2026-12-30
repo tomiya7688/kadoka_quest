@@ -16,7 +16,6 @@ const Inventory = preload("res://application/inventory.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const SkillMenu = preload("res://engine/battle_skill_menu.gd")
 const USABLE_ALL := [
-	"hide_in_shell",
 	"body_bash",
 	"roll",
 	"small_heal",
@@ -26,8 +25,10 @@ const USABLE_ALL := [
 	"metal_burst",
 	"possess",
 	"mana_drain",
+	"bad_mouth",
 	"focus",
 	"healy",
+	"become_wall",
 	"cheer",
 	"baishiru",
 	"spirit_recover",
@@ -39,7 +40,10 @@ const USABLE_ALL := [
 	"paralysis_needle",
 	"sleep_powder",
 	"poison_powder",
+	"poison_beam",
 	"scratch",
+	"release_toxin",
+	"hide_in_shell",
 ]
 const EXCLUDED := [
 	"attack",

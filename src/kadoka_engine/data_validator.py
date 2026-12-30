@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -206,12 +207,79 @@ class DataValidator:
                         self._issue("resistance.element_unknown", folder / "species.json", f"未知の耐性名です: {element}")
                     if str(value) not in resistance_values:
                         self._issue("resistance.value_unknown", folder / "species.json", f"未知の耐性段階です: {value}")
+            if "battle_dialogues" in definition:
+                self._validate_battle_dialogues(folder / "species.json", definition.get("battle_dialogues"))
             self._validate_stats(folder / "stats.json", documents["stats.json"], stat_ids)
             self._validate_learnset(folder / "skills.json", documents["skills.json"], skill_ids)
             self._validate_plus(folder / "plus.json", documents["plus.json"], skill_ids, stat_ids)
         if not species_ids:
             self._issue("species.none", species_root, "利用可能な種族定義がありません。")
         return species_ids
+
+    # {
+    #   責務: [_validate_battle_dialogues: 種族のbattle_dialogues定義の型・必須キー・条件値を検査する]
+    #   処理: [
+    #     1: Noneは未設定として検査を省略する
+    #     2: 配列型・各エントリの辞書型・text必須・when/priority/各条件キーの型を検査する
+    #   ]
+    #   引数: [
+    #     self: 処理対象インスタンス
+    #     path: 種族定義JSONパス（Path）
+    #     value: battle_dialoguesの値（Any）
+    #   ]
+    #   戻り値: [result: なし（None）。問題はissuesへ記録する]
+    # }
+    def _validate_battle_dialogues(self, path: Path, value: Any) -> None:
+        if value is None:
+            return
+        if not isinstance(value, list):
+            self._issue("species.battle_dialogues_invalid", path, "battle_dialogues は配列にしてください。")
+            return
+        string_keys = ("event", "skill_id", "element", "species_id")
+        numeric_keys = ("min_damage", "max_damage", "min_damage_ratio", "max_hp_ratio")
+        for index, entry in enumerate(value):
+            if not isinstance(entry, dict):
+                self._issue("species.battle_dialogue_entry_invalid", path, f"battle_dialogues[{index}] はオブジェクトにしてください。")
+                continue
+            text = entry.get("text")
+            if not isinstance(text, str) or not text.strip():
+                self._issue("species.battle_dialogue_text_invalid", path, f"battle_dialogues[{index}] の text は空でない文字列にしてください。")
+            when = entry.get("when")
+            if "when" in entry and when is not None and not isinstance(when, dict):
+                self._issue("species.battle_dialogue_when_invalid", path, f"battle_dialogues[{index}] の when はオブジェクトにしてください。")
+            priority = entry.get("priority")
+            if "priority" in entry and priority is not None:
+                if isinstance(priority, bool) or not isinstance(priority, (int, float)) or not math.isfinite(float(priority)):
+                    self._issue("species.battle_dialogue_priority_invalid", path, f"battle_dialogues[{index}] の priority は数値にしてください。")
+            # 直下とwhen内の条件キーを統合して型を検証する
+            conditions: dict[str, Any] = {}
+            for key in string_keys + numeric_keys:
+                if key in entry and entry[key] is not None:
+                    conditions[key] = entry[key]
+            if isinstance(when, dict):
+                for key in string_keys + numeric_keys:
+                    if key in when and when[key] is not None:
+                        conditions[key] = when[key]
+            for key in string_keys:
+                if key in conditions and (not isinstance(conditions[key], str) or not conditions[key].strip()):
+                    self._issue(
+                        "species.battle_dialogue_condition_invalid",
+                        path,
+                        f"battle_dialogues[{index}] の {key} は空でない文字列にしてください。",
+                    )
+            for key in numeric_keys:
+                if key in conditions:
+                    cond_value = conditions[key]
+                    if (
+                        isinstance(cond_value, bool)
+                        or not isinstance(cond_value, (int, float))
+                        or not math.isfinite(float(cond_value))
+                    ):
+                        self._issue(
+                            "species.battle_dialogue_condition_invalid",
+                            path,
+                            f"battle_dialogues[{index}] の {key} は有限の数値にしてください。",
+                        )
 
     # {
     #   責務: [_validate_stats: 能力値を妥当性を検査する]
@@ -341,6 +409,13 @@ class DataValidator:
                 self._issue("skill.element_unknown", path, f"{skill_id} の属性が不正です: {element}")
             if not isinstance(skill.get("mp_cost"), (int, float)) or float(skill.get("mp_cost", -1)) < 0:
                 self._issue("skill.mp_invalid", path, f"{skill_id} のMP消費は0以上の数値にしてください。")
+            duration_mode = skill.get("duration_mode")
+            if duration_mode is not None and duration_mode != "next_turn":
+                self._issue(
+                    "skill.duration_mode_unknown",
+                    path,
+                    f"{skill_id} の duration_mode が不正です: {duration_mode}",
+                )
 
     # {
     #   責務: [_validate_equipment: 装備を妥当性を検査する]

@@ -1,9 +1,10 @@
 # {
-#   責務: [status_skill_action: 最新の予約・習得・MP・敵対象を検証し、状態だけを付ける特技を単一予約で一度だけ実行します]
+#   責務: [status_skill_action: 最新の予約・習得・MP・対象を検証し、状態だけを付ける特技（単体敵または全体）を単一予約で一度だけ実行します]
 #   フィールド: [
 #     _session: MP消費・状態の付与・行動予約を所有する戦闘Session（RefCounted）
 #     _context: 開始時の習得・許可装備・定義を保持する独立辞書（Dictionary）
 #     _resistances: 陣営と個体idごとの状態耐性（Dictionary）
+#     _element_resistances: 陣営と個体idごとの属性耐性フォールバック（Dictionary）
 #   ]
 # }
 extends RefCounted
@@ -16,6 +17,7 @@ const Order = preload("res://engine/turn_order.gd")
 var _session: RefCounted
 var _context: Dictionary = {}
 var _resistances: Dictionary = {}
+var _element_resistances: Dictionary = {}
 
 
 # {
@@ -51,24 +53,29 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 	if checked["snapshots"] != current["teams"]:
 		return _reject("status_skill_context_mismatch")
 	var resistances := {"allies": {}, "enemies": {}}
+	var element_resistances := {"allies": {}, "enemies": {}}
 	for side: String in Order.SIDES:
 		for member: Dictionary in teams[side]:
 			var traits := Resistance.validate(member.get("status_resistances"))
 			if not traits["ok"]:
 				return traits
-			resistances[side][member["snapshot"]["identity"]["id"]] = traits["status_resistances"]
+			var member_id: String = member["snapshot"]["identity"]["id"]
+			resistances[side][member_id] = traits["status_resistances"]
+			var raw_elem: Variant = member.get("resistances", {})
+			element_resistances[side][member_id] = raw_elem.duplicate() if raw_elem is Dictionary else {}
 	_context = checked["context"]
 	_resistances = resistances
+	_element_resistances = element_resistances
 	return {"ok": true, "scope": "explicit_status_skill_only"}
 
 
 # {
-#   責務: [resolve: 単一予約を取得し、MP消費・状態の付与判定・完了を同期実行します]
+#   責務: [resolve: 単一予約を取得し、MP消費・状態の付与判定（単体敵または全体）・完了を同期実行します]
 #   処理: [
-#     1: 予約取得前に要求・習得・MP・敵対象を検証し、行動不能ならSessionへ取消を委譲します
-#     2: MPを払い、最新の状態一覧と耐性で付与を判定して予約を完了します
+#     1: 予約取得前に要求・習得・MP・対象を検証し、行動不能ならSessionへ取消を委譲します
+#     2: MPを払い、target=allなら生存全員（使用者含む）へ個別耐性で付与を判定し、単体なら指定敵へ判定して予約を完了します
 #   ]
-#   引数: [request: ticket・敵target・skill_id・status_rollを持つ要求（Variant）]
+#   引数: [request: ticket・skill_id・status_roll、および単体時は敵targetを持つ要求（Variant）]
 #   戻り値: [result: 実消費MP・付与結果とSession、行動取消、または理由付き拒否（Dictionary）]
 # }
 func resolve(request: Variant) -> Dictionary:
@@ -83,6 +90,35 @@ func resolve(request: Variant) -> Dictionary:
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], checked["mp_cost"])
 	if not paid["ok"]:
 		return _reject("action_payment_failed")
+	if checked.get("target_mode", "enemy") == "all":
+		var entries: Array = []
+		for entry: Dictionary in checked["targets"]:
+			entries.append(
+				{
+					"target": entry["target"],
+					"request": {
+						"effect": checked["effect"],
+						"resistance_level": entry["resistance"],
+						"roll": request["status_roll"]
+					}
+				}
+			)
+		var applied_all: Dictionary = _session.apply_status_applications(request["ticket"], entries)
+		if not applied_all["ok"]:
+			return _reject("action_status_failed")
+		var finished_all: Dictionary = _session.finish(request["ticket"])
+		if not finished_all["ok"]:
+			return _reject("action_finish_failed")
+		return {
+			"ok": true,
+			"executed": true,
+			"scope": "explicit_status_skill_only",
+			"target_mode": "all",
+			"ticket": request["ticket"].duplicate(true),
+			"targets": applied_all["targets"],
+			"spent_mp": paid["spent"],
+			"session": finished_all["session"]
+		}
 	var applied: Dictionary = _session.apply_status_application(
 		request["ticket"],
 		request["target"],
@@ -151,17 +187,20 @@ func select_skill(actor: Dictionary, skill_id: Variant) -> Dictionary:
 
 
 # {
-#   責務: [_validate: 資源と予約を消費せず、要求・習得・MP・敵対象を検証します]
-#   処理: [1: 要求形式・予約・習得を確認し、行動不能は取消候補にします 2: 最新MPと相手の生存を確認します]
-#   引数: [request: ticket・target・skill_id・status_rollの要求（Variant）]
-#   戻り値: [result: mp_cost・effect・resistance、行動取消候補、または理由付き拒否（Dictionary）]
+#   責務: [_validate: 資源と予約を消費せず、要求・習得・MP・対象（単体敵または生存全体）を検証します]
+#   処理: [
+#     1: 要求形式・判定値・予約・習得を確認し、行動不能は取消候補にします
+#     2: target=allなら全生存個体（使用者含む）の耐性を収集し、単体なら敵対象を確認してMP不足を検査します
+#   ]
+#   引数: [request: ticket・skill_id・status_roll、および単体時はtargetを持つ要求（Variant）]
+#   戻り値: [result: mp_cost・effect・target_mode・resistanceまたはtargets、行動取消候補、または理由付き拒否（Dictionary）]
 # }
 func _validate(request: Variant) -> Dictionary:
 	if _context.is_empty():
 		return _reject("not_initialized")
-	if not request is Dictionary or request.size() != 4:
+	if not request is Dictionary:
 		return _reject("invalid_status_skill_request")
-	for field in ["ticket", "target", "skill_id", "status_roll"]:
+	for field in ["ticket", "skill_id", "status_roll"]:
 		if not request.has(field):
 			return _reject("invalid_status_skill_request")
 	var roll: Variant = request["status_roll"]
@@ -174,6 +213,34 @@ func _validate(request: Variant) -> Dictionary:
 	var selected := select_skill(actor, request["skill_id"])
 	if not selected["ok"]:
 		return selected
+	var skill: Dictionary = selected["skill"]
+	var target_mode := str(skill.get("target", "enemy"))
+	if target_mode == "all":
+		if request.size() != 3:
+			return _reject("invalid_status_skill_request")
+		# 行動不能はMP不足に置き換えず、claimの取消規則へ渡します。
+		if not inspected["eligibility"]["can_act"]:
+			return {"ok": true}
+		if int(_member(actor).get("mp", 0)) < int(skill["mp_cost"]):
+			return _reject("insufficient_mp")
+		var all_targets: Array = []
+		var teams: Dictionary = _session.snapshot()["teams"]
+		for side: String in Order.SIDES:
+			for member: Dictionary in teams[side]:
+				if member["alive"] and not member["fled"]:
+					var key := {"side": side, "id": member["identity"]["id"]}
+					all_targets.append({"target": key, "resistance": _resistance(key, skill["status_effect"])})
+		if all_targets.is_empty():
+			return _reject("target_not_alive")
+		return {
+			"ok": true,
+			"target_mode": "all",
+			"mp_cost": int(skill["mp_cost"]),
+			"effect": skill["status_effect"],
+			"targets": all_targets
+		}
+	if request.size() != 4 or not request.has("target"):
+		return _reject("invalid_status_skill_request")
 	# 行動不能はMP不足に置き換えず、claimの取消規則へ渡します。
 	if not inspected["eligibility"]["can_act"]:
 		return {"ok": true}
@@ -185,11 +252,11 @@ func _validate(request: Variant) -> Dictionary:
 		return _reject("actor_missing")
 	if not victim["alive"] or victim["fled"]:
 		return _reject("target_not_alive")
-	var skill: Dictionary = selected["skill"]
 	if int(_member(actor).get("mp", 0)) < int(skill["mp_cost"]):
 		return _reject("insufficient_mp")
 	return {
 		"ok": true,
+		"target_mode": "enemy",
 		"mp_cost": int(skill["mp_cost"]),
 		"effect": skill["status_effect"],
 		"resistance": _resistance(target, skill["status_effect"])
@@ -198,7 +265,7 @@ func _validate(request: Variant) -> Dictionary:
 
 # {
 #   責務: [_resistance: 相手の、付ける状態への耐性名を返します]
-#   処理: [1: 正規化した状態IDで耐性を引き、指定がなければnormalにします]
+#   処理: [1: 正規化した状態IDでstatus_resistancesを引き、無ければresistances、それも無ければnormalにします]
 #   引数: [
 #     target: 相手のside/id（Dictionary）
 #     effect: 付ける状態の定義（Dictionary）
@@ -207,7 +274,13 @@ func _validate(request: Variant) -> Dictionary:
 # }
 func _resistance(target: Dictionary, effect: Dictionary) -> String:
 	var id := Effects.normalized_id(effect.get("id", ""))
-	return _resistances.get(target["side"], {}).get(target["id"], {}).get(id, "normal")
+	var status_map: Dictionary = _resistances.get(target["side"], {}).get(target["id"], {})
+	if status_map.has(id):
+		return str(status_map[id])
+	var elem_map: Dictionary = _element_resistances.get(target["side"], {}).get(target["id"], {})
+	if elem_map.has(id):
+		return str(elem_map[id])
+	return "normal"
 
 
 # {

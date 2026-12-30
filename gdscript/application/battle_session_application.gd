@@ -11,12 +11,15 @@
 #     _breath: 戦闘状態へ敵全体ブレス系スキルの結果を反映するbreath_skill_action.gdの行動処理（RefCounted）
 #     _self_magic: 敵への魔法効果と術者のHP代償を反映する、自傷専用設定のmagic_skill_action.gd（RefCounted）
 #     _drain_magic: 敵HP効果・敵MP喪失・術者MP回復を反映する、吸MP専用設定のmagic_skill_action.gd（RefCounted）
+#     _mp_damage: 戦闘状態へHPダメージや吸収を伴わない単体MP妨害を反映するmp_damage_skill_action.gdの行動処理（RefCounted）
 #     _heal: 生存する味方1体のHP回復と術者MP消費を同じSessionへ反映するheal_skill_action.gd（RefCounted）
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
+#     _status_magic: 状態付き開始時だけ設定し、付与付き単体魔法の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
 #     _hide_in_shell: 全ての開始方法で構築する、完全防御スキルの実行を委譲する行動処理（RefCounted）
+#     _draw_attacks: 全ての開始方法で構築する、標的集中防御スキルの実行を委譲する行動処理（RefCounted）
 #     _status_skill: 状態付き開始時だけ構築する、状態だけを付ける特技の行動処理（RefCounted）
 #     _status_turn: 状態付き開始時だけ構築する、ねむりとまひで休む番の行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
@@ -36,11 +39,14 @@ const Defend = preload("res://engine/basic_defend_action.gd")
 const Physical = preload("res://engine/physical_skill_action.gd")
 const Magic = preload("res://engine/magic_skill_action.gd")
 const Breath = preload("res://engine/breath_skill_action.gd")
+const MpDamage = preload("res://engine/mp_damage_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
+const StatusMagic = preload("res://engine/status_magic_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const AttackBoost = preload("res://engine/attack_boost_action.gd")
 const HideInShell = preload("res://engine/hide_in_shell_action.gd")
+const DrawAttacks = preload("res://engine/draw_attacks_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
 const Scout = preload("res://engine/scout_action.gd")
@@ -57,12 +63,15 @@ var _magic: RefCounted
 var _breath: RefCounted
 var _self_magic: RefCounted
 var _drain_magic: RefCounted
+var _mp_damage: RefCounted
 var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _attack_boost: RefCounted
 var _hide_in_shell: RefCounted
+var _draw_attacks: RefCounted
 var _status_physical: RefCounted
+var _status_magic: RefCounted
 var _status_skill: RefCounted
 var _status_turn: RefCounted
 var _party_item: RefCounted
@@ -230,6 +239,11 @@ func _start(
 	var drain_magical: Dictionary = drain_magic.start(prepared["teams"], skills["value"])
 	if not drain_magical["ok"]:
 		return drain_magical
+	# MP妨害専用区分も同じ候補Sessionへ接続し、対象MP減少だけを担当行動へ任せます。
+	var mp_damage = MpDamage.new(candidate)
+	var mp_damaged: Dictionary = mp_damage.start(prepared["teams"], skills["value"])
+	if not mp_damaged["ok"]:
+		return mp_damaged
 	# 回復も同じ候補Sessionへ委譲し、呼び出し層でHP/MPを計算・更新しません。
 	var heal = Heal.new(candidate)
 	var healing: Dictionary = heal.start(prepared["teams"], skills["value"])
@@ -245,8 +259,14 @@ func _start(
 	var hiding: Dictionary = hide_in_shell.start(prepared["teams"], skills["value"])
 	if not hiding["ok"]:
 		return hiding
+	# 標的集中防御も状態や速度を使わないため、どの開始方法でも構築します。
+	var draw_attacks = DrawAttacks.new(candidate)
+	var drawing: Dictionary = draw_attacks.start(prepared["teams"], skills["value"])
+	if not drawing["ok"]:
+		return drawing
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
+	var status_magic: RefCounted
 	var speed_skill: RefCounted
 	var status_skill: RefCounted
 	var status_turn: RefCounted
@@ -261,6 +281,11 @@ func _start(
 		var status_checked: Dictionary = status_physical.start(prepared["teams"], skills["value"], initial_statuses)
 		if not status_checked["ok"]:
 			return status_checked
+		# 付与付き単体魔法も、同じ候補Sessionと状態所有者を使う専用行動へ委譲します。
+		status_magic = StatusMagic.new(candidate)
+		var status_magic_checked: Dictionary = status_magic.start(prepared["teams"], skills["value"])
+		if not status_magic_checked["ok"]:
+			return status_magic_checked
 		# 速度強化は速度所有者を持つ状態付き開始だけで構築し、MP消費・対象選択・付与は担当行動へ任せます。
 		speed_skill = SpeedSkill.new(candidate)
 		var speed_checked: Dictionary = speed_skill.start(prepared["teams"], skills["value"])
@@ -283,12 +308,15 @@ func _start(
 	_breath = breath
 	_self_magic = self_magic
 	_drain_magic = drain_magic
+	_mp_damage = mp_damage
 	_heal = heal
 	_cure_heal = cure_heal
 	_status_physical = status_physical
+	_status_magic = status_magic
 	_speed_skill = speed_skill
 	_attack_boost = attack_boost
 	_hide_in_shell = hide_in_shell
+	_draw_attacks = draw_attacks
 	_status_skill = status_skill
 	_status_turn = status_turn
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
@@ -338,6 +366,7 @@ func preview_damage(
 		"physical": _physical,
 		"status_physical": _status_physical,
 		"magic": _magic,
+		"status_magic": _status_magic,
 		"self_damage_magic": _self_magic,
 	}
 	var owner: Variant = owners.get(route)
@@ -349,12 +378,16 @@ func preview_damage(
 		request["critical_roll"] = roll_value
 	if route == "status_physical":
 		request["status_roll"] = roll_value
+	if route == "status_magic":
+		request["status_roll"] = roll_value
 	var checked: Dictionary = owner.preview(request)
 	if not checked["ok"] or not checked.has("numbers"):
 		return {"ok": false, "reason": str(checked.get("reason", "not_computable"))}
 	var numbers: Dictionary = checked["numbers"]
 	if route == "status_physical":
 		numbers = numbers["physical"]
+	elif route == "status_magic":
+		numbers = numbers["magic"]
 	return {"ok": true, "damage": int(numbers["damage"])}
 
 
@@ -479,15 +512,18 @@ func battle_skills(key: Dictionary) -> Array:
 	var owners := {
 		"physical": _physical,
 		"magic": _magic,
+		"status_magic": _status_magic,
 		"breath": _breath,
 		"self_damage_magic": _self_magic,
 		"drain_mp": _drain_magic,
+		"mp_damage": _mp_damage,
 		"heal": _heal,
 		"cure_heal": _cure_heal,
 		"status_physical": _status_physical,
 		"speed": _speed_skill,
 		"attack_boost": _attack_boost,
 		"hide_in_shell": _hide_in_shell,
+		"draw_attacks": _draw_attacks,
 		"status": _status_skill,
 	}
 	var entries: Array = []
@@ -707,6 +743,16 @@ func resolve_magic_skill(request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [resolve_status_magic_skill: 明示された付与付き単体魔法の検証・MP消費・HP効果・状態付与を専用行動処理へ委譲します]
+#   処理: [1: 初期化済みのstatus_magic_skill_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticket・敵target・skill_id・varianceと任意status_rollを持つ要求（Variant）]
+#   戻り値: [result: 付与付き単体魔法の適用結果または未初期化の拒否（Dictionary）]
+# }
+func resolve_status_magic_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _status_magic == null else _status_magic.resolve(request)
+
+
+# {
 #   責務: [resolve_breath_skill: 明示された敵全体ブレス系スキルの検証・MP消費・各対象HP変化をブレス行動処理へ委譲します]
 #   処理: [1: 初期化済みのbreath_skill_action.gdへ要求を渡し、未初期化なら拒否します]
 #   引数: [request: ticket・skill_id・varianceの3キーを持つ要求（Variant）]
@@ -737,6 +783,16 @@ func resolve_self_damage_magic_skill(request: Variant) -> Dictionary:
 func resolve_drain_mp_skill(request: Variant) -> Dictionary:
 	# 呼び出し層はMP移転や最大MPの制限を重複実装せず、資源を所有する戦闘処理へ委譲します。
 	return {"ok": false, "reason": "not_initialized"} if _drain_magic == null else _drain_magic.resolve(request)
+
+
+# {
+#   責務: [resolve_mp_damage_skill: 単体MP妨害の予約・習得・資源の検証と対象MP更新を、MP妨害行動処理へ委譲します]
+#   処理: [1: mp_damage_skill_action.gdへ要求を渡し、未初期化なら資源を変更せず拒否します]
+#   引数: [request: ticket・敵target・skill_idの3キーを持つMP妨害要求（Variant）]
+#   戻り値: [result: 実消費MP・対象MP減少量とSession、または理由付き拒否（Dictionary）]
+# }
+func resolve_mp_damage_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _mp_damage == null else _mp_damage.resolve(request)
 
 
 # {
@@ -799,6 +855,36 @@ func full_guard(key: Variant) -> Dictionary:
 # }
 func turn_penalty(key: Variant) -> Dictionary:
 	return _session.turn_penalty(key)
+
+
+# {
+#   責務: [resolve_draw_attacks_skill: 標的集中防御スキルの検証・MP消費・引きつけ設定を担当行動へ委譲します]
+#   処理: [1: 初期化済みのdraw_attacks_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketとskill_idだけを持つ要求（Variant）]
+#   戻り値: [result: 実行結果/spent_mp/applied_guard/session、または理由付き拒否（Dictionary）]
+# }
+func resolve_draw_attacks_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _draw_attacks == null else _draw_attacks.resolve(request)
+
+
+# {
+#   責務: [draw_attacks: 指定参加者の標的集中状態をSessionから読み取ります]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [key: 対象のside/id（Variant）]
+#   戻り値: [result: ok=true/draw_attacks、または拒否理由（Dictionary）]
+# }
+func draw_attacks(key: Variant) -> Dictionary:
+	return _session.draw_attacks(key)
+
+
+# {
+#   責務: [draw_attacks_target: 指定陣営で単体攻撃を引きつけている生存個体のkeyをSessionから取得します]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [side: alliesまたはenemies（String）]
+#   戻り値: [result: 対象のside/id辞書、または空辞書（Dictionary）]
+# }
+func draw_attacks_target(side: String) -> Dictionary:
+	return _session.draw_attacks_target(side)
 
 
 # {

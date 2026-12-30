@@ -566,6 +566,10 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		"magic":
 			request["variance"] = _variance()
 			return _session.resolve_magic_skill(request)
+		"status_magic":
+			request["variance"] = _variance()
+			request["status_roll"] = _chance_roll()
+			return _session.resolve_status_magic_skill(request)
 		"breath":
 			request["variance"] = _variance()
 			return _session.resolve_breath_skill(request)
@@ -575,6 +579,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		"drain_mp":
 			request["variance"] = _variance()
 			return _session.resolve_drain_mp_skill(request)
+		"mp_damage":
+			return _session.resolve_mp_damage_skill(request)
 		"heal":
 			return _session.resolve_heal_skill(request)
 		"cure_heal":
@@ -584,6 +590,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 			return _session.resolve_attack_boost_skill(request)
 		"hide_in_shell":
 			return _session.resolve_hide_in_shell_skill(request)
+		"draw_attacks":
+			return _session.resolve_draw_attacks_skill(request)
 		"speed":
 			var duration: Dictionary = entry["duration"]
 			if duration["mode"] == "range":
@@ -642,6 +650,17 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		return "".join(parts)
 	if entry["route"] == "hide_in_shell":
 		return "このターン、ダメージを受けない。"
+	if entry["route"] == "status" and entry["target"] == "all":
+		var status_parts: Array = []
+		for item: Dictionary in result.get("targets", []):
+			var st_target: Dictionary = item["target"]
+			var st_name := _name_of(_member(before, st_target["side"], st_target["id"]))
+			var st_result: Dictionary = item["applied_status"]
+			if st_result.get("applied", false):
+				status_parts.append("%sは%sになった。" % [st_name, st_result["applied_name"]])
+			else:
+				status_parts.append("%sには効かなかった。" % st_name)
+		return "".join(status_parts)
 	var target: Dictionary = result["target"]
 	var target_name := _name_of(_member(before, target["side"], target["id"]))
 	if entry["route"] == "speed":
@@ -653,6 +672,8 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		if float(result["multiplier"]) <= float(result["previous_multiplier"]):
 			return "これ以上強くならなかった。"
 		return "%sの次の攻撃が強くなった。" % target_name
+	if entry["route"] == "draw_attacks":
+		return "壁になって攻撃を引きつけた。"
 	if entry["target"] == "ally":
 		var healed := int(result["healed"])
 		var text := "%sのHPが%d回復した。" % [target_name, healed]
@@ -662,6 +683,11 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			var cure: Dictionary = result["cure"]
 			text += "%sが治った。" % cure["cured_name"] if cure["cured"] else "状態は治らなかった。"
 		return text
+	if entry["route"] == "mp_damage":
+		var mp_loss := int(result["mp_loss"])
+		if mp_loss > 0:
+			return "%sのMPを%d減らした。" % [target_name, mp_loss]
+		return "%sには効かなかった。" % target_name
 	if entry["route"] == "status":
 		var status: Dictionary = result["applied_status"]
 		if status.get("applied", false):
@@ -673,6 +699,15 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 		if applied.get("applied", false):
 			return "%s%sは%sになった。" % [dealt, target_name, applied["applied_name"]]
 		return dealt + "状態は変わらなかった。"
+	if entry["route"] == "status_magic":
+		var magic_numbers: Dictionary = result["numbers"]["magic"]
+		if magic_numbers.get("resistance_kind", "") == "absorb":
+			return "%sは吸収し、HPが%d回復した。" % [target_name, int(magic_numbers["healed"])]
+		var magic_dealt := _damage_text(target_name, int(result["dealt"]))
+		var magic_applied: Dictionary = result["applied_status"]
+		if magic_applied.get("applied", false):
+			return "%s%sは%sになった。" % [magic_dealt, target_name, magic_applied["applied_name"]]
+		return magic_dealt + "状態は変わらなかった。"
 	var numbers: Dictionary = result["numbers"]
 	if numbers.get("resistance_kind", "") == "absorb":
 		var absorbed := "%sは吸収し、HPが%d回復した。" % [target_name, int(numbers["healed"])]
@@ -1207,6 +1242,10 @@ func _reason_of(result: Dictionary) -> String:
 # }
 func _first_opponent(state: Dictionary, side: String) -> Dictionary:
 	var other := "enemies" if side == "allies" else "allies"
+	if _session != null:
+		var wall: Dictionary = _session.draw_attacks_target(other)
+		if not wall.is_empty():
+			return wall
 	for member: Dictionary in state["teams"][other]:
 		if _standing(member):
 			return {"side": other, "id": member["identity"]["id"]}

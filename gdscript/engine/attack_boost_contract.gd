@@ -6,7 +6,7 @@ extends RefCounted
 
 const Numbers = preload("res://engine/stat_numbers.gd")
 const Selection = preload("res://engine/magic_skill_contract.gd")
-const DEFINITION_FIELDS := ["id", "display_name", "description", "kind", "attack_multiplier", "mp_cost", "target"]
+const DEFINITION_FIELDS := ["id", "display_name", "description", "kind", "attack_multiplier", "duration_mode", "mp_cost", "target"]
 
 
 # {
@@ -57,6 +57,7 @@ static func quote_buff(definition: Variant, request: Variant) -> Dictionary:
 		"scope": "attack_boost_quote",
 		"skill_id": skill["id"],
 		"multiplier": skill["attack_multiplier"],
+		"duration_mode": skill.get("duration_mode", ""),
 		"target_policy": validated["target_policy"],
 		"mp_cost": skill["mp_cost"],
 		"remaining_mp": current_mp["value"] - skill["mp_cost"]
@@ -88,6 +89,11 @@ static func validate_definition(definition: Variant) -> Dictionary:
 		return _reject("unsupported_attack_boost_skill")
 	if definition.has("target") and (not definition["target"] is String or definition["target"] != "self"):
 		return _reject("unsupported_attack_boost_target")
+	if (
+		definition.has("duration_mode")
+		and (not definition["duration_mode"] is String or definition["duration_mode"] != "next_turn")
+	):
+		return _reject("unsupported_attack_boost_duration_mode")
 	var multiplier := Numbers.float_value(definition.get("attack_multiplier"))
 	var cost := Numbers.integer_value(definition.get("mp_cost"))
 	if not multiplier["ok"] or multiplier["value"] <= 0 or not cost["ok"] or cost["value"] <= 0:
