@@ -758,6 +758,16 @@ class BattleDecisionExplanation
   describe(ai: dict[str, Any], skill: dict[str, Any], context_tags: Iterable[str]) -> str
 ```
 
+## kadoka_quest/core/battle_dialogue.py
+
+```text
+extract_conditions(entry: Mapping[str, Any]) -> dict[str, Any]
+matches_condition(entry: Mapping[str, Any], event: Mapping[str, Any]) -> bool
+evaluate_battle_dialogues(species_data: Mapping[str, Any] | None, event: Mapping[str, Any]) -> list[dict[str, Any]]
+select_battle_dialogue(species_data: Mapping[str, Any] | None, event: Mapping[str, Any]) -> dict[str, Any] | None
+validate_battle_dialogues_data(value: Any) -> list[dict[str, str]]
+```
+
 ## kadoka_quest/core/battle_inference.py
 
 ```text
