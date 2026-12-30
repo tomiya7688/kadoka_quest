@@ -1,6 +1,6 @@
 # Kadoka Quest agent router
 
-Read this file, the [developer rules index](docs/開発者向け/README.md), and the assigned Issue first. Read all three mandatory rules linked by that index. Do not read the whole repository up front.
+Read this file, the [developer rules index](docs/開発者向け/README.md), and the assigned Issue first; load detailed rules only when triggered. Do not read the whole repository up front.
 Use [Issue priority policy](docs/ワークフロー/Issue優先度方針.md): P0 is emergency-only; normal priority starts at P1.
 During active migration, prefer gdscript P1 units; read [migration units](docs/ワークフロー/GDScript移行実装単位.md) to skip locally implemented work.
 
@@ -12,7 +12,7 @@ During active migration, prefer gdscript P1 units; read [migration units](docs/�
 4. Search or use compact indexes before opening additional full files.
 5. Stop exploring once the required change, constraints, and validation are clear.
 
-`README.md`, `docs/FORMATS.md`, generated diagrams, and broad architecture docs are not default reading. Open them only when the route or task requires them. Generated/index files are navigation aids, never source-of-truth replacements.
+`README.md`, `docs/FORMATS.md`, generated diagrams, and broad architecture docs are not default reading; open them only when required. Generated/index files are navigation aids, not source-of-truth replacements.
 
 ## Co-development
 
@@ -47,7 +47,10 @@ For headless UI tests set `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, and 
 - `ui/` owns pygame rendering/input adaptation; renderers do not decide gameplay outcomes.
 - Player and Developer entry points stay separated. Developer tooling must not leak into the Player launcher/build.
 - Preserve direct JSON/editor-to-runtime formats. When a data contract changes, update `docs/FORMATS.md`.
-- Follow [coding/review standards](docs/開発者向け/コーディング規約.md), [responsibility boundaries](docs/開発者向け/CODING_RULES.md), and [declaration comments](docs/開発者向け/COMMENT_RULES.md). Their canonical text is separated from game specifications under `docs/開発者向け/`.
+- Conditional detailed rules (`docs/開発者向け/`, read only when triggered):
+  - Code change or review: [coding/review standards](docs/開発者向け/コーディング規約.md)
+  - Architecture/responsibility, UPD check, or hot-path change: [responsibility boundaries](docs/開発者向け/CODING_RULES.md)
+  - New/modified declaration comments: [declaration comments](docs/開発者向け/COMMENT_RULES.md)
 - Read optional local instructions through `docs/開発者向け/ローカル専用/README.md` when present; local overrides still control mandatory local reading. Never publish ignored local rule text. Clean clones do not require local-only files.
 - Validate all tracked declaration comments with `python tools/comment-check/script/check_comments.py`; stage only the current task's new files before this check.
 
@@ -59,9 +62,9 @@ For routing/layer or runtime-hot-path changes, run and extend the [runtime perfo
 
 ## Routing
 
-Use `docs/context/ROUTES.md` to choose the next files for battle, field, UI, ranch, simulation, save data, editors, build, architecture, context tooling, and CI tasks.
+Use `docs/context/ROUTES.md` to choose the files for each task area.
 
-For context-efficient implementation workflow details, read `docs/context/WORKFLOW.md` only when the task concerns process/tooling or the route calls for it.
+Read `docs/context/WORKFLOW.md` only when the task concerns process/tooling or the route calls for it.
 
 Useful compact helpers:
 
