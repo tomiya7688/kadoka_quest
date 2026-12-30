@@ -283,6 +283,18 @@
         "display_name": "出血",
         "chance": 0.15
       }
+    },
+    {
+      "id": "release_toxin",
+      "display_name": "毒素を出す",
+      "kind": "status",
+      "target": "all",
+      "mp_cost": 6,
+      "status_effect": {
+        "id": "poison",
+        "display_name": "毒",
+        "chance": 0.6
+      }
     }
   ]
 }

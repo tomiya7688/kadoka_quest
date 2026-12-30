@@ -100,7 +100,7 @@ static func _classify(document: Variant, skill_id: String) -> Dictionary:
 		"name": str(skill.get("display_name", skill_id)),
 		"mp_cost": int(skill["mp_cost"]),
 		"route": route,
-		"target": TARGETS[route],
+		"target": str(skill.get("target", TARGETS[route])) if route == "status" else TARGETS[route],
 	}
 	if route == "speed":
 		entry["duration"] = accepted[0]["checked"]["duration"].duplicate()

@@ -240,6 +240,7 @@ class StatusPhysicalTests(unittest.TestCase):
                 ("sleep_powder", "sleep"),
                 ("poison_powder", "poison"),
                 ("scratch", "bleeding"),
+                ("release_toxin", "poison"),
             },
         )
         canonical_cases = [{"operation": "prepare", "document": canonical, "skill_id": identifier}

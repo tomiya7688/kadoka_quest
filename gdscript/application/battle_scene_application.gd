@@ -638,6 +638,17 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			else:
 				parts.append(_damage_text(hit_name, int(hit_numbers["dealt"])))
 		return "".join(parts)
+	if entry["route"] == "status" and entry["target"] == "all":
+		var status_parts: Array = []
+		for item: Dictionary in result.get("targets", []):
+			var st_target: Dictionary = item["target"]
+			var st_name := _name_of(_member(before, st_target["side"], st_target["id"]))
+			var st_result: Dictionary = item["applied_status"]
+			if st_result.get("applied", false):
+				status_parts.append("%sは%sになった。" % [st_name, st_result["applied_name"]])
+			else:
+				status_parts.append("%sには効かなかった。" % st_name)
+		return "".join(status_parts)
 	var target: Dictionary = result["target"]
 	var target_name := _name_of(_member(before, target["side"], target["id"]))
 	if entry["route"] == "speed":
