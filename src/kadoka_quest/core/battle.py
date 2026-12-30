@@ -344,7 +344,7 @@ class BattleEngine:
         if not self._is_single_target_attack(skill):
             return intended
         wall = next(
-            (member for member in defenders if member.alive and member.draw_attacks),
+            (member for member in defenders if member.alive and bool(getattr(member, "draw_attacks", False))),
             None,
         )
         if wall is not None:

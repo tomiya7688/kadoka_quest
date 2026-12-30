@@ -137,9 +137,7 @@ func _check_redirects_single_target_and_expires() -> void:
 	var scene: Control = Scene.new()
 	root.add_child(scene)
 	var started: Dictionary = scene.start(
-		session,
-		func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack",
-		func() -> float: return 0.5
+		session, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return 0.5
 	)
 	_check(started["ok"], "戦闘画面を開始できる（単体集中）")
 	await process_frame
@@ -196,9 +194,7 @@ func _check_breath_hits_all_allies() -> void:
 	var scene: Control = Scene.new()
 	root.add_child(scene)
 	var started: Dictionary = scene.start(
-		session,
-		func(_state: Dictionary, _ticket: Dictionary) -> String: return "fire_breath",
-		func() -> float: return 0.5
+		session, func(_state: Dictionary, _ticket: Dictionary) -> String: return "fire_breath", func() -> float: return 0.5
 	)
 	_check(started["ok"], "戦闘画面を開始できる（全体攻撃）")
 	await process_frame
@@ -236,9 +232,7 @@ func _check_self_intended_target_normal() -> void:
 	var scene: Control = Scene.new()
 	root.add_child(scene)
 	var started: Dictionary = scene.start(
-		session,
-		func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack",
-		func() -> float: return 0.5
+		session, func(_state: Dictionary, _ticket: Dictionary) -> String: return "attack", func() -> float: return 0.5
 	)
 	_check(started["ok"], "戦闘画面を開始できる（本人対象）")
 	await process_frame
