@@ -4,13 +4,17 @@
 # }
 from __future__ import annotations
 
+from kadoka_quest.data.diagnostics import DataDiagnosticLog, classify_read_error
 from kadoka_quest.data.jsonio import read_json
 from kadoka_quest.data.repository import GameRepository
 
 
 # {
 #   責務: [FieldDataLoader: Load field maps and blocks and normalize a requested entry position.]
-#   フィールド: [repository: データ取得先]
+#   フィールド: [
+#     repository: データ取得先
+#     diagnostics: 欠損・破損を記録する診断ログ
+#   ]
 # }
 class FieldDataLoader:
     """Load field maps and blocks and normalize a requested entry position."""
@@ -21,11 +25,13 @@ class FieldDataLoader:
     #   引数: [
     #     self: 処理対象インスタンス
     #     repository: データ取得先（GameRepository）
+    #     diagnostics: 診断ログ（DataDiagnosticLog | None）
     #   ]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
-    def __init__(self, repository: GameRepository) -> None:
+    def __init__(self, repository: GameRepository, diagnostics: DataDiagnosticLog | None = None) -> None:
         self.repository = repository
+        self.diagnostics = diagnostics if diagnostics is not None else DataDiagnosticLog()
 
     # {
     #   責務: [blocks: フィールド・データ・loaderのブロック定義を求める]
@@ -53,8 +59,11 @@ class FieldDataLoader:
         }
 
     # {
-    #   責務: [_additional_events: フィールド・データ・loaderのadditional・イベント一覧を求める]
-    #   処理: [1: フィールド・データ・loaderのadditional・イベント一覧を求める]
+    #   責務: [_additional_events: 追加イベントJSONを読み込み、破損ファイルは診断ログへ記録する]
+    #   処理: [
+    #     1: maps/<map_id>/events/*.json を昇順で走査する
+    #     2: 読込失敗や構造不正は診断ログへ記録しつつ Player を止めずに継続する
+    #   ]
     #   引数: [
     #     self: 処理対象インスタンス
     #     map_id: マップ・識別子（str）
@@ -69,13 +78,25 @@ class FieldDataLoader:
         for path in sorted(root.glob("*.json")):
             try:
                 payload = read_json(path)
-            except (OSError, ValueError):
-                continue
-            if not isinstance(payload, dict):
+            except (OSError, ValueError, TypeError) as exc:
+                # 追加イベントJSON破損時は継続しつつ、具体的なパスと原因を診断へ残す
+                self.diagnostics.record(classify_read_error(exc), "field_events", path, str(exc))
                 continue
             embedded = payload.get("events")
+            if embedded is not None and not isinstance(embedded, list):
+                self.diagnostics.record("invalid", "field_events", path, "'events' field must be a list")
+                continue
             values = embedded if isinstance(embedded, list) else [payload]
-            events.extend(dict(event) for event in values if isinstance(event, dict) and event.get("id"))
+            for index, event in enumerate(values):
+                if not isinstance(event, dict) or not event.get("id"):
+                    self.diagnostics.record(
+                        "invalid",
+                        "field_events",
+                        path,
+                        f"event entry [{index}] must be an object with a non-empty 'id'",
+                    )
+                    continue
+                events.append(dict(event))
         return events
 
     # {

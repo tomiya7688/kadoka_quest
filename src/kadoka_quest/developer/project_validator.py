@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
+from kadoka_quest.data.diagnostics import DataDiagnosticLog
+from kadoka_quest.data.field_data import FieldDataLoader
 from kadoka_quest.data.jsonio import read_json
 from kadoka_quest.data.repository import GameRepository, STAT_KEYS
 from kadoka_quest.paths import ASSET_ROOT, DATA_ROOT
@@ -267,6 +269,15 @@ class ProjectValidator:
             target = str(entry.get("target_map", entry.get("map_id", "")))
             if target and target not in map_ids:
                 self._error(f"{location}/events[{index}]", f"unknown target map: {target}")
+
+        event_diagnostics = DataDiagnosticLog()
+        FieldDataLoader(self.repository, diagnostics=event_diagnostics)._additional_events(map_id)
+        for diag in event_diagnostics.entries:
+            try:
+                rel_path = str(Path(diag.path).relative_to(self.data_root))
+            except ValueError:
+                rel_path = diag.path
+            self._error(rel_path, f"{diag.kind}: {diag.reason}")
 
     # {
     #   責務: [_validate_species: 種族を妥当性を検査する]

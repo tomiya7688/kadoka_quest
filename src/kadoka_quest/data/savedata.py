@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 
+from kadoka_quest.data.diagnostics import DataDiagnosticLog, classify_read_error
 from kadoka_quest.data.jsonio import read_json, write_json
 from kadoka_quest.paths import SAVEDATA_ROOT
 
@@ -26,7 +27,10 @@ WINDOWS_RESERVED_NAMES = {
 
 # {
 #   責務: [SaveDataManager: Named, openly editable save folders under savedata/.]
-#   フィールド: [root: 基準ディレクトリ]
+#   フィールド: [
+#     root: 基準ディレクトリ
+#     diagnostics: 欠損・破損を記録する診断ログ
+#   ]
 # }
 class SaveDataManager:
     """Named, openly editable save folders under savedata/."""
@@ -37,12 +41,14 @@ class SaveDataManager:
     #   引数: [
     #     self: 処理対象インスタンス
     #     root: 基準ディレクトリ（Path | None）
+    #     diagnostics: 診断ログ（DataDiagnosticLog | None）
     #   ]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
-    def __init__(self, root: Path | None = None) -> None:
+    def __init__(self, root: Path | None = None, diagnostics: DataDiagnosticLog | None = None) -> None:
         self.root = Path(root or SAVEDATA_ROOT)
         self.root.mkdir(parents=True, exist_ok=True)
+        self.diagnostics = diagnostics if diagnostics is not None else DataDiagnosticLog()
 
     # {
     #   責務: [validate_name: 名前を妥当性を検査する]
@@ -90,17 +96,43 @@ class SaveDataManager:
         return sorted(path.name for path in self.root.iterdir() if path.is_dir() and (path / "state.json").is_file())
 
     # {
-    #   責務: [active_name: 保存・データ・managerのactive・名前を求める]
-    #   処理: [1: 保存・データ・managerのactive・名前を求める]
+    #   責務: [active_name: active.jsonの欠損と破損を区別して診断記録しつつ有効セーブ名を返す]
+    #   処理: [
+    #     1: active.json が未作成なら missing として記録してフォールバック名を返す
+    #     2: 読込失敗や active 項目不正なら invalid/io_error として記録してフォールバック名を返す
+    #     3: 正常に読めた場合は存在するセーブ名一覧に含まれる方を返す
+    #   ]
     #   引数: [self: 処理対象インスタンス]
-    #   戻り値: [result: 保存・データ・managerのactive・名前を求めるための結果（str）]
+    #   戻り値: [result: 有効セーブ名（str）]
     # }
     def active_name(self) -> str:
+        active_path = self.root / "active.json"
+        names = self.list_names()
+        fallback = names[0] if names else "default"
+        if not active_path.exists():
+            # 未設定の通常フォールバックは missing として破損と区別する
+            self.diagnostics.record("missing", "savedata", active_path, "active.json not found; using fallback")
+            return fallback
         try:
-            name = str(read_json(self.root / "active.json").get("active", "default"))
-            return name if name in self.list_names() else (self.list_names()[0] if self.list_names() else "default")
-        except (OSError, ValueError, KeyError):
-            return self.list_names()[0] if self.list_names() else "default"
+            payload = read_json(active_path)
+        except (OSError, ValueError, TypeError) as exc:
+            self.diagnostics.record(
+                classify_read_error(exc),
+                "savedata",
+                active_path,
+                f"invalid active.json ({exc}); using fallback",
+            )
+            return fallback
+        active_value = payload.get("active")
+        if not isinstance(active_value, str) or not active_value.strip():
+            self.diagnostics.record(
+                "invalid",
+                "savedata",
+                active_path,
+                "active.json missing valid 'active' name; using fallback",
+            )
+            return fallback
+        return active_value if active_value in names else fallback
 
     # {
     #   責務: [set_active: activeを設定する]
