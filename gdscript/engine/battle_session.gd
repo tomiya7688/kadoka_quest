@@ -321,10 +321,11 @@ func attack_multiplier(key: Dictionary) -> float:
 #     ticket: 現在の取得済み行動票（Variant）
 #     target: 生存する対象のside/id（Variant）
 #     multiplier: 正の有限な倍率（Variant）
+#     next_turn: 真なら次の自分の番の行動後に倍率を解除します（bool）
 #   ]
 #   戻り値: [result: 更新前後の倍率previous/multiplier、または何も変えない理由付き拒否（Dictionary）]
 # }
-func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Variant) -> Dictionary:
+func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Variant, next_turn := false) -> Dictionary:
 	var checked := _check_claimed_update_ticket(ticket)
 	if not checked["ok"]:
 		return checked
@@ -337,7 +338,7 @@ func apply_attack_multiplier(ticket: Variant, target: Variant, multiplier: Varia
 		return _failure("actor_cannot_apply_attack_boost")
 	if not (multiplier is int or multiplier is float) or not is_finite(float(multiplier)) or float(multiplier) <= 0:
 		return _failure("invalid_attack_multiplier")
-	return _attack_boosts.apply(_pending["ticket"], target, float(multiplier))
+	return _attack_boosts.apply(_pending["ticket"], target, float(multiplier), next_turn)
 
 
 # {
@@ -588,6 +589,8 @@ func finish(ticket: Variant) -> Dictionary:
 		return checked
 	if _pending["stage"] != "claimed":
 		return _failure("pending_not_claimed")
+	if _attack_boosts != null:
+		_attack_boosts.consume_if_expired_after_action(_pending["ticket"])
 	_pending.clear()
 	_cursor += 1
 	_update_phase()

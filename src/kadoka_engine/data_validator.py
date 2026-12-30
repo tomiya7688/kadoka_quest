@@ -341,6 +341,13 @@ class DataValidator:
                 self._issue("skill.element_unknown", path, f"{skill_id} の属性が不正です: {element}")
             if not isinstance(skill.get("mp_cost"), (int, float)) or float(skill.get("mp_cost", -1)) < 0:
                 self._issue("skill.mp_invalid", path, f"{skill_id} のMP消費は0以上の数値にしてください。")
+            duration_mode = skill.get("duration_mode")
+            if duration_mode is not None and duration_mode != "next_turn":
+                self._issue(
+                    "skill.duration_mode_unknown",
+                    path,
+                    f"{skill_id} の duration_mode が不正です: {duration_mode}",
+                )
 
     # {
     #   責務: [_validate_equipment: 装備を妥当性を検査する]
