@@ -35,12 +35,22 @@ jobs:
             requirements.txt
             requirements-build.txt
             tools/format/requirements.txt
+            tools/python-trust/requirements.lock
+
+      - name: Install and verify pinned Python trust toolchain
+        run: |
+          python -I -m pip --isolated install --force-reinstall --require-hashes --only-binary=:all: -r tools/python-trust/requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -I tools/python-trust/script/check_toolchain.py
 
       - name: Install dependencies
         run: |
           python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # tests/test_format_changed.pyはCIでは実formatterを必須にするため、Ruffとgdformatも導入します。
           python -m pip install pytest -r tools/format/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -I tools/python-trust/script/check_toolchain.py
 
       - name: Run source tests
         env:
