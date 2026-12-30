@@ -113,6 +113,14 @@
       "mp_cost": 8
     },
     {
+      "id": "bad_mouth",
+      "display_name": "わるぐち",
+      "kind": "mp_damage",
+      "mp_power": 0.08,
+      "element": "mental",
+      "mp_cost": 3
+    },
+    {
       "id": "pick_up_maru",
       "display_name": "変なものを拾う",
       "kind": "field",
@@ -175,6 +183,14 @@
       "kind": "defend",
       "damage_multiplier": 0.75,
       "protect_ally": true,
+      "mp_cost": 3
+    },
+    {
+      "id": "become_wall",
+      "display_name": "壁になる",
+      "kind": "defend",
+      "damage_multiplier": 1.0,
+      "draw_attacks": true,
       "mp_cost": 3
     },
     {
@@ -297,6 +313,30 @@
         "display_name": "出血",
         "chance": 0.15
       }
+    },
+    {
+      "id": "release_toxin",
+      "display_name": "毒素を出す",
+      "kind": "status",
+      "target": "all",
+      "mp_cost": 6,
+      "status_effect": {
+        "id": "poison",
+        "display_name": "毒",
+        "chance": 0.6
+      }
+    },
+    {
+      "id": "hide_in_shell",
+      "display_name": "殻にこもる",
+      "kind": "defend",
+      "damage_multiplier": 0.0,
+      "full_guard": true,
+      "next_turn_penalty": {
+        "attack_multiplier": 0.75,
+        "speed_multiplier": 0.75
+      },
+      "mp_cost": 4
     }
   ]
 }

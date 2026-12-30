@@ -41,6 +41,8 @@
 #     marker_textures: 目印の絵の名前と画像の辞書。読めなければ空（Dictionary）
 #     object_definitions: 起動時に検査した置物の定義。読めなければ空（Dictionary）
 #     field_markers: 今のマップの目印の配列。マップを開いた時と道具を受け取った後にだけ作り直します（Array）
+#     farming_crops: 正規化した栽培作物の定義辞書（Dictionary）
+#     farming_plots: セーブと連動する花壇・畑の区画状態辞書（Dictionary）
 #   ]
 # }
 extends Control
@@ -99,6 +101,7 @@ const DropTable = preload("res://engine/drop_table.gd")
 const MarkerRepository = preload("res://data/marker_repository.gd")
 const ObjectRepository = preload("res://data/object_repository.gd")
 const FieldMarker = preload("res://engine/field_marker.gd")
+const FarmingContract = preload("res://engine/farming_contract.gd")
 const BATTLE_SCENE := "res://scenes/battle.tscn"
 signal password_finished(result: Dictionary)
 
@@ -146,6 +149,8 @@ var field_markers: Array = []
 var object_definitions: Dictionary = {}
 # 会話の選択肢で「渡す」を待っている頼みごと。event・claim_key・request（parseの結果）を持ち、一度の選択で必ず消します。
 var pending_request: Dictionary = {}
+var farming_crops: Dictionary = {}
+var farming_plots: Dictionary = {}
 
 
 # {
@@ -167,6 +172,13 @@ func _ready() -> void:
 	object_definitions = object_repository.load_definitions()
 	for message: String in object_repository.errors:
 		push_warning(message)
+	# 栽培作物定義は起動時に1回だけ読み込み、使えない定義があれば警告を出します。
+	var crop_result: Dictionary = repository.load_crops()
+	if crop_result.get("ok", false):
+		var parsed_crops: Dictionary = FarmingContract.parse_crops(crop_result["value"])
+		farming_crops = parsed_crops["crops"]
+		for warning: String in parsed_crops["warnings"]:
+			push_warning(warning)
 	_create_ui()
 	roster_view.set_item_names(_item_names())
 	# ステータス画面の「次のLvまで」に使う設定を渡します。読めなければ表示しません。
@@ -418,7 +430,7 @@ func _setup_persistence() -> void:
 func save_current_position() -> bool:
 	if password_session.active or persistence == null or session.world.is_empty():
 		return false
-	var result: Dictionary = persistence.save_position(session)
+	var result: Dictionary = persistence.save_position(session, farming_plots)
 	status.text = "保存しました: " + profile_name if result["ok"] else "保存失敗: " + str(result["message"])
 	if result["ok"]:
 		# 探索位置が保存できた時だけ、未保存の図鑑の記録を書きます。台帳の統合も先に済ませ、その分も書きます。
@@ -451,6 +463,8 @@ func load_saved_position(silent_missing: bool = false) -> bool:
 	entry["direction"] = entry.get("direction", "front")
 	var despawned: Variant = result["value"].get("despawned_fixed_mobs", [])
 	session.despawned_fixed_mobs = despawned.duplicate() if despawned is Array else []
+	# 旧セーブにfarming_plotsが無くても空辞書として後方互換で復元します。
+	farming_plots = SaveContract.farming_plots(result["value"])
 	_enter_world(result["world"], entry)
 	status.text = "読み込みました: " + profile_name
 	# 立てなくなった位置を近くへ移した時だけ、1行の知らせを足します。
@@ -1376,6 +1390,8 @@ func _handle_event(event: Dictionary) -> void:
 		_look_at_place(event)
 	elif event.get("type") == FishingContract.EVENT_TYPE or event.get("kind") == FishingContract.EVENT_TYPE:
 		_handle_fishing(event)
+	elif FarmingContract.is_farming_plot(event):
+		_handle_farming_plot(event)
 	elif event.get("type") == "wild_contact":
 		# 隠れ敵の接触は未移植のため、接触を表すイベントを受けた場合だけ戦闘を始めます。
 		# randf()は1.0を返しうるため、契約の「1.0未満」を満たすよう上限を丸めます。
@@ -1385,6 +1401,31 @@ func _handle_event(event: Dictionary) -> void:
 	# 道具を受け取った後に取得済みの記録が変わるため、目印を作り直して表示へ反映します。
 	_reload_markers()
 	_refresh_view()
+
+
+# {
+#   責務: [_handle_farming_plot: 栽培区画を調べた時の状態を案内します]
+#   処理: [1: 区画IDの現在状態と成長段階を調べ、未植付け・成長中・完熟を状態欄へ表示します]
+#   引数: [event: 栽培区画イベント（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _handle_farming_plot(event: Dictionary) -> void:
+	var info := FarmingContract.plot_info(event)
+	var plot_id: String = info["plot_id"]
+	if not farming_plots.has(plot_id):
+		status.text = "ふかふかの区画（%s）。種を植えることができます。" % info["bed_type"]
+		return
+	var plot: Dictionary = farming_plots[plot_id]
+	var crop_id := str(plot.get("crop_id", ""))
+	var crop: Dictionary = farming_crops.get(crop_id, {})
+	if crop.is_empty():
+		status.text = "不明な作物が植えられています。"
+		return
+	var growth := FarmingContract.growth_stage(plot, crop, Time.get_unix_time_from_system())
+	if growth["ready"]:
+		status.text = "%sは完熟しています。いつでも収穫できます。" % crop["name"]
+	else:
+		status.text = "%sは成長中です（段階 %d/%d）。" % [crop["name"], growth["stage"], growth["stages"]]
 
 
 # {

@@ -99,6 +99,40 @@ func cure_many(ticket: Dictionary, target: Variant, status_ids: Array, can_act: 
 
 
 # {
+#   責務: [apply_many: 取得済み予約で、複数の生存対象へ状態付与を個別判定し、予約一回として記録します]
+#   処理: [
+#     1: 全対象の存在・生存・行動可否と、付与の使用済み記録を事前検査します
+#     2: 各対象へ順に状態所有者の付与判定を呼び、成功後に予約を付与済みとして記録します
+#   ]
+#   引数: [
+#     ticket: Sessionが検証済みの取得済み行動票（Dictionary）
+#     entries: 各要素がtargetとrequestを持つ配列（Array）
+#     can_act: Sessionが最新の行動者/両陣営の生存から計算した可否（bool）
+#   ]
+#   戻り値: [result: ok=trueとtargets配列、または理由付き拒否（Dictionary）]
+# }
+func apply_many(ticket: Dictionary, entries: Array, can_act: bool) -> Dictionary:
+	if ticket == _last_tickets["application"]:
+		return _failure("status_application_already_applied")
+	if entries.is_empty():
+		return _failure("target_not_alive")
+	for entry: Variant in entries:
+		if not entry is Dictionary or not entry.has("target") or not entry.has("request"):
+			return _failure("invalid_status_application_request")
+		var checked := _check_target("application", ticket["actor"], entry["target"], can_act)
+		if not checked["ok"]:
+			return checked
+	var results: Array = []
+	for entry: Dictionary in entries:
+		var result: Dictionary = _statuses.apply(entry["target"], entry["request"])
+		if not result["ok"]:
+			return result
+		results.append({"target": entry["target"].duplicate(true), "applied_status": result})
+	_last_tickets["application"] = ticket.duplicate(true)
+	return {"ok": true, "targets": results}
+
+
+# {
 #   責務: [_update: 対象検査後に最新一覧を更新し、正常な不成立を含む一回判定を種類別に記録します]
 #   処理: [
 #     1: 状態設定・対象・最新生存・同種類の使用済み予約を確認します

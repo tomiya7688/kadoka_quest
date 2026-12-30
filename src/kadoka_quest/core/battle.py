@@ -165,9 +165,9 @@ class BattleEngine:
         return self._status_display_name(effect)
 
     # {
-    #   責務: [_try_apply_status: 未付与の状態異常を、対象の状態耐性で補正した確率に従って付与します]
+    #   責務: [_try_apply_status: 未付与の状態異常を、対象の状態耐性（無ければ属性耐性）で補正した確率に従って付与します]
     #   処理: [
-    #     1: ID欠落・重複・基礎確率が0以下の定義を拒否し、対象の耐性から付与確率を求めます
+    #     1: ID欠落・重複・基礎確率が0以下の定義を拒否し、status_resistancesまたはresistancesから付与確率を求めます
     #     2: 判定成立時だけ効果コピーを状態一覧へ加え、結果をログへ出します
     #   ]
     #   引数: [
@@ -186,11 +186,12 @@ class BattleEngine:
         if base_chance <= 0.0:
             return False
         # 状態耐性が個別設定されていれば優先し、未設定なら同名属性耐性（例: poison）を参照する。
-        resistance = str(
-            target.status_resistances[status_id]
-            if status_id in target.status_resistances
-            else target.resistances.get(status_id, "normal")
-        )
+        status_resistances = getattr(target, "status_resistances", None) or {}
+        if status_id in status_resistances:
+            resistance = str(status_resistances[status_id])
+        else:
+            resistances = getattr(target, "resistances", None) or {}
+            resistance = str(resistances.get(status_id, "normal"))
         chance = status_apply_chance(base_chance, resistance)
         display_name = str(effect.get("display_name") or status_id)
         if chance <= 0.0:
@@ -218,7 +219,7 @@ class BattleEngine:
     #   戻り値: [result: なし（None）。対象のHPと戦闘ログを更新します]
     # }
     def _tick_end_turn_status(self, target: Combatant) -> None:
-        if not target.alive:
+        if not target.alive or getattr(target, "full_guard", False):
             return
         for effect in list(target.status_effects):
             damage = end_turn_status_damage(effect, target.stats["hp"])
@@ -329,15 +330,15 @@ class BattleEngine:
         return str(skill.get("target", "single")) not in MULTI_TARGET_MARKERS
 
     # {
-    #   責務: [_resolve_attack_target: 単体攻撃の対象を、生存してかばっている別個体へ必要な場合だけ差し替えます]
-    #   処理: [1: 全体対象は変更せず、単体対象は防御側の順に身代わり候補を探し、成立時だけログを追加します]
+    #   責務: [_resolve_attack_target: 単体攻撃の対象を、攻撃を引きつける個体やかばっている別個体へ必要な場合だけ差し替えます]
+    #   処理: [1: 全体対象は変更せず、単体対象はdraw_attacks、次にprotect_allyの順に生存中の候補を探し、差し替え時だけログを追加します]
     #   引数: [
-    #     self: 身代わり成立の戦闘ログを所有するBattleEngine
+    #     self: 対象変更の戦闘ログを所有するBattleEngine
     #     intended: 攻撃で選ばれた元の対象個体（Combatant）
-    #     defenders: 身代わり候補を探索する防御側の並び（list[Combatant]）
+    #     defenders: 対象変更候補を探索する防御側の並び（list[Combatant]）
     #     skill: 対象範囲を判定する攻撃スキル定義（dict[str, Any]）
     #   ]
-    #   戻り値: [result: 元の対象、または最初に見つかった生存中でprotect_allyが真の別個体（Combatant）]
+    #   戻り値: [result: 引きつけ役・元の対象・または最初に見つかった生存中でprotect_allyが真の別個体（Combatant）]
     # }
     def _resolve_attack_target(
         self,
@@ -345,9 +346,17 @@ class BattleEngine:
         defenders: list[Combatant],
         skill: dict[str, Any],
     ) -> Combatant:
-        # 全体攻撃は身代わりに変えず、単体攻撃だけで元の対象以外の保護者を探します。
+        # 全体攻撃は対象変更せず、単体攻撃だけで引きつけ役や保護者を探します。
         if not self._is_single_target_attack(skill):
             return intended
+        wall = next(
+            (member for member in defenders if member.alive and bool(getattr(member, "draw_attacks", False))),
+            None,
+        )
+        if wall is not None:
+            if wall is not intended:
+                self.log.append(f"{wall.name}が攻撃を引きつけた。")
+            return wall
         protector = next(
             (
                 member
@@ -464,11 +473,16 @@ class BattleEngine:
         # 行動済みか生存中かを問わず、通常終了と途中決着の両方で限定効果を一回だけ進めます。
         for member in self.allies + self.enemies:
             member.guard = 1.0
+            member.full_guard = False
             member.evade_physical = False
             member.evade_physical_source = None
             member.evade_element = None
             member.counter_ready = False
             member.protect_ally = False
+            # 次の自分の番のペナルティを1ターンだけ有効化し、前ターンに有効だったものは解除する。
+            member.active_turn_penalty = dict(member.next_turn_penalty) if member.next_turn_penalty else None
+            member.next_turn_penalty = None
+            member.draw_attacks = False
             if member.physical_locked:
                 member.physical_locked -= 1
             self._tick_timed_buffs(member)
@@ -562,6 +576,23 @@ class BattleEngine:
                 intended = min(foes, key=lambda item: item.hp / item.stats["hp"])
                 target = self._resolve_attack_target(intended, foes, chosen)
                 reward = self._attack(actor, target, chosen)
+        elif kind == "mp_damage":
+            # MP妨害はHPダメージ・術者MP吸収・状態異常・反撃を発生させず、対象のMPだけを0以上へ減らす。
+            target = max(foes, key=lambda item: item.mp)
+            element = str(chosen.get("element", "mental"))
+            resistance_kind = str(target.resistances.get(element, "normal"))
+            if target.evade_element == element:
+                self.log.append(f"{target.name}は{element}属性を避けた。")
+            elif resistance_kind in {"immune", "absorb"}:
+                self.log.append(f"{target.name}には{chosen['display_name']}が効かなかった。")
+            else:
+                mp_loss = min(
+                    target.mp,
+                    max(1, int(actor.stats["magic"] * float(chosen.get("mp_power", 0.08)))),
+                )
+                target.mp = max(0, target.mp - mp_loss)
+                reward = mp_loss / max(1, target.stats["mp"])
+                self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}のMPを{mp_loss}減らした。")
         elif kind == "heal":
             # 回復量は対象の最大HPから求める。魔力や装備倍率は使わず、満HPでは実回復0になる。
             target = min(friends, key=lambda item: item.hp / item.stats["hp"])
@@ -576,16 +607,36 @@ class BattleEngine:
             if cured_status is not None:
                 self.log.append(f"{target.name}の{cured_status}が治った。")
         elif kind == "defend":
-            actor.guard = float(chosen.get("damage_multiplier", 0.5))
-            actor.counter_ready = bool(chosen.get("counter", False))
-            actor.protect_ally = bool(chosen.get("protect_ally", False))
-            reward = 0.1
-            if actor.counter_ready:
-                self.log.append(f"{actor.name}は反撃のかまえをとった。")
-            elif actor.protect_ally:
-                self.log.append(f"{actor.name}は味方をかばう構えに入った。")
+            is_full_guard = bool(chosen.get("full_guard", False))
+            actor.full_guard = is_full_guard
+            if is_full_guard:
+                actor.guard = 0.0
+                # 完全防御中は反撃・かばう・引きつけを付与しない。
+                actor.counter_ready = False
+                actor.protect_ally = False
+                actor.draw_attacks = False
+                penalty = chosen.get("next_turn_penalty")
+                if isinstance(penalty, dict):
+                    actor.next_turn_penalty = {
+                        str(key): float(value) for key, value in penalty.items() if isinstance(value, (int, float))
+                    }
+                else:
+                    actor.next_turn_penalty = None
+                self.log.append(f"{actor.name}は{chosen['display_name']}。")
             else:
-                self.log.append(f"{actor.name}は防御した。")
+                actor.guard = float(chosen.get("damage_multiplier", 0.5))
+                actor.counter_ready = bool(chosen.get("counter", False))
+                actor.protect_ally = bool(chosen.get("protect_ally", False))
+                actor.draw_attacks = bool(chosen.get("draw_attacks", False))
+                if actor.counter_ready:
+                    self.log.append(f"{actor.name}は反撃のかまえをとった。")
+                elif actor.protect_ally:
+                    self.log.append(f"{actor.name}は味方をかばう構えに入った。")
+                elif actor.draw_attacks:
+                    self.log.append(f"{actor.name}は壁になって攻撃を引きつけた。")
+                else:
+                    self.log.append(f"{actor.name}は防御した。")
+            reward = 0.1
         elif kind == "evade":
             actor.evade_physical = bool(chosen.get("physical", False))
             actor.evade_physical_source = str(chosen.get("id")) if actor.evade_physical else None
@@ -624,6 +675,28 @@ class BattleEngine:
                 effect = "次の攻撃"
             reward = 0.1
             self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}の{effect}が強くなった。")
+        elif kind == "status":
+            status_effect = chosen.get("status_effect")
+            if isinstance(status_effect, dict):
+                target_mode = str(chosen.get("target", "enemy"))
+                if target_mode == "all":
+                    # 全体状態異常は敵味方を問わず生存個体全員（使用者含む）を個別に判定する。
+                    candidates = [item for item in list(friends) + list(foes) if item.alive]
+                elif target_mode in {"all_enemies", "all_foes", "enemies", "foes"}:
+                    candidates = [item for item in list(foes) if item.alive]
+                else:
+                    living_foes = [item for item in list(foes) if item.alive]
+                    candidates = (
+                        [min(living_foes, key=lambda item: item.hp / item.stats["hp"])]
+                        if living_foes
+                        else []
+                    )
+                applied_count = 0
+                self.log.append(f"{actor.name}の{chosen['display_name']}！")
+                for target in candidates:
+                    if self._try_apply_status(target, status_effect):
+                        applied_count += 1
+                reward = 0.1 * applied_count
 
         if consume_next_turn_boost and not reapplied_next_turn_boost:
             actor.attack_multiplier = 1.0
@@ -680,6 +753,9 @@ class BattleEngine:
                 message = f"{target.name}は{skill['display_name']}をかわした。"
             self.log.append(message)
             return 0.0
+        if getattr(target, "full_guard", False):
+            self.log.append(f"{target.name}は{skill['display_name']}を完全に防いだ。")
+            return 0.0
         if target.evade_element == element:
             self.log.append(f"{target.name}は{element}属性を避けた。")
             return 0.0
@@ -693,7 +769,9 @@ class BattleEngine:
             resistance_blocks_effect = resistance_kind == "immune"
             resistance_absorbs = resistance_kind == "absorb"
         else:
-            attack = int(actor.stats["attack"] * actor.attack_multiplier)
+            active_penalty = getattr(actor, "active_turn_penalty", None)
+            penalty_attack = float(active_penalty.get("attack_multiplier", 1.0)) if active_penalty else 1.0
+            attack = int(actor.stats["attack"] * actor.attack_multiplier * penalty_attack)
             actor.attack_multiplier = 1.0
             actor.attack_multiplier_expires_after_action = False
             actor.timed_buff_turns.pop("attack_multiplier", None)

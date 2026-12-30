@@ -261,6 +261,7 @@ class StatusApplyQuoteTests(unittest.TestCase):
                 ("poison_powder", "poison"),
                 ("poison_beam", "poison"),
                 ("scratch", "bleeding"),
+                ("release_toxin", "poison"),
             },
         )
         for observed in self.observe({"cases": cases})["results"]:

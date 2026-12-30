@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "items": {
+    "raw_meat": {
+      "name": "なまにく",
+      "category": "material",
+      "tags": ["meat", "food"],
+      "description": "動物系モンスターから採れる新鮮な肉。料理や食料の素材になる。"
+    },
+    "soft_fur": {
+      "name": "やわらかな毛皮",
+      "category": "material",
+      "tags": ["fur", "hide"],
+      "description": "小動物のやわらかな毛皮。防具や細工の素材になる。"
+    },
+    "small_wing": {
+      "name": "小さな羽",
+      "category": "material",
+      "tags": ["feather", "wing"],
+      "description": "素早く跳ね回るための軽やかな羽。"
+    },
+    "fire_whisker": {
+      "name": "火気のひげ",
+      "category": "material",
+      "tags": ["fire", "fur"],
+      "description": "ほんのり温かいひだねこのひげ。"
+    },
+    "slime_jelly": {
+      "name": "スライムゼリー",
+      "category": "material",
+      "tags": ["slime", "jelly"],
+      "description": "ぷるぷるとした透明感のあるゼリー状の素材。"
+    },
+    "metal_shard": {
+      "name": "メタルのかけら",
+      "category": "material",
+      "tags": ["metal", "ore"],
+      "description": "硬く光沢のある金属のかけら。"
+    },
+    "moss_leaf": {
+      "name": "こけの葉",
+      "category": "material",
+      "tags": ["plant", "leaf"],
+      "description": "しっとりと潤ったこけだまの葉。"
+    },
+    "grass_seed": {
+      "name": "くさの種",
+      "category": "material",
+      "tags": ["plant", "seed"],
+      "description": "生命力の強いくさかぶりの種。"
+    },
+    "bean_sap": {
+      "name": "まめの樹液",
+      "category": "material",
+      "tags": ["plant", "sap"],
+      "description": "つのまめから採れるほのかに甘い樹液。"
+    },
+    "spirit_ectoplasm": {
+      "name": "霊体のしずく",
+      "category": "material",
+      "tags": ["ghost", "spirit"],
+      "description": "おばけが残す淡く光る霧のしずく。"
+    }
+  }
+}

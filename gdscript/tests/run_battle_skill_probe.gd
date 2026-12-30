@@ -25,8 +25,10 @@ const USABLE_ALL := [
 	"metal_burst",
 	"possess",
 	"mana_drain",
+	"bad_mouth",
 	"focus",
 	"healy",
+	"become_wall",
 	"cheer",
 	"baishiru",
 	"spirit_recover",
@@ -40,6 +42,8 @@ const USABLE_ALL := [
 	"poison_powder",
 	"poison_beam",
 	"scratch",
+	"release_toxin",
+	"hide_in_shell",
 ]
 const EXCLUDED := [
 	"attack",

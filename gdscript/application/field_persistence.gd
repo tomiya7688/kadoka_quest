@@ -107,17 +107,22 @@ func _relocate(loaded: Dictionary, world: Dictionary, refusal: Dictionary) -> Di
 
 
 # {
-#   責務: [save_position: 座標を保存する]
-#   処理: [1: 座標を保存する]
-#   引数: [session: セッション（RefCounted）]
+#   責務: [save_position: 座標を保存する。栽培区画がある場合は1回の保存でまとめて反映する]
+#   処理: [1: 座標を反映し、栽培区画がある場合のみ同一状態へ含めて1回で保存する]
+#   引数: [
+#     session: セッション（RefCounted）
+#     farming_plots: 栽培区画状態（省略時は既存値を保持または未付与、Dictionary）
+#   ]
 #   戻り値: [result: 座標を保存するための結果（Dictionary）]
 # }
-func save_position(session: RefCounted) -> Dictionary:
+func save_position(session: RefCounted, farming_plots: Variant = null) -> Dictionary:
 	var previous := load_position()
 	if not previous["ok"] and previous["error"] != "not_found":
 		return previous
 	var base: Dictionary = previous.get("value", Contract.DEFAULT_STATE)
 	var snapshot := Contract.capture(base, session.world["id"], session.x, session.y, session.direction)
+	if farming_plots is Dictionary and (not farming_plots.is_empty() or snapshot.has(Contract.FARMING_KEY)):
+		snapshot = Contract.apply_farming_plots(snapshot, farming_plots)
 	var valid := Contract.validate_location(snapshot, session.world, blocks, session.visible_characters)
 	if not valid["ok"]:
 		return valid
@@ -143,6 +148,23 @@ func save_party_resources(updates: Dictionary) -> Dictionary:
 	if not loaded["ok"]:
 		return loaded
 	var state := Contract.apply_resources(loaded["value"], updates)
+	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
+#   責務: [save_farming_plots: 花壇・畑の栽培区画状態を、既存のセーブ保存経路（digest照合・原子的書込み）で保存します]
+#   処理: [
+#     1: 現在のセーブを読み込み、セーブが無い場合は保存せずnot_foundで拒否します
+#     2: farming_plotsだけを反映し、他の項目を保持した状態を、読込時のdigestつきで保存します
+#   ]
+#   引数: [plots: 保存する区画IDごとの栽培状態辞書（Dictionary）]
+#   戻り値: [result: 保存結果または理由付き拒否（Dictionary）]
+# }
+func save_farming_plots(plots: Dictionary) -> Dictionary:
+	var loaded := load_position()
+	if not loaded["ok"]:
+		return loaded
+	var state := Contract.apply_farming_plots(loaded["value"], plots)
 	return store.save_profile(profile_name, state, loaded["digest"], {})
 
 

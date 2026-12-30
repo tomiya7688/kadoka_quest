@@ -58,33 +58,66 @@ func _check(condition: bool, message: String) -> void:
 
 
 # {
-#   責務: [_check_real_file: 実際のdrops.jsonを読み、slimeがりんご30%で固定の報酬が無いことを確認します]
-#   処理: [1: 引数のルートのdata/items/drops.jsonを読みます 2: 種族・道具・確率・固定の報酬を確認します]
+#   責務: [_check_real_file: 実際のdrops.jsonを読み、種族別の生態素材と既存ドロップが正しく定義されていることを確認します]
+#   処理: [1: 引数のルートのdata/items/drops.jsonを読みます 2: 種族・道具・確率・個数範囲・固定の報酬を確認します]
 #   引数: [root: コンテンツのルート（String）]
 #   戻り値: [result: なし（void）]
 # }
 func _check_real_file(root: String) -> void:
 	var loaded: Dictionary = DropTable.load_file(root.path_join(DropTable.DROPS_PATH))
 	var tables: Dictionary = loaded["tables"]
-	# ゴーストは、まほうのしずく10%ときせきの水2%を落とします。
 	var species_keys: Array = tables.keys()
 	species_keys.sort()
 	_check(
-		species_keys == ["ghost", "hane_nezumi", "hidaneko", "kokedama", "kusakaburi", "slime", "tsunomame"],
-		"実ファイルの種族は7種: " + str(species_keys)
+		(
+			species_keys
+			== [
+				"ball_slime",
+				"dice_slime",
+				"ghost",
+				"hane_nezumi",
+				"hidaneko",
+				"kadoka",
+				"kokedama",
+				"kusakaburi",
+				"maru",
+				"metal_slime",
+				"slime",
+				"tsunomame",
+			]
+		),
+		"実ファイルの種族は12種: " + str(species_keys)
 	)
 	var ghost_rows: Array = tables.get("ghost", [])
-	_check(ghost_rows.size() == 3, "ghostの行は3件: " + str(ghost_rows))
-	if ghost_rows.size() == 3:
+	_check(ghost_rows.size() == 4, "ghostの行は4件: " + str(ghost_rows))
+	if ghost_rows.size() == 4:
 		_check(ghost_rows[0]["item_id"] == "magic_drop" and is_equal_approx(ghost_rows[0]["chance"], 0.1), "ghostはまほうのしずく10%")
 		_check(ghost_rows[1]["item_id"] == "miracle_water" and is_equal_approx(ghost_rows[1]["chance"], 0.02), "ghostはきせきの水2%")
 		_check(ghost_rows[2]["item_id"] == "light_ward" and is_equal_approx(ghost_rows[2]["chance"], 0.04), "ghostは光よけの布4%")
+		_check(
+			(
+				ghost_rows[3]["item_id"] == "spirit_ectoplasm"
+				and is_equal_approx(ghost_rows[3]["chance"], 0.35)
+				and ghost_rows[3].get("min_qty") == 1
+				and ghost_rows[3].get("max_qty") == 2
+			),
+			"ghostは霊体のしずく35% (1..2)"
+		)
 	var rows: Array = tables.get("slime", [])
-	_check(rows.size() == 2, "slimeの行は2件")
-	if rows.size() == 2:
+	_check(rows.size() == 3, "slimeの行は3件")
+	if rows.size() == 3:
 		_check(rows[0]["item_id"] == "apple", "slimeの道具はapple")
 		_check(is_equal_approx(rows[0]["chance"], 0.3), "slimeの確率は0.3")
 		_check(rows[1]["item_id"] == "ken" and is_equal_approx(rows[1]["chance"], 0.03), "slimeはスライムのけん3%")
+		_check(
+			(
+				rows[2]["item_id"] == "slime_jelly"
+				and is_equal_approx(rows[2]["chance"], 0.5)
+				and rows[2].get("min_qty") == 1
+				and rows[2].get("max_qty") == 2
+			),
+			"slimeはスライムゼリー50% (1..2)"
+		)
 	_check(loaded["fixed"] == [], "実ファイルの固定の報酬は空")
 	_check(
 		(
@@ -103,30 +136,43 @@ func _check_real_file(root: String) -> void:
 		),
 		"実ファイルの所持金の表: " + str(loaded["gold"])
 	)
-	# 森の新しい種族は、設計書の表どおりの落とす物と確率を持つことを確かめます。
+	# 森の新しい種族は、設計書の既存ドロップを先頭に保ちつつ生態素材も持つことを確かめます。
 	var new_drops := {
-		"hane_nezumi": ["pear", 0.25],
-		"hidaneko": ["herb", 0.12],
-		"kusakaburi": ["numb_herb", 0.15],
-		"tsunomame": ["apple", 0.2],
+		"hane_nezumi": ["pear", 0.25, "raw_meat", 0.45],
+		"hidaneko": ["herb", 0.12, "raw_meat", 0.35],
+		"kusakaburi": ["numb_herb", 0.15, "grass_seed", 0.4],
+		"tsunomame": ["apple", 0.2, "bean_sap", 0.4],
 	}
 	for species_id in new_drops:
 		var expected: Array = new_drops[species_id]
 		var got: Array = tables.get(species_id, [])
-		_check(got.size() == 1, species_id + "の行は1件: " + str(got))
-		if got.size() == 1:
+		_check(got.size() >= 2, species_id + "の行は2件以上: " + str(got))
+		if got.size() >= 2:
 			_check(
 				got[0]["item_id"] == expected[0] and is_equal_approx(got[0]["chance"], expected[1]),
-				species_id + "の落とす物と確率が設計書と違う: " + str(got)
+				species_id + "の既存ドロップが設計書と違う: " + str(got)
 			)
-	# こけだまは、やくそう15%とどくけし草10%を落とします（状態を治す道具の設計）。
+			_check(
+				got[1]["item_id"] == expected[2] and is_equal_approx(got[1]["chance"], expected[3]),
+				species_id + "の生態素材ドロップが違う: " + str(got)
+			)
+	# こけだまは、やくそう15%とどくけし草10%に加え、こけの葉45%(1..2)を落とします。
 	var kokedama_rows: Array = tables.get("kokedama", [])
-	_check(kokedama_rows.size() == 2, "kokedamaの行は2件: " + str(kokedama_rows))
-	if kokedama_rows.size() == 2:
+	_check(kokedama_rows.size() == 3, "kokedamaの行は3件: " + str(kokedama_rows))
+	if kokedama_rows.size() == 3:
 		_check(kokedama_rows[0]["item_id"] == "herb" and is_equal_approx(kokedama_rows[0]["chance"], 0.15), "kokedamaはやくそう15%")
 		_check(
 			kokedama_rows[1]["item_id"] == "antidote_herb" and is_equal_approx(kokedama_rows[1]["chance"], 0.1),
 			"kokedamaはどくけし草10%"
+		)
+		_check(
+			(
+				kokedama_rows[2]["item_id"] == "moss_leaf"
+				and is_equal_approx(kokedama_rows[2]["chance"], 0.45)
+				and kokedama_rows[2].get("min_qty") == 1
+				and kokedama_rows[2].get("max_qty") == 2
+			),
+			"kokedamaはこけの葉45% (1..2)"
 		)
 
 
@@ -147,7 +193,11 @@ func _check_malformed_rows() -> void:
 				{"item_id": "apple", "chance": -1.0},
 				"apple",
 				{"item_id": "pear", "chance": "1"},
+				{"item_id": "raw_meat", "chance": 0.4, "min_qty": 0, "max_qty": 2},
+				{"item_id": "raw_meat", "chance": 0.4, "min_qty": 3, "max_qty": 1},
+				{"item_id": "raw_meat", "chance": 0.4, "min_qty": 1.5, "max_qty": 2},
 				{"item_id": "apple", "chance": 0.2},
+				{"item_id": "slime_jelly", "chance": 0.5, "min_qty": 1, "max_qty": 2},
 			],
 			"bad": "not-an-array",
 		},
@@ -168,7 +218,13 @@ func _check_malformed_rows() -> void:
 		},
 	}
 	var parsed: Dictionary = DropTable.parse(document)
-	_check(parsed["tables"] == {"slime": [{"item_id": "apple", "chance": 0.2}]}, "不正な行を除いた表になる: " + str(parsed["tables"]))
+	_check(
+		(
+			parsed["tables"]
+			== {"slime": [{"item_id": "apple", "chance": 0.2}, {"item_id": "slime_jelly", "chance": 0.5, "min_qty": 1, "max_qty": 2}]}
+		),
+		"不正な行を除いた表になる: " + str(parsed["tables"])
+	)
 	_check(parsed["fixed"] == [{"item_id": "pear", "amount": 2}], "不正な固定の報酬を除く: " + str(parsed["fixed"]))
 	_check(parsed["gold"] == {"slime": 4, "ghost": 2, "limit": 9999999}, "所持金は整数の1以上で上限以下だけ残る: " + str(parsed["gold"]))
 

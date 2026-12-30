@@ -2,28 +2,53 @@
   "tables": {
     "slime": [
       {"item_id": "apple", "chance": 0.3},
-      {"item_id": "ken", "chance": 0.03}
+      {"item_id": "ken", "chance": 0.03},
+      {"item_id": "slime_jelly", "chance": 0.5, "min_qty": 1, "max_qty": 2}
+    ],
+    "ball_slime": [
+      {"item_id": "slime_jelly", "chance": 0.35, "min_qty": 1, "max_qty": 1}
+    ],
+    "dice_slime": [
+      {"item_id": "slime_jelly", "chance": 0.35, "min_qty": 1, "max_qty": 1}
+    ],
+    "metal_slime": [
+      {"item_id": "metal_shard", "chance": 0.4, "min_qty": 1, "max_qty": 2}
     ],
     "ghost": [
       {"item_id": "magic_drop", "chance": 0.1},
       {"item_id": "miracle_water", "chance": 0.02},
-      {"item_id": "light_ward", "chance": 0.04}
+      {"item_id": "light_ward", "chance": 0.04},
+      {"item_id": "spirit_ectoplasm", "chance": 0.35, "min_qty": 1, "max_qty": 2}
+    ],
+    "kadoka": [
+      {"item_id": "spirit_ectoplasm", "chance": 0.25, "min_qty": 1, "max_qty": 1}
+    ],
+    "maru": [
+      {"item_id": "spirit_ectoplasm", "chance": 0.25, "min_qty": 1, "max_qty": 1}
     ],
     "kokedama": [
       {"item_id": "herb", "chance": 0.15},
-      {"item_id": "antidote_herb", "chance": 0.1}
+      {"item_id": "antidote_herb", "chance": 0.1},
+      {"item_id": "moss_leaf", "chance": 0.45, "min_qty": 1, "max_qty": 2}
     ],
     "hane_nezumi": [
-      {"item_id": "pear", "chance": 0.25}
+      {"item_id": "pear", "chance": 0.25},
+      {"item_id": "raw_meat", "chance": 0.45, "min_qty": 1, "max_qty": 2},
+      {"item_id": "soft_fur", "chance": 0.3, "min_qty": 1, "max_qty": 1},
+      {"item_id": "small_wing", "chance": 0.2, "min_qty": 1, "max_qty": 1}
     ],
     "hidaneko": [
-      {"item_id": "herb", "chance": 0.12}
+      {"item_id": "herb", "chance": 0.12},
+      {"item_id": "raw_meat", "chance": 0.35, "min_qty": 1, "max_qty": 1},
+      {"item_id": "fire_whisker", "chance": 0.25, "min_qty": 1, "max_qty": 2}
     ],
     "kusakaburi": [
-      {"item_id": "numb_herb", "chance": 0.15}
+      {"item_id": "numb_herb", "chance": 0.15},
+      {"item_id": "grass_seed", "chance": 0.4, "min_qty": 1, "max_qty": 2}
     ],
     "tsunomame": [
-      {"item_id": "apple", "chance": 0.2}
+      {"item_id": "apple", "chance": 0.2},
+      {"item_id": "bean_sap", "chance": 0.4, "min_qty": 1, "max_qty": 2}
     ]
   },
   "fixed": [],

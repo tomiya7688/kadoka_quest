@@ -85,7 +85,8 @@ static func physical_damage(request: Dictionary, equipment: Dictionary) -> Dicti
 	if not with_bonus["ok"]:
 		return _failure("追加ダメージの演算が精度範囲外です")
 	var result := finish_damage({"kind": "physical", "damage": with_bonus["value"],
-		"guard": request.get("guard", 1.0), "variance": request.get("variance"), "target_hp": request.get("target_hp")})
+		"guard": request.get("guard", 1.0), "full_guard": request.get("full_guard", false),
+		"variance": request.get("variance"), "target_hp": request.get("target_hp")})
 	if not result["ok"]:
 		return result
 	result.merge({"scope": "physical_damage_numbers", "critical": critical, "critical_chance": chance,
@@ -131,6 +132,11 @@ static func finish_damage(request: Variant) -> Dictionary:
 	if not variance["ok"] or variance["value"] < VARIANCE_MIN or variance["value"] > VARIANCE_MAX:
 		return _failure("ダメージ乱数は0.92以上1.08以下です")
 	var applied_guard: float = guard["value"] if request["kind"] == "physical" else 1.0
+	if request.get("full_guard", false):
+		# 完全防御中は物理・魔法・ブレス等を問わずダメージを0にする。
+		return {"ok": true, "scope": "positive_damage_finalization", "raw_damage": damage["value"],
+			"damage": 0, "dealt": 0, "remaining_hp": hp["value"],
+			"applied_guard": 0.0, "variance": variance["value"]}
 	var adjusted := Numbers.integer_value(damage["value"] * applied_guard * variance["value"])
 	if not adjusted["ok"]:
 		return _failure("最終ダメージの演算が精度範囲外です")

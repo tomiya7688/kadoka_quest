@@ -7,7 +7,8 @@ extends RefCounted
 const Numbers = preload("res://engine/stat_numbers.gd")
 const Selection = preload("res://engine/magic_skill_contract.gd")
 const Status = preload("res://engine/status_apply_contract.gd")
-const DEFINITION_FIELDS := ["id", "display_name", "description", "kind", "mp_cost", "status_effect"]
+const DEFINITION_FIELDS := ["id", "display_name", "description", "kind", "target", "mp_cost", "status_effect"]
+const TARGET_MODES := ["enemy", "all"]
 
 
 # {
@@ -27,12 +28,12 @@ static func prepare(document: Variant, skill_id: Variant) -> Dictionary:
 
 
 # {
-#   責務: [validate_definition: kind=statusの定義のキー・MP・付与する状態を検証します]
+#   責務: [validate_definition: kind=statusの定義のキー・target・MP・付与する状態を検証します]
 #   処理: [
-#     1: 未知のキー、kind違い、非負整数でないMPを拒否します
+#     1: 未知のキー、kind違い、未対応target、非負整数でないMPを拒否します
 #     2: status_effectは付与の共用契約で検査し、IDのない状態を拒否します
 #   ]
-#   引数: [definition: id・kind・mp_cost・status_effectを持つ定義（Variant）]
+#   引数: [definition: id・kind・mp_cost・status_effect・任意のtargetを持つ定義（Variant）]
 #   戻り値: [result: mp_costを整数にした独立skill、または理由付き拒否（Dictionary）]
 # }
 static func validate_definition(definition: Variant) -> Dictionary:
@@ -42,6 +43,10 @@ static func validate_definition(definition: Variant) -> Dictionary:
 		return _reject("unsupported_skill_kind")
 	for field in definition:
 		if field not in DEFINITION_FIELDS:
+			return _reject("unsupported_skill_definition")
+	if definition.has("target"):
+		var raw_target: Variant = definition["target"]
+		if not raw_target is String or raw_target not in TARGET_MODES:
 			return _reject("unsupported_skill_definition")
 	var raw_cost: Variant = definition.get("mp_cost")
 	var cost := Numbers.integer_value(raw_cost)
