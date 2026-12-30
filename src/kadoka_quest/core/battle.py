@@ -544,7 +544,7 @@ class BattleEngine:
         reward = 0.0
         actor.action_history.append(str(chosen["id"]))
         # 前の番の「ためる」など次ターン限定の強化は、この番の行動後に解除します。
-        consume_next_turn_boost = actor.attack_multiplier_expires_after_action
+        consume_next_turn_boost = bool(getattr(actor, "attack_multiplier_expires_after_action", False))
         reapplied_next_turn_boost = False
 
         if kind in {"physical", "magic", "breath", "drain_mp", "random"}:
