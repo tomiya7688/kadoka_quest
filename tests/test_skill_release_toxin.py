@@ -1,4 +1,5 @@
 """Issue #26 release_toxin（毒素を出す）のPython正本とGodot実機プローブのテスト。"""
+
 # {
 #   責務: [test_skill_release_toxin: release_toxinの全体毒判定・直接ダメージ0・耐性反映・Godot実機動作を検証します]
 #   フィールド: []

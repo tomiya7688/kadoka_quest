@@ -48,7 +48,8 @@ func _check(ok: bool, message: String) -> void:
 # }
 func _member(id: String, skill_ids: Array, status_resistances: Dictionary, resistances: Dictionary) -> Dictionary:
 	return {
-		"snapshot": {
+		"snapshot":
+		{
 			"identity": {"id": id, "name": id, "species_id": "slime"},
 			"stats": {"hp": 100, "mp": 30, "attack": 20, "defense": 10, "speed": 20, "magic": 15},
 			"hp": 100,
@@ -94,7 +95,8 @@ func _has_status(effects: Array, status_id: String) -> bool:
 func _run() -> void:
 	var doc := {
 		"schema_version": 1,
-		"skills": [
+		"skills":
+		[
 			{
 				"id": "release_toxin",
 				"display_name": "毒素を出す",
@@ -111,11 +113,13 @@ func _run() -> void:
 	_check(listed.size() == 1 and listed[0]["target"] == "all", "menu target is all: " + str(listed))
 
 	var teams := {
-		"allies": [
+		"allies":
+		[
 			_member("a_weak", ["release_toxin"], {"poison": "weak"}, {}),
 			_member("a_normal", [], {}, {"poison": "normal"}),
 		],
-		"enemies": [
+		"enemies":
+		[
 			_member("e_strong", [], {}, {"poison": "strong"}),
 			_member("e_immune", [], {"poison": "immune"}, {"poison": "weak"}),
 		],
