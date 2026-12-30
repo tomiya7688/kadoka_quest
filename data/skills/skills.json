@@ -327,6 +327,18 @@
       }
     },
     {
+      "id": "hide_in_shell",
+      "display_name": "殻にこもる",
+      "kind": "defend",
+      "damage_multiplier": 0.0,
+      "full_guard": true,
+      "next_turn_penalty": {
+        "attack_multiplier": 0.75,
+        "speed_multiplier": 0.75
+      },
+      "mp_cost": 4
+    },
+    {
       "id": "root_bind",
       "display_name": "ねっこしばり",
       "kind": "status",

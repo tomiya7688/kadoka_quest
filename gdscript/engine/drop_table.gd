@@ -14,7 +14,7 @@ const Contract = preload("res://engine/inventory_contract.gd")
 #   責務: [parse: ドロップ表の文書を読み、不正な行を無視した表と固定の報酬を返します。例外は出しません]
 #   処理: [
 #     1: tablesの種族ごとに、配列の表だけを残します
-#     2: 表の各行は、_row_acceptedで正しいと判定されたものだけを残します
+#     2: 表の各行は、_row_acceptedで正しいと判定されたものだけを残します。min_qty/max_qtyが指定された行は個数範囲も保持します
 #     3: fixedは、_fixed_acceptedで正しいと判定された報酬だけを残します
 #     4: goldは、_gold_acceptedで正しいと判定された金額だけを残します。上限を超える行は除きます
 #   ]
@@ -33,7 +33,13 @@ static func parse(document: Dictionary) -> Dictionary:
 			var rows: Array = []
 			for row: Variant in raw_rows:
 				if _row_accepted(row):
-					rows.append({"item_id": row["item_id"], "chance": float(row["chance"])})
+					var entry := {"item_id": row["item_id"], "chance": float(row["chance"])}
+					if row.has("min_qty") or row.has("max_qty"):
+						var min_qty := int(row.get("min_qty", 1))
+						var max_qty := int(row.get("max_qty", min_qty))
+						entry["min_qty"] = min_qty
+						entry["max_qty"] = max_qty
+					rows.append(entry)
 			tables[species_id] = rows
 	# 固定報酬の個数を正の整数へ統一し、戦闘報酬の計算へ渡します。
 	var fixed: Array = []
@@ -108,6 +114,7 @@ static func issues(document: Dictionary) -> Array:
 #   処理: [
 #     1: 行が辞書で、item_idが空でない文字列であることを確認します
 #     2: chanceがint・floatのいずれかで0より大きいことを確認します
+#     3: min_qtyとmax_qtyが指定されている場合は、どちらも有限な1以上の整数でmin_qty <= max_qtyであることを確認します
 #   ]
 #   引数: [row: 表の1行（Variant）]
 #   戻り値: [result: 使える行ならtrue、不正ならfalse（bool）]
@@ -119,7 +126,42 @@ static func _row_accepted(row: Variant) -> bool:
 	var item_id: Variant = row.get("item_id")
 	var chance: Variant = row.get("chance")
 	# item_idは空でない文字列だけを正しいとします。chanceはintかfloatで、0より大きい値だけを正しいとします。
-	return item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0
+	if not (item_id is String and not item_id.is_empty() and (chance is int or chance is float) and float(chance) > 0.0):
+		return false
+	if not is_finite(float(chance)):
+		return false
+	var has_min: bool = row.has("min_qty")
+	var has_max: bool = row.has("max_qty")
+	if not has_min and not has_max:
+		return true
+	var min_qty := 1
+	if has_min:
+		var raw_min: Variant = row.get("min_qty")
+		if not _is_positive_int(raw_min):
+			return false
+		min_qty = int(raw_min)
+	var max_qty := min_qty
+	if has_max:
+		var raw_max: Variant = row.get("max_qty")
+		if not _is_positive_int(raw_max):
+			return false
+		max_qty = int(raw_max)
+	return max_qty >= min_qty
+
+
+# {
+#   責務: [_is_positive_int: 値が有限で小数部のない1以上の数値かを判定します]
+#   処理: [1: int・floatかつ有限で小数部がなく1以上であるかを返します]
+#   引数: [value: 判定対象の値（Variant）]
+#   戻り値: [result: 1以上の整数値ならtrue（bool）]
+# }
+static func _is_positive_int(value: Variant) -> bool:
+	return (
+		(value is int or value is float)
+		and is_finite(float(value))
+		and float(value) == floorf(float(value))
+		and float(value) >= 1.0
+	)
 
 
 # {

@@ -278,9 +278,9 @@ class ShopProbeTests(unittest.TestCase):
         return json.loads(base64.b64decode(lines[0].split("=", 1)[1]).decode("utf-8"))["names"]
 
     # {
-    #   責務: [expected_names: 果物・道具・装備の定義から、期待する表示名の辞書を作ります]
+    #   責務: [expected_names: 果物・道具・素材・装備の定義から、期待する表示名の辞書を作ります]
     #   処理: [
-    #     1: fruits.json・tools.json・equipment.jsonの名前を読み、道具IDごとに入れます。読めない側は含めません
+    #     1: fruits.json・tools.json・items.json・equipment.jsonの名前を読み、道具IDごとに入れます。読めない側は含めません
     #   ]
     #   引数: [
     #     self: テストケース
@@ -300,6 +300,10 @@ class ShopProbeTests(unittest.TestCase):
         if tools_ok:
             tools = json.loads((self.content / "data/items/tools.json").read_text(encoding="utf-8"))["items"]
             expected.update({key: value["name"] for key, value in tools.items()})
+        items_path = self.content / "data/items/items.json"
+        if items_path.exists():
+            items = json.loads(items_path.read_text(encoding="utf-8"))["items"]
+            expected.update({key: value["name"] for key, value in items.items()})
         equipment = json.loads((self.content / "data/equipment/equipment.json").read_text(encoding="utf-8"))["equipment"]
         expected.update({entry["id"]: entry["display_name"] for entry in equipment})
         return expected

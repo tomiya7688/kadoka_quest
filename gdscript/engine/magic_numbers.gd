@@ -33,6 +33,23 @@ static func predict(request: Dictionary) -> Dictionary:
 		return _reject("invalid_magic_resistance")
 	# 未知の耐性文字列はPython互換の等倍へフォールバックし、既知かどうかも公開する。
 	var multiplier: float = RESISTANCE_MULTIPLIERS.get(resistance, 1.0)
+	if request.get("full_guard", false):
+		# 完全防御中は魔法・ブレス等のダメージを0にする。
+		return {
+			"ok": true,
+			"effect": "immune",
+			"damage": 0,
+			"dealt": 0,
+			"healed": 0,
+			"remaining_hp": values["target_hp"],
+			"raw_damage": 0,
+			"resistance_kind": resistance,
+			"resistance_multiplier": multiplier,
+			"resistance_known": RESISTANCE_MULTIPLIERS.has(resistance),
+			"element": element,
+			"applied_guard": 0.0,
+			"variance": values["variance"],
+		}
 	var raw := Numbers.integer_value(values["magic"] * values["power"] * multiplier)
 	if not raw["ok"]:
 		return _reject("invalid_magic_numbers")

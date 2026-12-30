@@ -204,7 +204,18 @@ func _validate(request: Variant) -> Dictionary:
 		var numbers: Dictionary = Quote.quote_damage(selected["skill"], forecast)
 		if not numbers["ok"]:
 			return numbers
-		targets.append({"target": {"side": foe_side, "id": target_id}, "numbers": numbers})
+		var target_key := {"side": foe_side, "id": target_id}
+		var full_guarded: Dictionary = _session.full_guard(target_key)
+		if bool(full_guarded.get("full_guard", false)):
+			# 完全防御中はブレスの全体ダメージも0にする。
+			numbers["effect"] = "immune"
+			numbers["damage"] = 0
+			numbers["dealt"] = 0
+			numbers["healed"] = 0
+			numbers["remaining_hp"] = defender["hp"]
+			numbers["raw_damage"] = 0
+			numbers["applied_guard"] = 0.0
+		targets.append({"target": target_key, "numbers": numbers})
 	return {"ok": true, "targets": targets, "mp_cost": int(selected["skill"]["mp_cost"])}
 
 

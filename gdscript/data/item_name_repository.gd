@@ -1,7 +1,8 @@
 # {
-#   責務: [item_name_repository: 果物・道具・装備の表示名を、道具IDごとに読み込むデータ層の部品です。画面は読込元のファイルを知らず、返された辞書だけを使います]
+#   責務: [item_name_repository: 果物・道具・素材・装備の表示名を、道具IDごとに読み込むデータ層の部品です。画面は読込元のファイルを知らず、返された辞書だけを使います]
 #   フィールド: [
 #     TOOLS_PATH: 道具定義のパス（data/items/を含むルートからの相対パス、String）
+#     ITEMS_PATH: 素材等の一般アイテム定義のパス（data/items/を含むルートからの相対パス、String）
 #     EQUIPMENT_PATH: 装備定義のパス（ルートからの相対パス、String）
 #   ]
 # }
@@ -10,6 +11,7 @@ extends RefCounted
 
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
 const TOOLS_PATH := "data/items/tools.json"
+const ITEMS_PATH := "data/items/items.json"
 const EQUIPMENT_PATH := "data/equipment/equipment.json"
 
 
@@ -31,12 +33,16 @@ static func load_names(root: String) -> Dictionary:
 		for id: String in fruits["items"]:
 			names[id] = fruits["items"][id]["name"]
 	# 道具は名前の文字列を持つ定義だけを入れます。壊れた行は1行ずつ無視します。
-	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(TOOLS_PATH)))
-	if tools is Dictionary and tools.get("items") is Dictionary:
-		for id: Variant in tools["items"]:
-			var entry: Variant = tools["items"][id]
-			if id is String and entry is Dictionary and entry.get("name") is String:
-				names[id] = entry["name"]
+	for relative_path: String in [TOOLS_PATH, ITEMS_PATH]:
+		var full_path: String = root.path_join(relative_path)
+		if not FileAccess.file_exists(full_path):
+			continue
+		var entries: Variant = JSON.parse_string(FileAccess.get_file_as_string(full_path))
+		if entries is Dictionary and entries.get("items") is Dictionary:
+			for id: Variant in entries["items"]:
+				var entry: Variant = entries["items"][id]
+				if id is String and entry is Dictionary and entry.get("name") is String:
+					names[id] = entry["name"]
 	var equipment: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(EQUIPMENT_PATH)))
 	if equipment is Dictionary and equipment.get("equipment") is Array:
 		for entry: Variant in equipment["equipment"]:
@@ -60,10 +66,14 @@ static func load_plain_ids(root: String) -> Array:
 	var catalog: Dictionary = FruitCatalog.load_file(root.path_join(FruitCatalog.FRUITS_PATH))
 	if catalog.get("ok", false):
 		ids.append_array(catalog["items"].keys())
-	var tools: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(TOOLS_PATH)))
-	if tools is Dictionary and tools.get("items") is Dictionary:
-		for id: Variant in tools["items"]:
-			var entry: Variant = tools["items"][id]
-			if id is String and entry is Dictionary and entry.get("name") is String:
-				ids.append(id)
+	for relative_path: String in [TOOLS_PATH, ITEMS_PATH]:
+		var full_path: String = root.path_join(relative_path)
+		if not FileAccess.file_exists(full_path):
+			continue
+		var entries: Variant = JSON.parse_string(FileAccess.get_file_as_string(full_path))
+		if entries is Dictionary and entries.get("items") is Dictionary:
+			for id: Variant in entries["items"]:
+				var entry: Variant = entries["items"][id]
+				if id is String and entry is Dictionary and entry.get("name") is String:
+					ids.append(id)
 	return ids

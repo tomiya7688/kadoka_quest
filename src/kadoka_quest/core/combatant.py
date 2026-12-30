@@ -24,6 +24,9 @@ from kadoka_quest.core.status_effects import status_stat_multiplier
 #     hp: この戦闘個体の現在HP。Noneなら初期化時に最大HPを設定します（int | None）
 #     mp: この戦闘個体の現在MP。Noneなら初期化時に最大MPを設定します（int | None）
 #     guard: この戦闘個体が受ける物理ダメージに掛ける防御倍率。魔法には適用しません（float）
+#     full_guard: 使用ターン中に受ける全ダメージを0にする完全防御状態かどうか（bool）
+#     next_turn_penalty: 次の自分の番に適用する一時ステータスペナルティ倍率辞書（dict[str, float] | None）
+#     active_turn_penalty: 現在の自分の番に適用中の一時ステータスペナルティ倍率辞書（dict[str, float] | None）
 #     evade_physical: 物理攻撃を回避する状態かどうか（bool）
 #     evade_physical_source: 物理回避を付与したスキルID。回避ログの表現に使います（str | None）
 #     evade_element: 回避する属性名。Noneなら属性回避はありません（str | None）
@@ -54,6 +57,9 @@ class Combatant:
     hp: int | None = None
     mp: int | None = None
     guard: float = 1.0
+    full_guard: bool = False
+    next_turn_penalty: dict[str, float] | None = None
+    active_turn_penalty: dict[str, float] | None = None
     evade_physical: bool = False
     evade_physical_source: str | None = None
     evade_element: str | None = None
@@ -104,15 +110,18 @@ class Combatant:
         return self.record.name
 
     # {
-    #   責務: [speed: 基礎速度へ一時倍率と状態異常倍率を掛け、最低1の行動速度を求めます]
+    #   責務: [speed: 基礎速度へ一時倍率・状態異常倍率・一時ペナルティ倍率を掛け、最低1の行動速度を求めます]
     #   処理: [1: 速度の積を0方向へ整数化して最低1へ制限します]
-    #   引数: [self: 速度・一時倍率・状態異常を所有するCombatant]
+    #   引数: [self: 速度・一時倍率・状態異常・一時ペナルティを所有するCombatant]
     #   戻り値: [result: 行動順に使う補正後の速度（int）]
     # }
     @property
     def speed(self) -> int:
         status_multiplier = status_stat_multiplier(self.status_effects, "speed")
-        return max(1, int(self.stats["speed"] * self.speed_multiplier * status_multiplier))
+        penalty_multiplier = (
+            float(self.active_turn_penalty.get("speed_multiplier", 1.0)) if self.active_turn_penalty else 1.0
+        )
+        return max(1, int(self.stats["speed"] * self.speed_multiplier * status_multiplier * penalty_multiplier))
 
     # {
     #   責務: [defense: 基礎防御力へ状態異常倍率を掛け、最低0の防御力を求めます]

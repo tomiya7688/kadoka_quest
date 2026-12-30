@@ -588,6 +588,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 			return _session.resolve_cure_heal_skill(request)
 		"attack_boost":
 			return _session.resolve_attack_boost_skill(request)
+		"hide_in_shell":
+			return _session.resolve_hide_in_shell_skill(request)
 		"draw_attacks":
 			return _session.resolve_draw_attacks_skill(request)
 		"speed":
@@ -646,6 +648,8 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			else:
 				parts.append(_damage_text(hit_name, int(hit_numbers["dealt"])))
 		return "".join(parts)
+	if entry["route"] == "hide_in_shell":
+		return "このターン、ダメージを受けない。"
 	if entry["route"] == "status" and entry["target"] == "all":
 		var status_parts: Array = []
 		for item: Dictionary in result.get("targets", []):
@@ -1341,7 +1345,11 @@ func _grant_rewards() -> void:
 	for gain: Dictionary in granted["gained"]:
 		var fallback: String = str(_fruit_items.get(gain["item_id"], {}).get("name", gain["item_id"]))
 		var label: String = str(_item_names.get(gain["item_id"], fallback))
-		log_lines.append("%sを手に入れた。" % label)
+		var amount := int(gain.get("amount", 1))
+		if amount > 1:
+			log_lines.append("%sを%d個手に入れた。" % [label, amount])
+		else:
+			log_lines.append("%sを手に入れた。" % label)
 	if int(granted["gold_gained"]) > 0:
 		log_lines.append("%dゴールドを手に入れた。" % int(granted["gold_gained"]))
 
