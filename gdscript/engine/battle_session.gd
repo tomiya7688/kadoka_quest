@@ -275,6 +275,26 @@ func apply_status_application(ticket: Variant, target: Variant, request: Variant
 
 
 # {
+#   責務: [apply_status_applications: 取得済み予約で、複数の生存対象への状態付与を一回判定として委譲します]
+#   処理: [1: 現在予約と取得段階を照合し、複数対象の個別付与判定と一回記録を専用所有者へ渡します]
+#   引数: [
+#     ticket: 現在round/slot/actorに一致する取得済み行動票（Variant）
+#     entries: 各要素がtargetとrequestを持つ配列（Array）
+#   ]
+#   戻り値: [result: ok=trueとtargets配列、または状態/資源/予約を保持した拒否（Dictionary）]
+# }
+func apply_status_applications(ticket: Variant, entries: Array) -> Dictionary:
+	var checked := _check_claimed_update_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	return _status_updates.apply_many(
+		_pending["ticket"],
+		entries,
+		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+	)
+
+
+# {
 #   責務: [apply_speed_multiplier: 現在取得済みの予約から、生存対象の速度強化を一回だけ委譲します]
 #   処理: [1: 現在予約と取得段階を照合し、最新生存・対象検査・速度更新と一回記録を専用所有者へ渡します]
 #   引数: [

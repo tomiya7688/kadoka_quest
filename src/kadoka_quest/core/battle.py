@@ -165,9 +165,9 @@ class BattleEngine:
         return self._status_display_name(effect)
 
     # {
-    #   責務: [_try_apply_status: 未付与の状態異常を、対象の状態耐性で補正した確率に従って付与します]
+    #   責務: [_try_apply_status: 未付与の状態異常を、対象の状態耐性（無ければ属性耐性）で補正した確率に従って付与します]
     #   処理: [
-    #     1: ID欠落・重複・基礎確率が0以下の定義を拒否し、対象の耐性から付与確率を求めます
+    #     1: ID欠落・重複・基礎確率が0以下の定義を拒否し、status_resistancesまたはresistancesから付与確率を求めます
     #     2: 判定成立時だけ効果コピーを状態一覧へ加え、結果をログへ出します
     #   ]
     #   引数: [
@@ -186,11 +186,12 @@ class BattleEngine:
         if base_chance <= 0.0:
             return False
         # 状態耐性が個別設定されていれば優先し、未設定なら同名属性耐性（例: poison）を参照する。
-        resistance = str(
-            target.status_resistances[status_id]
-            if status_id in target.status_resistances
-            else target.resistances.get(status_id, "normal")
-        )
+        status_resistances = getattr(target, "status_resistances", None) or {}
+        if status_id in status_resistances:
+            resistance = str(status_resistances[status_id])
+        else:
+            resistances = getattr(target, "resistances", None) or {}
+            resistance = str(resistances.get(status_id, "normal"))
         chance = status_apply_chance(base_chance, resistance)
         display_name = str(effect.get("display_name") or status_id)
         if chance <= 0.0:
@@ -653,6 +654,28 @@ class BattleEngine:
                 effect = "次の攻撃"
             reward = 0.1
             self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}の{effect}が強くなった。")
+        elif kind == "status":
+            status_effect = chosen.get("status_effect")
+            if isinstance(status_effect, dict):
+                target_mode = str(chosen.get("target", "enemy"))
+                if target_mode == "all":
+                    # 全体状態異常は敵味方を問わず生存個体全員（使用者含む）を個別に判定する。
+                    candidates = [item for item in list(friends) + list(foes) if item.alive]
+                elif target_mode in {"all_enemies", "all_foes", "enemies", "foes"}:
+                    candidates = [item for item in list(foes) if item.alive]
+                else:
+                    living_foes = [item for item in list(foes) if item.alive]
+                    candidates = (
+                        [min(living_foes, key=lambda item: item.hp / item.stats["hp"])]
+                        if living_foes
+                        else []
+                    )
+                applied_count = 0
+                self.log.append(f"{actor.name}の{chosen['display_name']}！")
+                for target in candidates:
+                    if self._try_apply_status(target, status_effect):
+                        applied_count += 1
+                reward = 0.1 * applied_count
 
         if consume_next_turn_boost and not reapplied_next_turn_boost:
             actor.attack_multiplier = 1.0
