@@ -145,18 +145,22 @@ func _validate(request: Variant) -> Dictionary:
 	var guarded: Dictionary = _session.guard(target)
 	if not guarded["ok"]:
 		return guarded
+	var full_guarded: Dictionary = _session.full_guard(target)
+	var penalty: Dictionary = _session.turn_penalty(actor)
+	var attack_penalty := float(penalty.get("penalty", {}).get("attack_multiplier", 1.0)) if penalty["ok"] else 1.0
 	var numbers := Numbers.normal_attack(
 		{
 			"attack": attacker["stats"]["attack"],
 			"defense": defender["stats"]["defense"],
 			"target_hp": defender["hp"],
 			"guard": guarded["guard"],
+			"full_guard": bool(full_guarded.get("full_guard", false)),
 			"equipment": equipment,
 			"power": skill["power"],
 			"critical_multiplier": skill["critical_multiplier"],
 			"critical_roll": request["critical_roll"],
 			"variance": request["variance"],
-			"attack_multiplier": _session.attack_multiplier(actor)
+			"attack_multiplier": _session.attack_multiplier(actor) * attack_penalty
 		}
 	)
 	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}

@@ -582,6 +582,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 			return _session.resolve_cure_heal_skill(request)
 		"attack_boost":
 			return _session.resolve_attack_boost_skill(request)
+		"hide_in_shell":
+			return _session.resolve_hide_in_shell_skill(request)
 		"speed":
 			var duration: Dictionary = entry["duration"]
 			if duration["mode"] == "range":
@@ -638,6 +640,8 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			else:
 				parts.append(_damage_text(hit_name, int(hit_numbers["dealt"])))
 		return "".join(parts)
+	if entry["route"] == "hide_in_shell":
+		return "このターン、ダメージを受けない。"
 	var target: Dictionary = result["target"]
 	var target_name := _name_of(_member(before, target["side"], target["id"]))
 	if entry["route"] == "speed":

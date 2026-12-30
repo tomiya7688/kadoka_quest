@@ -16,6 +16,7 @@
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
 #     _speed_skill: 状態付き開始時だけ構築する、速度強化スキルの実行を委譲する行動処理（RefCounted）
 #     _attack_boost: 全ての開始方法で構築する、攻撃力強化スキルの実行を委譲する行動処理（RefCounted）
+#     _hide_in_shell: 全ての開始方法で構築する、完全防御スキルの実行を委譲する行動処理（RefCounted）
 #     _status_skill: 状態付き開始時だけ構築する、状態だけを付ける特技の行動処理（RefCounted）
 #     _status_turn: 状態付き開始時だけ構築する、ねむりとまひで休む番の行動処理（RefCounted）
 #     _party_item: 味方の手番で生存味方全員を回復するparty_item_action.gdの行動処理（RefCounted）
@@ -39,6 +40,7 @@ const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
 const AttackBoost = preload("res://engine/attack_boost_action.gd")
+const HideInShell = preload("res://engine/hide_in_shell_action.gd")
 const PartyItem = preload("res://engine/party_item_action.gd")
 const Escape = preload("res://engine/escape_action.gd")
 const Scout = preload("res://engine/scout_action.gd")
@@ -59,6 +61,7 @@ var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
 var _attack_boost: RefCounted
+var _hide_in_shell: RefCounted
 var _status_physical: RefCounted
 var _status_skill: RefCounted
 var _status_turn: RefCounted
@@ -237,6 +240,11 @@ func _start(
 	var boosting: Dictionary = attack_boost.start(prepared["teams"], skills["value"])
 	if not boosting["ok"]:
 		return boosting
+	# 完全防御スキルも状態付き開始に依存せず、どの開始方法でも構築します。
+	var hide_in_shell = HideInShell.new(candidate)
+	var hiding: Dictionary = hide_in_shell.start(prepared["teams"], skills["value"])
+	if not hiding["ok"]:
+		return hiding
 	var cure_heal: RefCounted
 	var status_physical: RefCounted
 	var speed_skill: RefCounted
@@ -280,6 +288,7 @@ func _start(
 	_status_physical = status_physical
 	_speed_skill = speed_skill
 	_attack_boost = attack_boost
+	_hide_in_shell = hide_in_shell
 	_status_skill = status_skill
 	_status_turn = status_turn
 	# 道具はスキル定義を使わないため、公開する戦闘状態だけを渡します。
@@ -478,6 +487,7 @@ func battle_skills(key: Dictionary) -> Array:
 		"status_physical": _status_physical,
 		"speed": _speed_skill,
 		"attack_boost": _attack_boost,
+		"hide_in_shell": _hide_in_shell,
 		"status": _status_skill,
 	}
 	var entries: Array = []
@@ -759,6 +769,36 @@ func resolve_speed_skill(request: Variant) -> Dictionary:
 # }
 func resolve_attack_boost_skill(request: Variant) -> Dictionary:
 	return {"ok": false, "reason": "not_initialized"} if _attack_boost == null else _attack_boost.resolve(request)
+
+
+# {
+#   責務: [resolve_hide_in_shell_skill: 完全防御スキルの検証・MP消費・完全防御/次ターンペナルティ予約を担当行動へ委譲します]
+#   処理: [1: 初期化済みのhide_in_shell_action.gdへ要求を渡し、未初期化なら拒否します]
+#   引数: [request: ticketとskill_idだけを持つ要求（Variant）]
+#   戻り値: [result: 実行結果とSession、行動取消、または理由付き拒否（Dictionary）]
+# }
+func resolve_hide_in_shell_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _hide_in_shell == null else _hide_in_shell.resolve(request)
+
+
+# {
+#   責務: [full_guard: 指定参加者が現在ラウンドで完全防御状態かをSessionから読み取ります]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [key: 対象のside/id（Variant）]
+#   戻り値: [result: ok=trueとfull_guard、または拒否理由（Dictionary）]
+# }
+func full_guard(key: Variant) -> Dictionary:
+	return _session.full_guard(key)
+
+
+# {
+#   責務: [turn_penalty: 指定参加者に現在ラウンドで適用中の一時ペナルティをSessionから読み取ります]
+#   処理: [1: Sessionの読取へ委譲します]
+#   引数: [key: 対象のside/id（Variant）]
+#   戻り値: [result: ok=trueとpenalty辞書、または拒否理由（Dictionary）]
+# }
+func turn_penalty(key: Variant) -> Dictionary:
+	return _session.turn_penalty(key)
 
 
 # {

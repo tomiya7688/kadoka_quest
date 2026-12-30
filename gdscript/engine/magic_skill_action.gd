@@ -243,7 +243,19 @@ func _validate(request: Variant) -> Dictionary:
 		forecast["actor_max_mp"] = attacker["stats"]["mp"]
 		forecast["target_mp"] = defender["mp"]
 	var numbers: Dictionary = _quote.quote_damage(selected["skill"], forecast)
-	return numbers if not numbers["ok"] else {"ok": true, "numbers": numbers}
+	if not numbers["ok"]:
+		return numbers
+	var full_guarded: Dictionary = _session.full_guard(target)
+	if bool(full_guarded.get("full_guard", false)):
+		# 完全防御中は魔法ダメージを0にする。
+		numbers["effect"] = "immune"
+		numbers["damage"] = 0
+		numbers["dealt"] = 0
+		numbers["healed"] = 0
+		numbers["remaining_hp"] = defender["hp"]
+		numbers["raw_damage"] = 0
+		numbers["applied_guard"] = 0.0
+	return {"ok": true, "numbers": numbers}
 
 
 # {

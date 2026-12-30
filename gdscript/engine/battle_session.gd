@@ -9,6 +9,9 @@
 #     _order: 現在ラウンドで固定したside+idの行動順（Array）
 #     _pending: 現在提示中または取得済みの行動予約（Dictionary）
 #     _guards: side+id別の物理防御倍率。資源snapshotとは別に保持する（Dictionary）
+#     _full_guards: side+id別の完全防御フラグ。資源snapshotとは別に保持する（Dictionary）
+#     _next_turn_penalties: 次ラウンドに有効化する一時ステータスペナルティ（Dictionary）
+#     _active_turn_penalties: 現ラウンドに適用中の一時ステータスペナルティ（Dictionary）
 #     _statuses: 専用開始でだけ保持するbattle_status_state。従来開始と未開始ではnullです（RefCounted）
 #     _speeds: 専用開始でだけ保持する参加者別の速度所有者集合（RefCounted）
 #     _status_updates: 取得済み予約の治療/付与を種類別一回に制限する内部所有者（RefCounted）
@@ -38,6 +41,9 @@ var _cursor := 0
 var _order: Array = []
 var _pending: Dictionary = {}
 var _guards: Dictionary = {"allies": {}, "enemies": {}}
+var _full_guards: Dictionary = {"allies": {}, "enemies": {}}
+var _next_turn_penalties: Dictionary = {"allies": {}, "enemies": {}}
+var _active_turn_penalties: Dictionary = {"allies": {}, "enemies": {}}
 var _statuses: RefCounted
 var _speeds: RefCounted
 var _status_updates: RefCounted
@@ -145,6 +151,9 @@ func _commit_start(prepared: Dictionary, statuses: RefCounted, speeds: RefCounte
 	for side in Order.SIDES:
 		for id: String in _by_id[side]:
 			_guards[side][id] = 1.0
+			_full_guards[side][id] = false
+			_next_turn_penalties[side][id] = {}
+			_active_turn_penalties[side][id] = {}
 	_phase = "between_rounds"
 	return {"ok": true, "session": snapshot()}
 
@@ -475,11 +484,34 @@ func begin_round(shuffle_order: Variant) -> Dictionary:
 #   戻り値: [result: 完全な順序計画または非変更の拒否。状態付き計画は全員の実効速度も返します（Dictionary）]
 # }
 func _plan_round(teams: Dictionary, shuffle_order: Variant) -> Dictionary:
-	# 従来開始は最新状態を持たないため、最低速度1を含む元の基礎順序契約へ直接委譲します。
+	# 従来開始は最新状態を持たないため、ペナルティがある場合のみ一時速度倍率を適用する。
 	if _statuses == null:
-		return Order.plan(teams["allies"], teams["enemies"], shuffle_order)
-	# ラウンド要求へ外部倍率を持ち込まず、開始時に独立保持した全参加者の現在倍率を読みます。
+		if not _has_active_speed_penalty():
+			return Order.plan(teams["allies"], teams["enemies"], shuffle_order)
+		var empty_statuses := {"allies": {}, "enemies": {}}
+		var penalty_speeds := {"allies": {}, "enemies": {}}
+		for side in Order.SIDES:
+			for id: String in _by_id[side]:
+				empty_statuses[side][id] = []
+				var penalty: Dictionary = _active_turn_penalties[side].get(id, {})
+				penalty_speeds[side][id] = float(penalty.get("speed_multiplier", 1.0))
+		return StatusOrder.plan(
+			{
+				"allies": teams["allies"],
+				"enemies": teams["enemies"],
+				"statuses": empty_statuses,
+				"speed_multipliers": penalty_speeds,
+				"shuffle_order": shuffle_order,
+			}
+		)
+	# ラウンド要求へ外部倍率を持ち込まず、開始時に独立保持した全参加者の現在倍率とペナルティ倍率を合成する。
 	var multipliers: Dictionary = _speeds.multipliers()
+	for side in Order.SIDES:
+		for id: String in _by_id[side]:
+			var penalty: Dictionary = _active_turn_penalties[side].get(id, {})
+			var penalty_speed := float(penalty.get("speed_multiplier", 1.0))
+			if penalty_speed != 1.0:
+				multipliers[side][id] = float(multipliers[side].get(id, 1.0)) * penalty_speed
 	return StatusOrder.plan(
 		{
 			"allies": teams["allies"],
@@ -489,6 +521,21 @@ func _plan_round(teams: Dictionary, shuffle_order: Variant) -> Dictionary:
 			"shuffle_order": shuffle_order
 		}
 	)
+
+
+# {
+#   責務: [_has_active_speed_penalty: いずれかの参加者に速度ペナルティが有効か判定します]
+#   処理: [1: 全参加者のactive_turn_penaltiesを走査し、speed_multiplierが1以外の項目があればtrueを返します]
+#   引数: []
+#   戻り値: [result: 速度ペナルティが有効な参加者がいればtrue（bool）]
+# }
+func _has_active_speed_penalty() -> bool:
+	for side in Order.SIDES:
+		for id: String in _active_turn_penalties[side]:
+			var penalty: Dictionary = _active_turn_penalties[side][id]
+			if float(penalty.get("speed_multiplier", 1.0)) != 1.0:
+				return true
+	return false
 
 
 # {
@@ -718,6 +765,61 @@ func apply_defend(ticket: Variant, multiplier: Variant) -> Dictionary:
 
 
 # {
+#   責務: [full_guard: 指定参加者が現在ラウンドで完全防御状態かを返します]
+#   処理: [1: side+idを検証し保持中の完全防御フラグを返します]
+#   引数: [key: 対象のside+id（Variant）]
+#   戻り値: [result: ok=trueとfull_guard、または拒否理由（Dictionary）]
+# }
+func full_guard(key: Variant) -> Dictionary:
+	var checked := _resolve(key)
+	if not checked["ok"]:
+		return checked
+	return {"ok": true, "full_guard": bool(_full_guards[key["side"]][key["id"]])}
+
+
+# {
+#   責務: [turn_penalty: 指定参加者に現在ラウンドで適用中の一時ペナルティを独立コピーで返します]
+#   処理: [1: side+idを検証しactive_turn_penaltiesの複製を返します]
+#   引数: [key: 対象のside+id（Variant）]
+#   戻り値: [result: ok=trueとpenalty辞書、または拒否理由（Dictionary）]
+# }
+func turn_penalty(key: Variant) -> Dictionary:
+	var checked := _resolve(key)
+	if not checked["ok"]:
+		return checked
+	return {"ok": true, "penalty": _active_turn_penalties[key["side"]][key["id"]].duplicate(true)}
+
+
+# {
+#   責務: [apply_hide_in_shell: 取得済み予約の生存行動者に完全防御と次ターンペナルティ予約を設定します]
+#   処理: [
+#     1: ticket一致・claimed・行動可否を確認します
+#     2: 本人のguardを0.0、full_guardをtrue、next_turn_penaltyを複製して設定します
+#   ]
+#   引数: [
+#     ticket: 単一行動権のticket（Variant）
+#     penalty: 検証済みのnext_turn_penalty辞書（Variant）
+#   ]
+#   戻り値: [result: ok=trueとnext_turn_penalty、または拒否理由（Dictionary）]
+# }
+func apply_hide_in_shell(ticket: Variant, penalty: Variant) -> Dictionary:
+	var checked := _check_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	if _pending["stage"] != "claimed":
+		return _failure("pending_not_claimed")
+	if not penalty is Dictionary:
+		return _failure("invalid_next_turn_penalty")
+	if not _check(ticket["actor"])["can_act"]:
+		return _failure("actor_cannot_defend")
+	var actor: Dictionary = ticket["actor"]
+	_guards[actor["side"]][actor["id"]] = 0.0
+	_full_guards[actor["side"]][actor["id"]] = true
+	_next_turn_penalties[actor["side"]][actor["id"]] = penalty.duplicate(true)
+	return {"ok": true, "full_guard": true, "next_turn_penalty": penalty.duplicate(true)}
+
+
+# {
 #   責務: [mp_cost: 指定した戦闘個体が現在のMPで指定消費量を払えるか確認し、MP自体は変更しません]
 #   処理: [1: 陣営と個体IDから戦闘個体を特定し、消費MPの妥当性と支払い可否の確認をcombatant_state.gdの戦闘個体へ委譲します]
 #   引数: [
@@ -922,10 +1024,14 @@ func _end_round(phase: String) -> void:
 	_phase = phase
 	if _speeds != null:
 		_speeds.elapse_round()
-	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御を解除します。
+	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御を解除し、次ターンペナルティを1ターンだけ昇格します。
 	for side in Order.SIDES:
 		for id: String in _guards[side]:
 			_guards[side][id] = 1.0
+			_full_guards[side][id] = false
+			var next_penalty: Dictionary = _next_turn_penalties[side][id]
+			_active_turn_penalties[side][id] = next_penalty.duplicate(true) if not next_penalty.is_empty() else {}
+			_next_turn_penalties[side][id] = {}
 
 
 # {

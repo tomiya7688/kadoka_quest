@@ -18,6 +18,7 @@ const Heal = preload("res://engine/heal_skill_contract.gd")
 const CureHeal = preload("res://engine/cure_heal_skill_contract.gd")
 const SpeedBuff = preload("res://engine/speed_buff_contract.gd")
 const AttackBoost = preload("res://engine/attack_boost_contract.gd")
+const HideInShell = preload("res://engine/hide_in_shell_contract.gd")
 const StatusSkill = preload("res://engine/status_skill_contract.gd")
 const ROUTES := {
 	"physical": Physical,
@@ -30,6 +31,7 @@ const ROUTES := {
 	"cure_heal": CureHeal,
 	"speed": SpeedBuff,
 	"attack_boost": AttackBoost,
+	"hide_in_shell": HideInShell,
 	"status": StatusSkill,
 }
 const TARGETS := {
@@ -43,6 +45,7 @@ const TARGETS := {
 	"cure_heal": "ally",
 	"speed": "self",
 	"attack_boost": "self",
+	"hide_in_shell": "self",
 	"status": "enemy",
 }
 const STATUS_ROUTES := ["status_physical", "cure_heal", "speed", "status"]

@@ -16,6 +16,7 @@ const Inventory = preload("res://application/inventory.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const SkillMenu = preload("res://engine/battle_skill_menu.gd")
 const USABLE_ALL := [
+	"hide_in_shell",
 	"body_bash",
 	"roll",
 	"small_heal",
