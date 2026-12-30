@@ -4,7 +4,7 @@
   "display_name": "kadoka quest",
   "validation": {
     "stat_ids": ["attack", "defense", "speed", "magic", "hp", "mp"],
-    "skill_kinds": ["physical", "magic", "breath", "heal", "defend", "buff", "evade", "drain_mp", "field", "random", "status"],
+    "skill_kinds": ["physical", "magic", "breath", "heal", "defend", "buff", "evade", "drain_mp", "mp_damage", "field", "random", "status"],
     "equipment_categories": ["sword", "clothes", "staff"],
     "element_ids": [
       "fire", "light", "thunder", "wood", "dark", "earth", "water", "ice", "wind",

@@ -11,6 +11,7 @@
 #     _breath: 戦闘状態へ敵全体ブレス系スキルの結果を反映するbreath_skill_action.gdの行動処理（RefCounted）
 #     _self_magic: 敵への魔法効果と術者のHP代償を反映する、自傷専用設定のmagic_skill_action.gd（RefCounted）
 #     _drain_magic: 敵HP効果・敵MP喪失・術者MP回復を反映する、吸MP専用設定のmagic_skill_action.gd（RefCounted）
+#     _mp_damage: 戦闘状態へHPダメージや吸収を伴わない単体MP妨害を反映するmp_damage_skill_action.gdの行動処理（RefCounted）
 #     _heal: 生存する味方1体のHP回復と術者MP消費を同じSessionへ反映するheal_skill_action.gd（RefCounted）
 #     _status_physical: 状態付き開始時だけ設定し、付与付き物理の実行と非消費検査を委譲する行動処理（RefCounted）
 #     _cure_heal: 専用開始時だけ構築する、HP回復/MP消費と一件治療の共用行動処理（RefCounted）
@@ -35,6 +36,7 @@ const Defend = preload("res://engine/basic_defend_action.gd")
 const Physical = preload("res://engine/physical_skill_action.gd")
 const Magic = preload("res://engine/magic_skill_action.gd")
 const Breath = preload("res://engine/breath_skill_action.gd")
+const MpDamage = preload("res://engine/mp_damage_skill_action.gd")
 const StatusPhysical = preload("res://engine/status_physical_skill_action.gd")
 const Heal = preload("res://engine/heal_skill_action.gd")
 const SpeedSkill = preload("res://engine/speed_skill_action.gd")
@@ -55,6 +57,7 @@ var _magic: RefCounted
 var _breath: RefCounted
 var _self_magic: RefCounted
 var _drain_magic: RefCounted
+var _mp_damage: RefCounted
 var _heal: RefCounted
 var _cure_heal: RefCounted
 var _speed_skill: RefCounted
@@ -227,6 +230,11 @@ func _start(
 	var drain_magical: Dictionary = drain_magic.start(prepared["teams"], skills["value"])
 	if not drain_magical["ok"]:
 		return drain_magical
+	# MP妨害専用区分も同じ候補Sessionへ接続し、対象MP減少だけを担当行動へ任せます。
+	var mp_damage = MpDamage.new(candidate)
+	var mp_damaged: Dictionary = mp_damage.start(prepared["teams"], skills["value"])
+	if not mp_damaged["ok"]:
+		return mp_damaged
 	# 回復も同じ候補Sessionへ委譲し、呼び出し層でHP/MPを計算・更新しません。
 	var heal = Heal.new(candidate)
 	var healing: Dictionary = heal.start(prepared["teams"], skills["value"])
@@ -275,6 +283,7 @@ func _start(
 	_breath = breath
 	_self_magic = self_magic
 	_drain_magic = drain_magic
+	_mp_damage = mp_damage
 	_heal = heal
 	_cure_heal = cure_heal
 	_status_physical = status_physical
@@ -473,6 +482,7 @@ func battle_skills(key: Dictionary) -> Array:
 		"breath": _breath,
 		"self_damage_magic": _self_magic,
 		"drain_mp": _drain_magic,
+		"mp_damage": _mp_damage,
 		"heal": _heal,
 		"cure_heal": _cure_heal,
 		"status_physical": _status_physical,
@@ -727,6 +737,16 @@ func resolve_self_damage_magic_skill(request: Variant) -> Dictionary:
 func resolve_drain_mp_skill(request: Variant) -> Dictionary:
 	# 呼び出し層はMP移転や最大MPの制限を重複実装せず、資源を所有する戦闘処理へ委譲します。
 	return {"ok": false, "reason": "not_initialized"} if _drain_magic == null else _drain_magic.resolve(request)
+
+
+# {
+#   責務: [resolve_mp_damage_skill: 単体MP妨害の予約・習得・資源の検証と対象MP更新を、MP妨害行動処理へ委譲します]
+#   処理: [1: mp_damage_skill_action.gdへ要求を渡し、未初期化なら資源を変更せず拒否します]
+#   引数: [request: ticket・敵target・skill_idの3キーを持つMP妨害要求（Variant）]
+#   戻り値: [result: 実消費MP・対象MP減少量とSession、または理由付き拒否（Dictionary）]
+# }
+func resolve_mp_damage_skill(request: Variant) -> Dictionary:
+	return {"ok": false, "reason": "not_initialized"} if _mp_damage == null else _mp_damage.resolve(request)
 
 
 # {

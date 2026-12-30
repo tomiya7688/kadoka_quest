@@ -575,6 +575,8 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		"drain_mp":
 			request["variance"] = _variance()
 			return _session.resolve_drain_mp_skill(request)
+		"mp_damage":
+			return _session.resolve_mp_damage_skill(request)
 		"heal":
 			return _session.resolve_heal_skill(request)
 		"cure_heal":
@@ -658,6 +660,11 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 			var cure: Dictionary = result["cure"]
 			text += "%sが治った。" % cure["cured_name"] if cure["cured"] else "状態は治らなかった。"
 		return text
+	if entry["route"] == "mp_damage":
+		var mp_loss := int(result["mp_loss"])
+		if mp_loss > 0:
+			return "%sのMPを%d減らした。" % [target_name, mp_loss]
+		return "%sには効かなかった。" % target_name
 	if entry["route"] == "status":
 		var status: Dictionary = result["applied_status"]
 		if status.get("applied", false):

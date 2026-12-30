@@ -14,6 +14,7 @@ const Magic = preload("res://engine/magic_skill_contract.gd")
 const Breath = preload("res://engine/breath_skill_contract.gd")
 const SelfDamage = preload("res://engine/self_damage_magic_contract.gd")
 const DrainMp = preload("res://engine/drain_mp_skill_contract.gd")
+const MpDamage = preload("res://engine/mp_damage_skill_contract.gd")
 const Heal = preload("res://engine/heal_skill_contract.gd")
 const CureHeal = preload("res://engine/cure_heal_skill_contract.gd")
 const SpeedBuff = preload("res://engine/speed_buff_contract.gd")
@@ -26,6 +27,7 @@ const ROUTES := {
 	"breath": Breath,
 	"self_damage_magic": SelfDamage,
 	"drain_mp": DrainMp,
+	"mp_damage": MpDamage,
 	"heal": Heal,
 	"cure_heal": CureHeal,
 	"speed": SpeedBuff,
@@ -39,6 +41,7 @@ const TARGETS := {
 	"breath": "all_enemies",
 	"self_damage_magic": "enemy",
 	"drain_mp": "enemy",
+	"mp_damage": "enemy",
 	"heal": "ally",
 	"cure_heal": "ally",
 	"speed": "self",
