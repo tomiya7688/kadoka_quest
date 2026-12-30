@@ -28,6 +28,7 @@ const USABLE_ALL := [
 	"bad_mouth",
 	"focus",
 	"healy",
+	"become_wall",
 	"cheer",
 	"baishiru",
 	"spirit_recover",

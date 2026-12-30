@@ -9,6 +9,7 @@
 #     _order: 現在ラウンドで固定したside+idの行動順（Array）
 #     _pending: 現在提示中または取得済みの行動予約（Dictionary）
 #     _guards: side+id別の物理防御倍率。資源snapshotとは別に保持する（Dictionary）
+#     _draw_attacks: side+id別の標的集中フラグ。資源snapshotとは別に保持し、ラウンド終了で解除する（Dictionary）
 #     _statuses: 専用開始でだけ保持するbattle_status_state。従来開始と未開始ではnullです（RefCounted）
 #     _speeds: 専用開始でだけ保持する参加者別の速度所有者集合（RefCounted）
 #     _status_updates: 取得済み予約の治療/付与を種類別一回に制限する内部所有者（RefCounted）
@@ -38,6 +39,7 @@ var _cursor := 0
 var _order: Array = []
 var _pending: Dictionary = {}
 var _guards: Dictionary = {"allies": {}, "enemies": {}}
+var _draw_attacks: Dictionary = {"allies": {}, "enemies": {}}
 var _statuses: RefCounted
 var _speeds: RefCounted
 var _status_updates: RefCounted
@@ -145,6 +147,7 @@ func _commit_start(prepared: Dictionary, statuses: RefCounted, speeds: RefCounte
 	for side in Order.SIDES:
 		for id: String in _by_id[side]:
 			_guards[side][id] = 1.0
+			_draw_attacks[side][id] = false
 	_phase = "between_rounds"
 	return {"ok": true, "session": snapshot()}
 
@@ -721,6 +724,64 @@ func apply_defend(ticket: Variant, multiplier: Variant) -> Dictionary:
 
 
 # {
+#   責務: [draw_attacks: 指定参加者が現在ラウンド中に相手の単体攻撃を引きつけているかを読み取ります]
+#   処理: [1: side+idを検証し保持中のフラグを返します]
+#   引数: [key: 対象のside+id（Variant）]
+#   戻り値: [result: ok=trueとdraw_attacks、または拒否理由（Dictionary）]
+# }
+func draw_attacks(key: Variant) -> Dictionary:
+	var checked := _resolve(key)
+	return checked if not checked["ok"] else {"ok": true, "draw_attacks": bool(_draw_attacks[key["side"]][key["id"]])}
+
+
+# {
+#   責務: [draw_attacks_target: 指定陣営で生存して単体攻撃を引きつけている最初の個体のkeyを返します]
+#   処理: [1: _teams[side]の順に生存かつdraw_attacksが真の個体を探索します]
+#   引数: [side: alliesまたはenemies（String）]
+#   戻り値: [result: 対象のside/id辞書、またはいなければ空辞書（Dictionary）]
+# }
+func draw_attacks_target(side: String) -> Dictionary:
+	if _phase == "not_started" or side not in Order.SIDES:
+		return {}
+	for state: RefCounted in _teams[side]:
+		if not state.alive():
+			continue
+		var id: String = str(state.snapshot()["identity"]["id"])
+		if bool(_draw_attacks[side].get(id, false)):
+			return {"side": side, "id": id}
+	return {}
+
+
+# {
+#   責務: [apply_draw_attacks: 取得済み予約で生存する行動者本人の標的集中フラグと防御倍率を更新します]
+#   処理: [
+#     1: ticket一致・claimed段階・有限倍率・最新行動可否を検証します
+#     2: 本人のdraw_attacksを真、_guardsを指定倍率へ設定します
+#   ]
+#   引数: [
+#     ticket: 単一行動権のticket（Variant）
+#     multiplier: 検証済みの防御倍率（Variant）
+#   ]
+#   戻り値: [result: ok=true/guard/draw_attacks、または非破壊的失敗（Dictionary）]
+# }
+func apply_draw_attacks(ticket: Variant, multiplier: Variant) -> Dictionary:
+	var checked := _check_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	if _pending["stage"] != "claimed":
+		return _failure("pending_not_claimed")
+	var value := StatNumbers.float_value(multiplier)
+	if not value["ok"]:
+		return _failure("invalid_guard")
+	if not _check(ticket["actor"])["can_act"]:
+		return _failure("actor_cannot_defend")
+	var actor: Dictionary = ticket["actor"]
+	_guards[actor["side"]][actor["id"]] = value["value"]
+	_draw_attacks[actor["side"]][actor["id"]] = true
+	return {"ok": true, "guard": value["value"], "draw_attacks": true}
+
+
+# {
 #   責務: [mp_cost: 指定した戦闘個体が現在のMPで指定消費量を払えるか確認し、MP自体は変更しません]
 #   処理: [1: 陣営と個体IDから戦闘個体を特定し、消費MPの妥当性と支払い可否の確認をcombatant_state.gdの戦闘個体へ委譲します]
 #   引数: [
@@ -925,10 +986,11 @@ func _end_round(phase: String) -> void:
 	_phase = phase
 	if _speeds != null:
 		_speeds.elapse_round()
-	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御を解除します。
+	# 生死や逃走で所有者を取り除かず、全参加者のラウンド限定防御と標的集中を解除します。
 	for side in Order.SIDES:
 		for id: String in _guards[side]:
 			_guards[side][id] = 1.0
+			_draw_attacks[side][id] = false
 
 
 # {
