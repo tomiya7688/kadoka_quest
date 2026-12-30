@@ -288,6 +288,16 @@ func load_crops() -> Dictionary:
 
 
 # {
+#   責務: [load_recipes: 正規recipes.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   処理: [1: data/cooking/recipes.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   引数: []
+#   戻り値: [result: ok=trueとrecipes.jsonのvalue、またはerror/message付き読込失敗（Dictionary）]
+# }
+func load_recipes() -> Dictionary:
+	return _content_result("data/cooking/recipes.json")
+
+
+# {
 #   責務: [_content_result: 正規JSONオブジェクトの読込を成功valueまたは失敗理由として返します]
 #   処理: [1: 正規JSONオブジェクトの読込を成功valueまたは失敗理由として返します]
 #   引数: [relative: 正規data内のJSON相対パス（String）]

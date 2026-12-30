@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "recipes": {
+    "grilled_meat": {
+      "name": "焼いた肉",
+      "ingredients": {
+        "raw_meat": 1
+      },
+      "result_item_id": "grilled_meat",
+      "result_qty": 1,
+      "heal_hp": 35,
+      "food_tags": ["meat", "cooked", "savory"],
+      "description": "なまにくをこんがり焼いた料理。食べやすく回復力が高い。"
+    },
+    "grilled_fish": {
+      "name": "焼き魚",
+      "ingredients": {
+        "river_fish": 1
+      },
+      "result_item_id": "grilled_fish",
+      "result_qty": 1,
+      "heal_hp": 30,
+      "food_tags": ["fish", "cooked", "savory"],
+      "description": "川魚を香ばしく焼き上げた料理。"
+    },
+    "grilled_small_fish": {
+      "name": "小魚の塩焼き",
+      "ingredients": {
+        "small_fish": 2
+      },
+      "result_item_id": "grilled_fish",
+      "result_qty": 1,
+      "heal_hp": 30,
+      "food_tags": ["fish", "cooked", "savory"],
+      "description": "小魚を2匹まとめて焼き上げた料理。"
+    },
+    "veggie_soup": {
+      "name": "野菜スープ",
+      "ingredients": {
+        "fresh_veggie": 1,
+        "moss_leaf": 1
+      },
+      "result_item_id": "veggie_soup",
+      "result_qty": 1,
+      "heal_hp": 45,
+      "food_tags": ["vegetable", "soup", "warm"],
+      "description": "採れたて野菜とこけの葉を煮込んだ温かいスープ。"
+    },
+    "fruit_platter": {
+      "name": "果物盛り",
+      "ingredients": {
+        "apple": 1,
+        "orange": 1
+      },
+      "result_item_id": "fruit_platter",
+      "result_qty": 1,
+      "heal_hp": 40,
+      "food_tags": ["fruit", "sweet", "fresh"],
+      "description": "りんごとみかんを彩りよく盛り付けた一皿。"
+    }
+  }
+}
