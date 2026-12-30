@@ -156,6 +156,25 @@ func _check_plan() -> void:
 	_check(Rewards.plan(["ghost"], table, [], Rewards.seeded_roll(1)).is_empty(), "表のない種族は入らない")
 	_check(Rewards.gold_total(["slime", "slime", "ghost", "rock"], {"slime": 4, "ghost": 8}) == 16, "所持金は種族ごとに足し、同じ種族は回数だけ足す")
 	_check(Rewards.gold_total(["rock"], {"slime": 4}) == 0, "表に無い種族の所持金は0")
+	# 個数範囲(min_qty..max_qty)は乱数で範囲内の個数を返し、複数ドロップ行はそれぞれ抽選します。
+	var ranged := {
+		"hane_nezumi":
+		[
+			{"item_id": "raw_meat", "chance": 1.0, "min_qty": 1, "max_qty": 3},
+			{"item_id": "soft_fur", "chance": 1.0, "min_qty": 2, "max_qty": 2},
+		]
+	}
+	var low_gain: Array = Rewards.plan(["hane_nezumi"], ranged, [], func() -> float: return 0.0)
+	_check(
+		low_gain == [{"item_id": "raw_meat", "amount": 1}, {"item_id": "soft_fur", "amount": 2}],
+		"個数範囲の下限と固定個数が入る: " + str(low_gain)
+	)
+	var high_gain: Array = Rewards.plan(["hane_nezumi"], ranged, [], func() -> float: return 0.99)
+	# chance=1.0は0.99<1.0で当選し、qty_roll=0.99で上限3になります。
+	_check(
+		high_gain == [{"item_id": "raw_meat", "amount": 3}, {"item_id": "soft_fur", "amount": 2}],
+		"個数範囲の上限が入る: " + str(high_gain)
+	)
 
 
 # {
@@ -239,6 +258,11 @@ func _check_victory_drop(profile: String, drop_value: float, expected: int) -> v
 	_check(
 		_count(opened["inventory"], "apple") == expected, profile + ": りんごの個数: " + str(_count(opened["inventory"], "apple"))
 	)
+	if profile == "hit":
+		_check(
+			_count(opened["inventory"], "slime_jelly") == 1,
+			profile + ": スライムゼリーの個数: " + str(_count(opened["inventory"], "slime_jelly"))
+		)
 	scene.queue_free()
 	await process_frame
 
