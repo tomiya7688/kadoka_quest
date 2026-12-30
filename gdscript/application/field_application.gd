@@ -429,11 +429,9 @@ func _setup_persistence() -> void:
 func save_current_position() -> bool:
 	if password_session.active or persistence == null or session.world.is_empty():
 		return false
-	var result: Dictionary = persistence.save_position(session)
+	var result: Dictionary = persistence.save_position(session, farming_plots)
 	status.text = "保存しました: " + profile_name if result["ok"] else "保存失敗: " + str(result["message"])
 	if result["ok"]:
-		# 栽培区画の状態をstate.jsonの任意キーへ同期します。
-		persistence.save_farming_plots(farming_plots)
 		# 探索位置が保存できた時だけ、未保存の図鑑の記録を書きます。台帳の統合も先に済ませ、その分も書きます。
 		_refresh_owned_snapshot()
 		monster_book_session.flush()
