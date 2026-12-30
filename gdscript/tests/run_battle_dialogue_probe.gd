@@ -50,7 +50,8 @@ func _run() -> void:
 	# スキル使用・被弾・属性・種族条件のAND判定
 	var species := {
 		"id": "slime",
-		"battle_dialogues": [
+		"battle_dialogues":
+		[
 			{"id": "cast_fire", "event": "use_skill", "skill_id": "fireball", "text": "もえろ！"},
 			{
 				"id": "hit_fire_big",
@@ -69,15 +70,19 @@ func _run() -> void:
 	)
 	_check(hit_match.size() == 1 and hit_match[0]["id"] == "hit_fire_big", "take_hit境界一致")
 	_check(
-		Contract.evaluate_battle_dialogues(
-			species, {"event": "take_hit", "element": "fire", "damage": 19, "species_id": "slime"}
-		).is_empty(),
+		(
+			Contract
+			. evaluate_battle_dialogues(species, {"event": "take_hit", "element": "fire", "damage": 19, "species_id": "slime"})
+			. is_empty()
+		),
 		"min_damage未満は不一致"
 	)
 	_check(
-		Contract.evaluate_battle_dialogues(
-			species, {"event": "take_hit", "element": "ice", "damage": 30, "species_id": "slime"}
-		).is_empty(),
+		(
+			Contract
+			. evaluate_battle_dialogues(species, {"event": "take_hit", "element": "ice", "damage": 30, "species_id": "slime"})
+			. is_empty()
+		),
 		"属性違いは不一致"
 	)
 	_check(Contract.select_battle_dialogue(species, {"event": "battle_start"})["text"] == "ぷるぷる！", "battle_start一致")
@@ -101,11 +106,15 @@ func _run() -> void:
 		"max_damage超過は不一致"
 	)
 	_check(
-		not Contract.matches_condition(entry, {"event": "take_hit", "damage": 10, "damage_ratio": 0.24, "actor_hp_ratio": 0.1}),
+		not Contract.matches_condition(
+			entry, {"event": "take_hit", "damage": 10, "damage_ratio": 0.24, "actor_hp_ratio": 0.1}
+		),
 		"min_damage_ratio未満は不一致"
 	)
 	_check(
-		not Contract.matches_condition(entry, {"event": "take_hit", "damage": 10, "damage_ratio": 0.3, "actor_hp_ratio": 0.51}),
+		not Contract.matches_condition(
+			entry, {"event": "take_hit", "damage": 10, "damage_ratio": 0.3, "actor_hp_ratio": 0.51}
+		),
 		"max_hp_ratio超過は不一致"
 	)
 	_check(not Contract.matches_condition(entry, {"event": "take_hit", "damage": 10}), "割合欠損は不一致")
@@ -114,7 +123,8 @@ func _run() -> void:
 	# priority降順の安定ソート
 	var priority_species := {
 		"id": "kadoka",
-		"battle_dialogues": [
+		"battle_dialogues":
+		[
 			{"id": "low", "event": "take_hit", "priority": 1, "text": "いてっ"},
 			{"id": "high_a", "event": "take_hit", "priority": 10, "text": "痛すぎる！"},
 			{"id": "high_b", "event": "take_hit", "priority": 10, "text": "効いたな！"},
@@ -123,17 +133,23 @@ func _run() -> void:
 	}
 	var sorted_items: Array = Contract.evaluate_battle_dialogues(priority_species, {"event": "take_hit"})
 	_check(
-		sorted_items.size() == 3
-		and sorted_items[0]["id"] == "high_a"
-		and sorted_items[1]["id"] == "high_b"
-		and sorted_items[2]["id"] == "low",
+		(
+			sorted_items.size() == 3
+			and sorted_items[0]["id"] == "high_a"
+			and sorted_items[1]["id"] == "high_b"
+			and sorted_items[2]["id"] == "low"
+		),
 		"priority降順かつ安定ソート"
 	)
 
 	# 検証関数
 	_check(Contract.validate_battle_dialogues_data(null).is_empty(), "null検証は空")
 	_check(
-		Contract.validate_battle_dialogues_data([{"text": "行くぞ！", "when": {"event": "use_skill", "min_damage": 0}}]).is_empty(),
+		(
+			Contract
+			. validate_battle_dialogues_data([{"text": "行くぞ！", "when": {"event": "use_skill", "min_damage": 0}}])
+			. is_empty()
+		),
 		"正常定義検証は空"
 	)
 	var bad_issues: Array = Contract.validate_battle_dialogues_data(["bad", {"text": ""}, {"text": "ok", "min_damage": "x"}])

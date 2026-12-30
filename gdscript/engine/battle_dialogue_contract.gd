@@ -210,20 +210,47 @@ static func validate_battle_dialogues_data(value: Variant) -> Array:
 	for index in range(entries.size()):
 		var entry: Variant = entries[index]
 		if not entry is Dictionary:
-			issues.append({"code": "species.battle_dialogue_entry_invalid", "message": "battle_dialogues[%d] はオブジェクトにしてください。" % index})
+			issues.append(
+				{"code": "species.battle_dialogue_entry_invalid", "message": "battle_dialogues[%d] はオブジェクトにしてください。" % index}
+			)
 			continue
 		var entry_dict: Dictionary = entry
 		if _normalize_text(entry_dict.get("text", "")).is_empty():
-			issues.append({"code": "species.battle_dialogue_text_invalid", "message": "battle_dialogues[%d] の text は空でない文字列にしてください。" % index})
+			issues.append(
+				{
+					"code": "species.battle_dialogue_text_invalid",
+					"message": "battle_dialogues[%d] の text は空でない文字列にしてください。" % index
+				}
+			)
 		if entry_dict.has("when") and entry_dict["when"] != null and not entry_dict["when"] is Dictionary:
-			issues.append({"code": "species.battle_dialogue_when_invalid", "message": "battle_dialogues[%d] の when はオブジェクトにしてください。" % index})
+			issues.append(
+				{
+					"code": "species.battle_dialogue_when_invalid",
+					"message": "battle_dialogues[%d] の when はオブジェクトにしてください。" % index
+				}
+			)
 		if entry_dict.has("priority") and entry_dict["priority"] != null and not _is_finite_number(entry_dict["priority"]):
-			issues.append({"code": "species.battle_dialogue_priority_invalid", "message": "battle_dialogues[%d] の priority は数値にしてください。" % index})
+			issues.append(
+				{
+					"code": "species.battle_dialogue_priority_invalid",
+					"message": "battle_dialogues[%d] の priority は数値にしてください。" % index
+				}
+			)
 		var conditions := extract_conditions(entry_dict)
 		for key: String in STRING_CONDITION_KEYS:
 			if conditions.has(key) and _normalize_text(conditions[key]).is_empty():
-				issues.append({"code": "species.battle_dialogue_condition_invalid", "message": "battle_dialogues[%d] の %s は空でない文字列にしてください。" % [index, key]})
+				issues.append(
+					{
+						"code": "species.battle_dialogue_condition_invalid",
+						"message": "battle_dialogues[%d] の %s は空でない文字列にしてください。" % [index, key]
+					}
+				)
 		for key: String in NUMERIC_CONDITION_KEYS:
 			if conditions.has(key) and not _is_finite_number(conditions[key]):
-				issues.append({"code": "species.battle_dialogue_condition_invalid", "message": "battle_dialogues[%d] の %s は有限の数値にしてください。" % [index, key]})
+				issues.append(
+					{
+						"code": "species.battle_dialogue_condition_invalid",
+						"message": "battle_dialogues[%d] の %s は有限の数値にしてください。" % [index, key]
+					}
+				)
 	return issues
