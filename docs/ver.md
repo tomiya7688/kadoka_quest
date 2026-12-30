@@ -16,6 +16,17 @@
 
 ```
 
+# 162. Windows配布CIでPythonのCAバンドルを照合する
+    Windows配布CIはpipとcertifiの公式wheelをハッシュで固定し、ビルド依存導入の前後で各CAファイルを照合します。
+    Windowsの専用Python 3.10環境で旧pipからの導入と依存導入後の照合を確認しました。
+    変更したファイル
+        .github/workflows/windows-distribution.yml
+        tools/README.md
+    追加したファイル
+        tools/python-trust/README.md
+        tools/python-trust/requirements.lock
+        tools/python-trust/script/check_toolchain.py
+
 # 161. Godot版の戦闘に「にげる」コマンドを追加する
     味方の手番で「にげる」を選ぶと、70%で戦闘を勝敗なしで終えてフィールドへ戻り、失敗ならその味方の手番を消費して次の行動者へ進むようにした
     変更したファイル
