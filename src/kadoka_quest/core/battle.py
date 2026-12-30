@@ -7,6 +7,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from kadoka_quest.core.battle_dialogue import select_battle_dialogue
 from kadoka_quest.core.battle_inference import BattleInference
 from kadoka_quest.core.battle_learning import BattleLearning
 from kadoka_quest.core.battle_context import describe_battle_context
@@ -131,6 +132,28 @@ class BattleEngine:
         if isinstance(effect, dict):
             return str(effect.get("display_name") or effect.get("id") or "状態異常")
         return str(effect)
+
+    # {
+    #   責務: [_append_battle_dialogue: 戦闘イベントに一致する種族セリフを1件だけ戦闘ログへ追加する]
+    #   処理: [
+    #     1: 種族定義からselect_battle_dialogueで一致セリフを選択する
+    #     2: 一致かつ本文が空でなければ「名前「セリフ」」形式でlogへ追加する
+    #   ]
+    #   引数: [
+    #     self: 種族定義取得元と戦闘ログを所有するBattleEngine
+    #     member: セリフ判定対象の戦闘個体（Combatant）
+    #     event: 判定対象の戦闘イベント辞書（dict[str, Any]）
+    #   ]
+    #   戻り値: [result: なし（None）。一致時のみself.logを更新する]
+    # }
+    def _append_battle_dialogue(self, member: Combatant, event: dict[str, Any]) -> None:
+        species_data = self.data_loader.species_definition(member.record.species_id)
+        dialogue = select_battle_dialogue(species_data, event)
+        if not isinstance(dialogue, dict):
+            return
+        text = str(dialogue.get("text", "")).strip()
+        if text:
+            self.log.append(f"{member.name}「{text}」")
 
     # {
     #   責務: [_try_cure_status: 対象の最初の解除可能な状態異常を確率判定で一つだけ除去します]
@@ -825,6 +848,19 @@ class BattleEngine:
                 self.log.append(f"{actor.name}の{skill['display_name']}。{target.name}のMPを{drained}奪った。")
         elif not (resistance_blocks_effect or resistance_absorbs):
             self.log.append(f"{actor.name}の{skill['display_name']}。{target.name}に{dealt}ダメージ。")
+            max_hp = max(1, target.stats["hp"])
+            self._append_battle_dialogue(
+                target,
+                {
+                    "event": "take_hit",
+                    "species_id": target.record.species_id,
+                    "skill_id": str(skill.get("id", "")),
+                    "element": element,
+                    "damage": dealt,
+                    "damage_ratio": dealt / max_hp,
+                    "actor_hp_ratio": target.hp / max_hp,
+                },
+            )
 
         status_effect = skill.get("status_effect")
         if dealt > 0 and target.alive and isinstance(status_effect, dict):

@@ -26,6 +26,14 @@
     "poison": "immune"
   },
   "defeat_message": "まるはつかれて動けなくなった。",
+  "battle_dialogues": [
+    {
+      "id": "take_hit_default",
+      "event": "take_hit",
+      "min_damage": 1,
+      "text": "うわーーーーなのだ"
+    }
+  ],
   "portrait_path": "characters/maru/portrait.png",
   "field_sprite_path": "characters/maru/field_front.png",
   "field_sprites": {
