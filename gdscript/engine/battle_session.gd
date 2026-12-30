@@ -424,6 +424,9 @@ func apply_end_turn_status(key: Variant) -> Dictionary:
 	var damaged: Dictionary = owner.take_damage(quoted["total"])
 	if not damaged["ok"]:
 		return damaged
+	var ticked: Dictionary = _statuses.tick_durations(key)
+	if not ticked["ok"]:
+		return ticked
 	_end_turn_rounds[key["side"]][key["id"]] = _round
 	return {
 		"ok": true,
@@ -432,7 +435,8 @@ func apply_end_turn_status(key: Variant) -> Dictionary:
 		"entries": quoted["entries"],
 		"total": quoted["total"],
 		"hp": damaged["hp"],
-		"alive": damaged["alive"]
+		"alive": damaged["alive"],
+		"expired_statuses": ticked["expired"]
 	}
 
 

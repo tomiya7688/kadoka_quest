@@ -337,6 +337,19 @@
         "speed_multiplier": 0.75
       },
       "mp_cost": 4
+    },
+    {
+      "id": "sand_attack",
+      "display_name": "すなかけ",
+      "kind": "status",
+      "mp_cost": 3,
+      "status_effect": {
+        "id": "blind",
+        "display_name": "暗闇",
+        "chance": 0.75,
+        "duration": 3,
+        "accuracy_multiplier": 0.75
+      }
     }
   ]
 }

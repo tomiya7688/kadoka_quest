@@ -33,6 +33,7 @@ extends RefCounted
 ## battle_session_application.gdの呼び出し処理は、戦闘準備と明示行動を担当モジュールへ委譲し、ダメージ計算・AI選択・保存書き込みを行いません。
 
 const Preparation = preload("res://application/turn_preparation.gd")
+const StatusEffects = preload("res://engine/status_effect_contract.gd")
 const Session = preload("res://engine/battle_session.gd")
 const Attack = preload("res://engine/normal_attack_action.gd")
 const Defend = preload("res://engine/basic_defend_action.gd")
@@ -495,6 +496,37 @@ func rest_turn(ticket: Dictionary, status_id: String, wake_roll: float = 0.0) ->
 	return (
 		{"ok": false, "reason": "not_initialized"} if _status_turn == null else _status_turn.rest(ticket, status_id, wake_roll)
 	)
+
+
+# {
+#   責務: [accuracy_multiplier: 行動者の状態異常から攻撃命中率倍率を返します]
+#   処理: [1: 状態未設定なら1.0、設定済みならstatus_effect_contractへ委譲します]
+#   引数: [actor: 行動者のside/id（Dictionary）]
+#   戻り値: [result: 0以上1以下の命中率倍率（float）]
+# }
+func accuracy_multiplier(actor: Dictionary) -> float:
+	var state: Dictionary = _session.status(actor)
+	if not state["ok"]:
+		return 1.0
+	return StatusEffects.accuracy_multiplier(state["snapshot"]["status_effects"])
+
+
+# {
+#   責務: [miss_turn: 暗闇などで攻撃が外れた手番の予約を取得して完了します]
+#   処理: [1: claimして実行可ならfinishし、ダメージなしで手番を進めます]
+#   引数: [ticket: 提示中の行動予約（Dictionary）]
+#   戻り値: [result: ok・executed・missed、または理由付き拒否（Dictionary）]
+# }
+func miss_turn(ticket: Dictionary) -> Dictionary:
+	var claimed: Dictionary = _session.claim(ticket)
+	if not claimed["ok"]:
+		return claimed
+	if not claimed["can_execute"]:
+		return {"ok": true, "executed": false, "missed": false, "reason": claimed["reason"]}
+	var finished: Dictionary = _session.finish(ticket)
+	if not finished["ok"]:
+		return finished
+	return {"ok": true, "executed": true, "missed": true, "session": finished["session"]}
 
 
 # {

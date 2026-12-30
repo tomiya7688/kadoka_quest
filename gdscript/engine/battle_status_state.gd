@@ -140,6 +140,17 @@ func apply(key: Variant, request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [tick_durations: 指定参加者の有限ターン状態異常の残り期間を1減らします]
+#   処理: [1: 初期化とside/idを確認し、個体状態所有者のtick_durationsへ委譲します]
+#   引数: [key: 対象のside/idキー（Variant）]
+#   戻り値: [result: ok=trueとexpired、または理由付き拒否（Dictionary）]
+# }
+func tick_durations(key: Variant) -> Dictionary:
+	var checked := _check_key(key)
+	return checked if not checked["ok"] else _by_id[key["side"]][key["id"]].tick_durations()
+
+
+# {
 #   責務: [_check_key: 個別読取・治療・付与に共通の初期化・参加者キー・存在条件を確認します]
 #   処理: [1: 初期化済みで厳密side/idに一致する所有者がある場合だけ成功を返します]
 #   引数: [key: 個体別状態を検索する候補キー（Variant）]

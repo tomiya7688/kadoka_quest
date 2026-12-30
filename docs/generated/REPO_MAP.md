@@ -830,6 +830,8 @@ has_status(effects: Iterable[dict[str, Any] | str], status_id: str) -> bool
 status_apply_chance(base_chance: float, resistance_level: str) -> float
 status_stat_multiplier(effects: Iterable[dict[str, Any] | str], stat: str) -> float
 end_turn_status_damage(effect: dict[str, Any] | str, max_hp: int) -> int
+status_accuracy_multiplier(effects: Iterable[dict[str, Any] | str]) -> float
+tick_status_durations(effects: Iterable[dict[str, Any] | str]) -> tuple[list[dict[str, Any] | str], list[str]]
 ```
 
 ## kadoka_quest/data/battle_data.py

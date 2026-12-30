@@ -311,6 +311,8 @@ func _apply_end_turn_statuses() -> Dictionary:
 				for entry: Dictionary in applied.get("entries", []):
 					if entry["id"] == "poison":
 						log_lines.append("%sは毒で%dのダメージ。" % [_name_of(member), int(entry["dealt"])])
+				for expired_name: String in applied.get("expired_statuses", []):
+					log_lines.append("%sの%sが解けた。" % [_name_of(member), expired_name])
 				continue
 			# 状態を設定していない戦闘では、適用の対象になる状態が存在しません。
 			if applied.get("reason") == "status_not_configured":
@@ -525,6 +527,8 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 	var actor_name := _name_of(_member(before, actor["side"], actor["id"]))
 	if not result["executed"]:
 		log_lines.append("%sは行動できなかった。" % actor_name)
+	elif result.get("missed", false):
+		log_lines.append("%sの%sは外れた。" % [actor_name, entry["name"]])
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, before, speeds)])
 	_advance()
@@ -552,6 +556,10 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		request["target"] = _first_opponent(state, side)
 	elif entry["target"] == "ally":
 		request["target"] = {"side": side, "id": target_id}
+	if entry["route"] in ["physical", "status_physical", "magic", "status_magic", "breath", "self_damage_magic", "drain_mp"]:
+		var accuracy: float = _session.accuracy_multiplier(ticket["actor"])
+		if accuracy < 1.0 and _chance_roll() >= accuracy:
+			return _session.miss_turn(ticket)
 	match entry["route"]:
 		"physical", "status_physical":
 			request["critical_roll"] = float(_roll.call())
@@ -1146,6 +1154,12 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 	if skill != "attack":
 		return _resolve_listed_skill(ticket, skill, before)
 	var target := _first_opponent(before, actor["side"])
+	var accuracy: float = _session.accuracy_multiplier(actor)
+	if accuracy < 1.0 and _chance_roll() >= accuracy:
+		var missed: Dictionary = _session.miss_turn(ticket)
+		if missed["ok"] and missed["executed"]:
+			log_lines.append("%sのこうげきは外れた。" % actor_name)
+		return missed
 	var request := {
 		"ticket": ticket,
 		"target": target,
@@ -1189,6 +1203,8 @@ func _resolve_listed_skill(ticket: Dictionary, skill_id: String, state: Dictiona
 	var actor_name := _name_of(_member(state, actor["side"], actor["id"]))
 	if not result["executed"]:
 		log_lines.append("%sは行動できなかった。" % actor_name)
+	elif result.get("missed", false):
+		log_lines.append("%sの%sは外れた。" % [actor_name, entry["name"]])
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, state, speeds)])
 	return result
