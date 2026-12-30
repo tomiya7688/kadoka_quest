@@ -39,6 +39,7 @@ const USABLE_ALL := [
 	"sleep_powder",
 	"poison_powder",
 	"poison_beam",
+	"scratch",
 ]
 const EXCLUDED := [
 	"attack",

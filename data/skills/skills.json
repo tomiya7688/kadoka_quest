@@ -284,6 +284,18 @@
         "display_name": "毒",
         "chance": 0.5
       }
+    },
+    {
+      "id": "scratch",
+      "display_name": "ひっかく",
+      "kind": "physical",
+      "power": 0.9,
+      "mp_cost": 2,
+      "status_effect": {
+        "id": "bleeding",
+        "display_name": "出血",
+        "chance": 0.15
+      }
     }
   ]
 }

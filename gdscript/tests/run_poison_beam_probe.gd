@@ -95,13 +95,15 @@ func _check_resistance_case(
 	var started_round: Dictionary = session.begin_round([{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}])
 	_expect(started_round["ok"], "round_started_" + label)
 	var ticket: Dictionary = session.next_actor()["pending"]["ticket"]
-	var res: Dictionary = action.resolve({
-		"ticket": ticket,
-		"target": {"side": "enemies", "id": "e1"},
-		"skill_id": "poison_beam",
-		"variance": 1.0,
-		"status_roll": status_roll
-	})
+	var res: Dictionary = action.resolve(
+		{
+			"ticket": ticket,
+			"target": {"side": "enemies", "id": "e1"},
+			"skill_id": "poison_beam",
+			"variance": 1.0,
+			"status_roll": status_roll
+		}
+	)
 	_expect(res["ok"] and res["executed"], "executed_" + label)
 	_expect(int(res["dealt"]) == expected_damage, "damage_%s_%s" % [label, str(res.get("dealt"))])
 	_expect(int(res["spent_mp"]) == 5, "mp_" + label)
@@ -119,16 +121,20 @@ func _check_resistance_case(
 # }
 func _check_immune_and_absorb(document: Dictionary) -> void:
 	var immune_setup := _make_session(document, 40, {"poison": "immune"}, {})
-	var immune_round: Dictionary = immune_setup["session"].begin_round([{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}])
+	var immune_round: Dictionary = immune_setup["session"].begin_round(
+		[{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
+	)
 	_expect(immune_round["ok"], "immune_round_started")
 	var immune_ticket: Dictionary = immune_setup["session"].next_actor()["pending"]["ticket"]
-	var immune_res: Dictionary = immune_setup["action"].resolve({
-		"ticket": immune_ticket,
-		"target": {"side": "enemies", "id": "e1"},
-		"skill_id": "poison_beam",
-		"variance": 1.0,
-		"status_roll": 0.0
-	})
+	var immune_res: Dictionary = immune_setup["action"].resolve(
+		{
+			"ticket": immune_ticket,
+			"target": {"side": "enemies", "id": "e1"},
+			"skill_id": "poison_beam",
+			"variance": 1.0,
+			"status_roll": 0.0
+		}
+	)
 	_expect(immune_res["ok"] and immune_res["executed"], "immune_executed")
 	_expect(int(immune_res["dealt"]) == 0, "immune_dealt_zero")
 	_expect(not bool(immune_res["numbers"]["status_eligible"]), "immune_not_eligible")
@@ -136,16 +142,20 @@ func _check_immune_and_absorb(document: Dictionary) -> void:
 
 	var absorb_setup := _make_session(document, 40, {"poison": "absorb"}, {})
 	absorb_setup["session"].take_damage({"side": "enemies", "id": "e1"}, 30)
-	var absorb_round: Dictionary = absorb_setup["session"].begin_round([{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}])
+	var absorb_round: Dictionary = absorb_setup["session"].begin_round(
+		[{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
+	)
 	_expect(absorb_round["ok"], "absorb_round_started")
 	var absorb_ticket: Dictionary = absorb_setup["session"].next_actor()["pending"]["ticket"]
-	var absorb_res: Dictionary = absorb_setup["action"].resolve({
-		"ticket": absorb_ticket,
-		"target": {"side": "enemies", "id": "e1"},
-		"skill_id": "poison_beam",
-		"variance": 1.0,
-		"status_roll": 0.0
-	})
+	var absorb_res: Dictionary = absorb_setup["action"].resolve(
+		{
+			"ticket": absorb_ticket,
+			"target": {"side": "enemies", "id": "e1"},
+			"skill_id": "poison_beam",
+			"variance": 1.0,
+			"status_roll": 0.0
+		}
+	)
 	_expect(absorb_res["ok"] and absorb_res["executed"], "absorb_executed")
 	_expect(int(absorb_res["dealt"]) == -9, "absorb_healed_9")
 	_expect(not bool(absorb_res["numbers"]["status_eligible"]), "absorb_not_eligible")
@@ -160,16 +170,20 @@ func _check_immune_and_absorb(document: Dictionary) -> void:
 # }
 func _check_status_resistance_override(document: Dictionary) -> void:
 	var setup := _make_session(document, 40, {"poison": "weak"}, {"poison": "strong"})
-	var override_round: Dictionary = setup["session"].begin_round([{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}])
+	var override_round: Dictionary = setup["session"].begin_round(
+		[{"side": "allies", "id": "a1"}, {"side": "enemies", "id": "e1"}]
+	)
 	_expect(override_round["ok"], "override_round_started")
 	var ticket: Dictionary = setup["session"].next_actor()["pending"]["ticket"]
-	var res: Dictionary = setup["action"].resolve({
-		"ticket": ticket,
-		"target": {"side": "enemies", "id": "e1"},
-		"skill_id": "poison_beam",
-		"variance": 1.0,
-		"status_roll": 0.30
-	})
+	var res: Dictionary = setup["action"].resolve(
+		{
+			"ticket": ticket,
+			"target": {"side": "enemies", "id": "e1"},
+			"skill_id": "poison_beam",
+			"variance": 1.0,
+			"status_roll": 0.30
+		}
+	)
 	_expect(res["ok"] and res["executed"], "override_executed")
 	_expect(int(res["dealt"]) == 25, "override_damage_uses_element_resistance")
 	_expect(is_equal_approx(float(res["numbers"]["status"]["apply_chance"]), 0.25), "override_chance_uses_status_resistance")
@@ -187,12 +201,7 @@ func _check_status_resistance_override(document: Dictionary) -> void:
 #   ]
 #   戻り値: [result: sessionとactionを持つ辞書（Dictionary）]
 # }
-func _make_session(
-	document: Dictionary,
-	magic: int,
-	resistances: Dictionary,
-	status_resistances: Dictionary
-) -> Dictionary:
+func _make_session(document: Dictionary, magic: int, resistances: Dictionary, status_resistances: Dictionary) -> Dictionary:
 	var actor_snapshot := {
 		"identity": {"id": "a1", "species_id": "slime", "name": "術者"},
 		"stats": {"hp": 100, "mp": 20, "attack": 10, "defense": 10, "magic": magic, "speed": 20},
@@ -211,27 +220,31 @@ func _make_session(
 	}
 	var session := Session.new()
 	var started := session.start_with_statuses(
-		[actor_snapshot],
-		[enemy_snapshot],
-		{"allies": {"a1": []}, "enemies": {"e1": []}}
+		[actor_snapshot], [enemy_snapshot], {"allies": {"a1": []}, "enemies": {"e1": []}}
 	)
 	_expect(started["ok"], "session_started")
 	var action := StatusMagicAction.new(session)
 	var teams := {
-		"allies": [{
-			"snapshot": actor_snapshot,
-			"skill_ids": ["poison_beam"],
-			"equipment": {},
-			"resistances": {},
-			"status_resistances": {}
-		}],
-		"enemies": [{
-			"snapshot": enemy_snapshot,
-			"skill_ids": [],
-			"equipment": {},
-			"resistances": resistances,
-			"status_resistances": status_resistances
-		}]
+		"allies":
+		[
+			{
+				"snapshot": actor_snapshot,
+				"skill_ids": ["poison_beam"],
+				"equipment": {},
+				"resistances": {},
+				"status_resistances": {}
+			}
+		],
+		"enemies":
+		[
+			{
+				"snapshot": enemy_snapshot,
+				"skill_ids": [],
+				"equipment": {},
+				"resistances": resistances,
+				"status_resistances": status_resistances
+			}
+		]
 	}
 	var action_started := action.start(teams, document)
 	_expect(action_started["ok"], "action_started_" + str(action_started.get("reason", "")))

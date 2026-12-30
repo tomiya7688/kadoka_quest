@@ -115,7 +115,9 @@ static func _quote(definition: Variant, request: Variant, allow_roll: bool) -> D
 	if not magic["ok"]:
 		return magic
 	# Python正本のdealt > 0かつtarget.aliveに合わせ、無効・吸収・致死は付与対象外にします。
-	var eligible: bool = magic["resistance_kind"] not in ["immune", "absorb"] and magic["dealt"] > 0 and magic["remaining_hp"] > 0
+	var eligible: bool = (
+		magic["resistance_kind"] not in ["immune", "absorb"] and magic["dealt"] > 0 and magic["remaining_hp"] > 0
+	)
 	var effect: Dictionary = skill["status_effect"].duplicate()
 	if not eligible:
 		effect["chance"] = 0.0
@@ -126,7 +128,9 @@ static func _quote(definition: Variant, request: Variant, allow_roll: bool) -> D
 	}
 	if allow_roll and request.has("status_roll"):
 		status_request["roll"] = request["status_roll"]
-	var status: Dictionary = Status.quote_application(status_request) if allow_roll else Status.prepare_application(status_request)
+	var status: Dictionary = (
+		Status.quote_application(status_request) if allow_roll else Status.prepare_application(status_request)
+	)
 	if not status["ok"]:
 		return status
 	if not eligible:

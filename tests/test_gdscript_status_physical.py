@@ -233,7 +233,16 @@ class StatusPhysicalTests(unittest.TestCase):
         self.assertTrue(all(not result["result"]["ok"] for result in observed[1:]))
         canonical = json.loads((self.content / "data/skills/skills.json").read_text(encoding="utf-8"))
         infliction_pairs = {(row["id"], row["status_effect"]["id"]) for row in canonical["skills"] if "status_effect" in row}
-        self.assertEqual(infliction_pairs, {("paralysis_needle", "paralysis"), ("sleep_powder", "sleep"), ("poison_powder", "poison")})
+        self.assertEqual(
+            infliction_pairs,
+            {
+                ("paralysis_needle", "paralysis"),
+                ("sleep_powder", "sleep"),
+                ("poison_powder", "poison"),
+                ("poison_beam", "poison"),
+                ("scratch", "bleeding"),
+            },
+        )
         canonical_cases = [{"operation": "prepare", "document": canonical, "skill_id": identifier}
                            for identifier in ("body_bash", "roll", "poke")]
         for row in self.observe({"cases": canonical_cases})["results"]:
