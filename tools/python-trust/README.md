@@ -9,6 +9,6 @@ python -I -m pip --isolated install --force-reinstall --require-hashes --only-bi
 python -I tools/python-trust/script/check_toolchain.py
 ```
 
-固定版を更新する開発者は、[pipの公式wheel](https://pypi.org/project/pip/26.3.1/#files)と[certifiの公式wheel](https://pypi.org/project/certifi/2026.11.20/#files)の公開ハッシュに取得ファイルが一致することを確かめ、各wheel内のCAバンドルのハッシュを個別に更新してください。pip同梱certifiと単独certifiは版もCAバンドルも異なる場合があります。
+固定版を更新する開発者は、[pipの公式wheel](https://pypi.org/project/pip/26.3.1/#files)と[certifiの公式wheel](https://pypi.org/project/certifi/2026.11.20/#files)の公開ハッシュに取得ファイルが一致することを確かめ、各wheel内のCAバンドルのハッシュを個別に更新してください。Windowsの古いpipでも固定ファイルを読めるよう、requirements.lockのコメントを含む全行はASCIIで記述してください。pip同梱certifiと単独certifiは版もCAバンドルも異なる場合があります。
 
-この検査で確認できる範囲はCIのビルド用Pythonの固定版と実CAファイルです。Issue #254には、利用者の既存環境、OSの信頼ストア、証明書チェーン、配布物に同梱される環境の検証が残ります。
+この検査で確認できる範囲はCIのビルド用Pythonのパッケージ版と実CAファイルのバイト列です。pipとcertifiを導入したCIランナーを前提とし、インストール済みPythonモジュールのコード全体の完全性は検証対象外です。Issue #254には、利用者の既存環境、OSの信頼ストア、証明書チェーン、配布物に同梱される環境の検証が残ります。
