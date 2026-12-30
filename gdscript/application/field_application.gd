@@ -1759,6 +1759,15 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 敵の絵は、読込済みの種族定義から取り出します。敵の種族を画像一覧へ登録してから取得元を渡します。
 	images.species[str(picked["spawn"]["species_id"])] = species
 	battle_scene.set_portrait_source(Callable(images, "portrait_texture"))
+	# 条件付き戦闘セリフの判定に使うため、参加する味方・敵の種族定義を戦闘画面へ渡します。
+	var battle_species: Dictionary = {str(species.get("id", picked["spawn"]["species_id"])): species}
+	for ally_entry: Dictionary in allies:
+		var ally_species_id := str(ally_entry.get("monster", {}).get("species_id", ""))
+		if not ally_species_id.is_empty() and not battle_species.has(ally_species_id):
+			var loaded_ally_species: Dictionary = repository.load_species(ally_species_id)
+			if not loaded_ally_species.is_empty():
+				battle_species[ally_species_id] = loaded_ally_species
+	battle_scene.set_species_data(battle_species)
 	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
 	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)
