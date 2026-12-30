@@ -722,7 +722,11 @@ class SimulationRosterService
 ## kadoka_quest/core/ai.py
 
 ```text
-default_ai(profile: str=..., tactic: str=...) -> dict[str, Any]
+clamp_command_obedience(value: Any, default: float=...) -> float
+get_command_obedience(ai: dict[str, Any] | None) -> float
+default_ai(profile: str=..., tactic: str=..., command_obedience: float=...) -> dict[str, Any]
+ai_from_dict(data: dict[str, Any] | None) -> dict[str, Any]
+ai_to_dict(ai: dict[str, Any] | None) -> dict[str, Any]
 choose_skill(ai: dict[str, Any], skills: Iterable[dict[str, Any]], hp_ratio: float, ally_missing_hp_ratio: float, mp_ratio: float, rng: random.Random, context_tags: Iterable[str]=...) -> dict[str, Any] | None
 learn_from_action(ai: dict[str, Any], skill_id: str, reward: float, context_tags: Iterable[str]=...) -> None
 ```
@@ -738,7 +742,7 @@ summarize_tendencies(ai: Mapping, skills: Mapping) -> list[dict[str, Any]]
 ```text
 class BattleEngine
   __init__(self, repository: GameRepository, allies: list[MonsterRecord], enemies: list[MonsterRecord], rng: random.Random | None=..., learning_enabled: bool=..., data_loader: BattleDataLoader | None=..., inference: BattleInference | None=..., learning: BattleLearning | None=..., encounter_context: str | None=...) -> None
-  run_round(self) -> list[str]
+  run_round(self, command_plans: list[dict[str, Any]] | dict[str, Any] | None=...) -> list[str]
   try_scout(self, multiplier: float=..., fixed_bonus: float=...) -> tuple[bool, MonsterRecord | None, float]
   use_party_item(self) -> None
   try_run(self) -> bool

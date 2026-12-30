@@ -7,6 +7,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from kadoka_quest.core.ai import get_command_obedience
 from kadoka_quest.core.battle_dialogue import select_battle_dialogue
 from kadoka_quest.core.battle_inference import BattleInference
 from kadoka_quest.core.battle_learning import BattleLearning
@@ -33,6 +34,7 @@ RESISTANCE_MULTIPLIER = {
 }
 NORMAL_ATTACK_CRITICAL_CHANCE = 1 / 16
 MULTI_TARGET_MARKERS = {"all", "all_enemies", "all_foes", "enemies", "foes"}
+HERO_SPECIES_ID = "hero"
 
 
 # {
@@ -455,20 +457,104 @@ class BattleEngine:
             self.log.append("パーティは戦闘不能になった。")
 
     # {
-    #   責務: [run_round: 未終了の戦闘で一ラウンドを実行し、全参加者の限定効果解除と倍率期間経過を行います]
+    #   責務: [_combatant_id: 戦闘個体から識別IDをgetattr安全に取得します]
+    #   処理: [1: record.monster_id または record.monster["id"] を文字列として取り出します]
+    #   引数: [member: 対象の戦闘個体（Combatant）]
+    #   戻り値: [result: 個体識別ID。取得できなければNone（str | None）]
+    # }
+    @staticmethod
+    def _combatant_id(member: Combatant) -> str | None:
+        record = getattr(member, "record", None)
+        if record is None:
+            return None
+        monster_id = getattr(record, "monster_id", None)
+        if monster_id is not None:
+            return str(monster_id)
+        monster = getattr(record, "monster", None)
+        if isinstance(monster, dict) and monster.get("id") is not None:
+            return str(monster["id"])
+        return None
+
+    # {
+    #   責務: [_index_command_plans: プレーンデータの命令計画をactor_idごとの辞書へ整理します]
+    #   処理: [
+    #     1: Noneなら空辞書を返します
+    #     2: 単一計画辞書・actor_idキー辞書・計画リストのいずれからもactor_id別の辞書を構築します
+    #   ]
+    #   引数: [command_plans: 命令計画のリスト、単一計画、またはactor_id別辞書（list[dict[str, Any]] | dict[str, Any] | None）]
+    #   戻り値: [result: actor_idから命令計画辞書への対応表（dict[str, dict[str, Any]]）]
+    # }
+    @staticmethod
+    def _index_command_plans(
+        command_plans: list[dict[str, Any]] | dict[str, Any] | None,
+    ) -> dict[str, dict[str, Any]]:
+        if command_plans is None:
+            return {}
+        indexed: dict[str, dict[str, Any]] = {}
+        if isinstance(command_plans, dict):
+            if "actor_id" in command_plans and "mode" in command_plans:
+                actor_id = command_plans.get("actor_id")
+                if actor_id is not None and str(actor_id):
+                    indexed[str(actor_id)] = command_plans
+                return indexed
+            for key, value in command_plans.items():
+                if isinstance(value, dict):
+                    actor_id = value.get("actor_id") or key
+                    if actor_id is not None and str(actor_id):
+                        indexed[str(actor_id)] = value
+            return indexed
+        for item in command_plans:
+            if isinstance(item, dict):
+                actor_id = item.get("actor_id")
+                if actor_id is not None and str(actor_id):
+                    indexed[str(actor_id)] = item
+        return indexed
+
+    # {
+    #   責務: [_select_preferred_target: 候補一覧から指定target_idに一致する生存個体を探します]
+    #   処理: [1: target_idが空でなければ候補から一致する生存個体を先頭一致で返します]
+    #   引数: [
+    #     cls: 戦闘個体ID抽出に使うBattleEngineクラス
+    #     candidates: 対象候補の戦闘個体一覧（list[Combatant]）
+    #     target_id: 優先したい対象の識別ID（str | None）
+    #   ]
+    #   戻り値: [result: 一致した生存個体。見つからなければNone（Combatant | None）]
+    # }
+    @classmethod
+    def _select_preferred_target(
+        cls,
+        candidates: list[Combatant],
+        target_id: str | None,
+    ) -> Combatant | None:
+        if not target_id:
+            return None
+        for candidate in candidates:
+            if candidate.alive and cls._combatant_id(candidate) == target_id:
+                return candidate
+        return None
+
+    # {
+    #   責務: [run_round: 未終了の戦闘で一ラウンドを実行し、任意の個別命令と全参加者の限定効果解除・倍率期間経過を行います]
     #   処理: [
     #     1: 生存参加者をshuffleして速度順に並べる
-    #     2: 行動直前に最新生存と敵の有無を確認し行動・終了判定を進める
+    #     2: 行動直前に最新生存と敵の有無を確認し、味方への個別命令があれば渡して行動・終了判定を進める
     #     3: 未終了なら全参加者の継続状態効果を適用し、終了条件を再確認します
     #     4: 死亡/逃走を含む全参加者の限定状態を解除し、行動制限と一時倍率の残り期間を減らします
     #   ]
-    #   引数: [self: 両陣営・乱数源・行動処理・ラウンド番号・戦闘結果を保持するBattleEngine]
+    #   引数: [
+    #     self: 両陣営・乱数源・行動処理・ラウンド番号・戦闘結果を保持するBattleEngine
+    #     command_plans: 味方への個別命令計画（省略時は従来のオート行動）（list[dict[str, Any]] | dict[str, Any] | None）
+    #   ]
     #   戻り値: [result: 当該ラウンドで追加されたログの列。既に終了済みなら状態を変更せず空列を返します（list[str]）]
     # }
-    def run_round(self) -> list[str]:
+    def run_round(
+        self,
+        command_plans: list[dict[str, Any]] | dict[str, Any] | None = None,
+    ) -> list[str]:
         # 終了済み戦闘の再呼出ではラウンド番号と限定効果の期間を進めません。
         if self.outcome:
             return []
+        indexed_plans = self._index_command_plans(command_plans)
         start_index = len(self.log)
         self.round_number += 1
         self.log.append(f"--- {self.round_number}ターン ---")
@@ -482,7 +568,12 @@ class BattleEngine:
             if not actor.alive or not self._living(foes):
                 continue
             if friends is not self.enemies or not self._try_enemy_flee(actor):
-                self._take_action(actor, self._living(foes), self._living(friends))
+                plan = None
+                if friends is self.allies and indexed_plans:
+                    actor_id = self._combatant_id(actor)
+                    if actor_id is not None:
+                        plan = indexed_plans.get(actor_id)
+                self._take_action(actor, self._living(foes), self._living(friends), command_plan=plan)
             self._check_end()
             if self.outcome:
                 break
@@ -535,9 +626,105 @@ class BattleEngine:
         return True
 
     # {
-    #   責務: [_take_action: 現在資源で使用可能なスキルをAIへ選択依頼し、MP消費後に担当処理を呼び、学習有効時だけ結果を記録します]
+    #   責務: [_resolve_action_choice: 個別命令の受諾・拒否・実行不能フォールバックを判定し、最終行動スキルと優先対象を決めます]
     #   処理: [
-    #     1: MPと物理封印から使用可能スキルを絞り、戦闘状況のタグでAIへ選択を依頼します
+    #     1: 命令なし・auto・敵・actor_id不一致時は通常AI推論を行います
+    #     2: commanded時は実行可否を確認し、不可ならログを出して通常AIへフォールバックします
+    #     3: 主人公は乱数なしで100%受諾し、主人公以外の仲間はcommand_obedienceで抽選し、拒否時は指定対象を破棄して通常AIへ委ねます
+    #   ]
+    #   引数: [
+    #     self: AI推論・乱数源・ログを所有するBattleEngine
+    #     actor: 行動個体（Combatant）
+    #     usable: 現在実行可能なスキル一覧（list[dict[str, Any]]）
+    #     missing: 味方最大欠損HP率（float）
+    #     context_tags: 戦闘状況タグ（tuple[str, ...]）
+    #     command_plan: 個別命令計画またはNone（dict[str, Any] | None）
+    #   ]
+    #   戻り値: [result: (選択スキルまたはNone, 優先対象IDまたはNone, ログ分類) の組（tuple）]
+    # }
+    def _resolve_action_choice(
+        self,
+        actor: Combatant,
+        usable: list[dict[str, Any]],
+        missing: float,
+        context_tags: tuple[str, ...],
+        command_plan: dict[str, Any] | None,
+    ) -> tuple[dict[str, Any] | None, str | None, str]:
+        ai = getattr(actor.record, "ai", {})
+        is_enemy = actor in getattr(self, "enemies", ())
+        if not is_enemy and isinstance(command_plan, dict):
+            plan_actor_id = command_plan.get("actor_id")
+            actor_id = self._combatant_id(actor)
+            actor_matches = not plan_actor_id or actor_id is None or str(plan_actor_id) == actor_id
+            mode = str(command_plan.get("mode", "auto"))
+            if actor_matches and mode == "commanded":
+                requested_skill_id = command_plan.get("skill_id")
+                requested_target = command_plan.get("target_id")
+                target_id = str(requested_target) if requested_target else None
+                commanded_skill = None
+                if isinstance(requested_skill_id, str) and requested_skill_id:
+                    commanded_skill = next(
+                        (
+                            skill
+                            for skill in usable
+                            if not skill.get("field_only") and str(skill.get("id", "")) == requested_skill_id
+                        ),
+                        None,
+                    )
+                if commanded_skill is None:
+                    # 命令された技がMP不足・未習得・状態制限等で実行できない場合は安全に通常AIへフォールバックする。
+                    self.log.append(f"{actor.name}は命令を実行できず、自律行動に切り替えた。")
+                    fallback_skill = self.inference.choose(
+                        ai,
+                        usable,
+                        actor.hp / actor.stats["hp"],
+                        missing,
+                        actor.mp / actor.stats["mp"],
+                        self.rng,
+                        context_tags,
+                    )
+                    return fallback_skill, None, "command_fallback"
+
+                species_id = str(getattr(actor.record, "species_id", ""))
+                skill_label = str(commanded_skill.get("display_name") or commanded_skill.get("id") or requested_skill_id)
+                if species_id == HERO_SPECIES_ID:
+                    # 主人公は従属判定の乱数を消費せず100%命令に従う。
+                    self.log.append(f"{actor.name}は命令を受諾し、{skill_label}を実行！")
+                    return commanded_skill, target_id, "command_accepted"
+
+                obedience = get_command_obedience(ai)
+                if self.rng.random() < obedience:
+                    self.log.append(f"{actor.name}は命令を受諾し、{skill_label}を実行！")
+                    return commanded_skill, target_id, "command_accepted"
+
+                # 命令拒否時は棒立ちにせず、指定対象も破棄して通常AIで自律行動する。
+                self.log.append(f"{actor.name}は命令を拒否し、自律行動を選んだ！")
+                autonomous_skill = self.inference.choose(
+                    ai,
+                    usable,
+                    actor.hp / actor.stats["hp"],
+                    missing,
+                    actor.mp / actor.stats["mp"],
+                    self.rng,
+                    context_tags,
+                )
+                return autonomous_skill, None, "command_refused"
+
+        chosen = self.inference.choose(
+            ai,
+            usable,
+            actor.hp / actor.stats["hp"],
+            missing,
+            actor.mp / actor.stats["mp"],
+            self.rng,
+            context_tags,
+        )
+        return chosen, None, "auto"
+
+    # {
+    #   責務: [_take_action: 個別命令またはAI判断でスキルを決め、MP消費後に担当処理を呼び、学習有効時だけ結果を記録します]
+    #   処理: [
+    #     1: MPと物理封印から使用可能スキルを絞り、個別命令の受諾/拒否またはAI推論で行動と優先対象を決めます
     #     2: 選択したスキルのMPを消費し、攻撃・回復・防御・回避・強化の担当処理を呼びます
     #     3: 学習有効時だけ個体AIへ選択結果の評価を渡します
     #   ]
@@ -546,10 +733,17 @@ class BattleEngine:
     #     actor: 行動個体（Combatant）
     #     foes: 攻撃対象と戦闘状況判定に使う敵候補列（list[Combatant]）
     #     friends: 回復・強化の対象と戦闘状況判定に使う友軍候補列（list[Combatant]）
+    #     command_plan: 個別命令計画またはNone（dict[str, Any] | None）
     #   ]
     #   戻り値: [result: なし（None）。戦闘中の資源・行動履歴・ログと、学習有効時の個体AIを更新します]
     # }
-    def _take_action(self, actor: Combatant, foes: list[Combatant], friends: list[Combatant]) -> None:
+    def _take_action(
+        self,
+        actor: Combatant,
+        foes: list[Combatant],
+        friends: list[Combatant],
+        command_plan: dict[str, Any] | None = None,
+    ) -> None:
         # 選択前に使用条件を絞り、AIへ最新のHP/MPと参加者状況を渡す。
         usable = [skill for skill in actor.skills if int(skill.get("mp_cost", 0)) <= actor.mp]
         if actor.physical_locked:
@@ -565,22 +759,21 @@ class BattleEngine:
             actor.record.level,
             max((foe.record.level for foe in foes), default=actor.record.level),
         )
-        chosen = self.inference.choose(
-            actor.record.ai,
+        chosen, preferred_target_id, decision_category = self._resolve_action_choice(
+            actor,
             usable,
-            actor.hp / actor.stats["hp"],
             missing,
-            actor.mp / actor.stats["mp"],
-            self.rng,
             context_tags,
+            command_plan,
         )
         if not chosen:
             self.log.append(f"{actor.name}は様子を見ている。")
             return
-        self.log.append(
-            f"{actor.name}: "
-            + BattleDecisionExplanation.describe(actor.record.ai, chosen, context_tags)
-        )
+        if decision_category != "command_accepted":
+            self.log.append(
+                f"{actor.name}: "
+                + BattleDecisionExplanation.describe(actor.record.ai, chosen, context_tags)
+            )
         actor.mp = max(0, actor.mp - int(chosen.get("mp_cost", 0)))
         kind = str(chosen.get("kind", "physical"))
         reward = 0.0
@@ -596,12 +789,14 @@ class BattleEngine:
                     if target.alive:
                         reward += self._attack(actor, target, chosen)
             else:
-                intended = min(foes, key=lambda item: item.hp / item.stats["hp"])
+                intended = self._select_preferred_target(foes, preferred_target_id) or min(
+                    foes, key=lambda item: item.hp / item.stats["hp"]
+                )
                 target = self._resolve_attack_target(intended, foes, chosen)
                 reward = self._attack(actor, target, chosen)
         elif kind == "mp_damage":
             # MP妨害はHPダメージ・術者MP吸収・状態異常・反撃を発生させず、対象のMPだけを0以上へ減らす。
-            target = max(foes, key=lambda item: item.mp)
+            target = self._select_preferred_target(foes, preferred_target_id) or max(foes, key=lambda item: item.mp)
             element = str(chosen.get("element", "mental"))
             resistance_kind = str(target.resistances.get(element, "normal"))
             if target.evade_element == element:
@@ -618,7 +813,9 @@ class BattleEngine:
                 self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}のMPを{mp_loss}減らした。")
         elif kind == "heal":
             # 回復量は対象の最大HPから求める。魔力や装備倍率は使わず、満HPでは実回復0になる。
-            target = min(friends, key=lambda item: item.hp / item.stats["hp"])
+            target = self._select_preferred_target(friends, preferred_target_id) or min(
+                friends, key=lambda item: item.hp / item.stats["hp"]
+            )
             amount = max(1, int(target.stats["hp"] * float(chosen.get("heal_ratio", 0.15))))
             before = target.hp
             target.hp = min(target.stats["hp"], target.hp + amount)
@@ -671,10 +868,14 @@ class BattleEngine:
         elif kind == "buff":
             if chosen.get("target") == "self":
                 target = actor
-            elif chosen.get("attack_multiplier"):
-                target = min(friends, key=lambda item: item.attack_multiplier)
             else:
-                target = min(friends, key=lambda item: item.speed_multiplier)
+                preferred_buff_target = self._select_preferred_target(friends, preferred_target_id)
+                if preferred_buff_target is not None:
+                    target = preferred_buff_target
+                elif chosen.get("attack_multiplier"):
+                    target = min(friends, key=lambda item: item.attack_multiplier)
+                else:
+                    target = min(friends, key=lambda item: item.speed_multiplier)
             duration = self._buff_duration(chosen)
             if chosen.get("speed_multiplier"):
                 self._apply_multiplier(
@@ -709,11 +910,15 @@ class BattleEngine:
                     candidates = [item for item in list(foes) if item.alive]
                 else:
                     living_foes = [item for item in list(foes) if item.alive]
-                    candidates = (
-                        [min(living_foes, key=lambda item: item.hp / item.stats["hp"])]
-                        if living_foes
-                        else []
-                    )
+                    preferred_status_target = self._select_preferred_target(living_foes, preferred_target_id)
+                    if preferred_status_target is not None:
+                        candidates = [preferred_status_target]
+                    else:
+                        candidates = (
+                            [min(living_foes, key=lambda item: item.hp / item.stats["hp"])]
+                            if living_foes
+                            else []
+                        )
                 applied_count = 0
                 self.log.append(f"{actor.name}の{chosen['display_name']}！")
                 for target in candidates:
