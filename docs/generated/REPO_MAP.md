@@ -847,11 +847,26 @@ class DeveloperMonsterCreator
   create(self, species_id: str, level: int, name: str, target: str, monster_id: str | None=...) -> tuple[MonsterRecord, Path]
 ```
 
+## kadoka_quest/data/diagnostics.py
+
+```text
+class DataDiagnostic
+  compact(self) -> str
+class DataDiagnosticLog
+  __init__(self) -> None
+  record(self, kind: str, source: str, path: Path | str, reason: str) -> DataDiagnostic
+  entries(self) -> tuple[DataDiagnostic, ...]
+  by_kind(self, kind: str) -> tuple[DataDiagnostic, ...]
+  has_invalid(self) -> bool
+  clear(self) -> None
+classify_read_error(exc: BaseException) -> str
+```
+
 ## kadoka_quest/data/field_data.py
 
 ```text
 class FieldDataLoader
-  __init__(self, repository: GameRepository) -> None
+  __init__(self, repository: GameRepository, diagnostics: DataDiagnosticLog | None=...) -> None
   blocks(self) -> dict[str, dict]
   species_ai_weights(self, map_data: dict) -> dict
   load_map(self, map_id: str, x: int | None=..., y: int | None=...) -> dict
@@ -893,7 +908,7 @@ class MapPresetStore
 
 ```text
 class MonsterStore
-  __init__(self, root: Path | None=..., repository: GameRepository | None=...) -> None
+  __init__(self, root: Path | None=..., repository: GameRepository | None=..., diagnostics: DataDiagnosticLog | None=...) -> None
   list_records(self) -> list[MonsterRecord]
   get(self, monster_id: str) -> MonsterRecord | None
   create(self, species_id: str, name: str | None=..., level: int=..., source: str=..., monster_id: str | None=...) -> MonsterRecord
@@ -901,7 +916,7 @@ class MonsterStore
   save_ai(self, monster_id: str, ai: dict) -> None
   reset_ai(self, monster_id: str) -> MonsterRecord
   set_tactic(self, monster_id: str, tactic: str) -> None
-  discover_external(root: Path) -> list[MonsterRecord]
+  discover_external(root: Path, diagnostics: DataDiagnosticLog | None=...) -> list[MonsterRecord]
   acquire_from_scan(self, source_root: Path) -> tuple[int, int]
   ensure_species(self, species_id: str, name: str | None=...) -> MonsterRecord
   delete(self, monster_id: str) -> None
@@ -950,7 +965,7 @@ class GameRepository
 
 ```text
 class SaveDataManager
-  __init__(self, root: Path | None=...) -> None
+  __init__(self, root: Path | None=..., diagnostics: DataDiagnosticLog | None=...) -> None
   validate_name(self, name: str) -> str
   profile_root(self, name: str) -> Path
   list_names(self) -> list[str]
