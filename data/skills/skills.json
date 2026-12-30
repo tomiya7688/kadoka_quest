@@ -151,6 +151,7 @@
       "kind": "buff",
       "target": "self",
       "attack_multiplier": 1.5,
+      "duration_mode": "next_turn",
       "mp_cost": 2
     },
     {

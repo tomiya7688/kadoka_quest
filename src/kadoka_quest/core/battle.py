@@ -548,6 +548,9 @@ class BattleEngine:
         kind = str(chosen.get("kind", "physical"))
         reward = 0.0
         actor.action_history.append(str(chosen["id"]))
+        # 前の番の「ためる」など次ターン限定の強化は、この番の行動後に解除します。
+        consume_next_turn_boost = bool(getattr(actor, "attack_multiplier_expires_after_action", False))
+        reapplied_next_turn_boost = False
 
         if kind in {"physical", "magic", "breath", "drain_mp", "random"}:
             if not self._is_single_target_attack(chosen):
@@ -614,9 +617,19 @@ class BattleEngine:
                     float(chosen.get("attack_multiplier", 1.0)),
                     duration,
                 )
+                if chosen.get("duration_mode") == "next_turn":
+                    target.attack_multiplier_expires_after_action = True
+                    if target is actor:
+                        reapplied_next_turn_boost = True
                 effect = "次の攻撃"
             reward = 0.1
             self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}の{effect}が強くなった。")
+
+        if consume_next_turn_boost and not reapplied_next_turn_boost:
+            actor.attack_multiplier = 1.0
+            actor.attack_multiplier_expires_after_action = False
+            actor.timed_buff_turns.pop("attack_multiplier", None)
+            actor.timed_buff_baselines.pop("attack_multiplier", None)
 
         if self.learning_enabled:
             self.learning.learn(actor.record.ai, str(chosen["id"]), reward, context_tags)
@@ -682,6 +695,7 @@ class BattleEngine:
         else:
             attack = int(actor.stats["attack"] * actor.attack_multiplier)
             actor.attack_multiplier = 1.0
+            actor.attack_multiplier_expires_after_action = False
             actor.timed_buff_turns.pop("attack_multiplier", None)
             actor.timed_buff_baselines.pop("attack_multiplier", None)
             if actor.equipment:

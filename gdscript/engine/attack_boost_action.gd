@@ -68,7 +68,12 @@ func resolve(request: Variant) -> Dictionary:
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], numbers["mp_cost"])
 	if not paid["ok"]:
 		return _reject("action_payment_failed")
-	var applied: Dictionary = _session.apply_attack_multiplier(request["ticket"], checked["target"], numbers["multiplier"])
+	var applied: Dictionary = _session.apply_attack_multiplier(
+		request["ticket"],
+		checked["target"],
+		numbers["multiplier"],
+		numbers["duration_mode"] == "next_turn"
+	)
 	if not applied["ok"]:
 		return _reject("action_application_failed")
 	var finished: Dictionary = _session.finish(request["ticket"])

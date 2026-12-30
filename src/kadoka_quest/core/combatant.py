@@ -29,6 +29,7 @@ from kadoka_quest.core.status_effects import status_stat_multiplier
 #     evade_element: 回避する属性名。Noneなら属性回避はありません（str | None）
 #     speed_multiplier: 戦闘中の素早さへ掛ける一時倍率（float）
 #     attack_multiplier: 次の物理攻撃力へ掛ける一時倍率（float）
+#     attack_multiplier_expires_after_action: Trueなら次の自分の番の行動後に攻撃倍率を解除します（bool）
 #     physical_locked: 物理行動が禁止される残りターン数（int）
 #     counter_ready: 単体攻撃による被弾後に反撃を判定する待機状態の有無（bool）
 #     protect_ally: 味方の身代わり候補になるかどうか（bool）
@@ -57,6 +58,7 @@ class Combatant:
     evade_element: str | None = None
     speed_multiplier: float = 1.0
     attack_multiplier: float = 1.0
+    attack_multiplier_expires_after_action: bool = False
     physical_locked: int = 0
     counter_ready: bool = False
     protect_ally: bool = False

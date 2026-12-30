@@ -46,6 +46,7 @@ func _run() -> void:
 	_check_state()
 	_check_consume()
 	_check_keep()
+	_check_focus_next_turn()
 	_check_start_paths()
 	await _check_scene()
 	var results: Array = []
@@ -218,10 +219,15 @@ func _check_definitions() -> void:
 		_check(accepted.size() <= 1, "二重に受け付けない: %s %s" % [definition["id"], str(accepted)])
 		if definition["id"] in BOOSTS:
 			_check(accepted == ["attack_boost"], "攻撃強化の契約が受け付ける: " + str(definition["id"]))
+		if definition["id"] == "focus":
+			_check(definition.get("duration_mode") == "next_turn", "focusはnext_turnを明示する")
 	var base := {"id": "x", "display_name": "x", "kind": "buff", "attack_multiplier": 1.5, "mp_cost": 1}
 	for change: Dictionary in [
 		{"duration": 2},
 		{"duration": null},
+		{"duration_mode": "always"},
+		{"duration_mode": 123},
+		{"duration_mode": null},
 		{"speed_multiplier": 1.2},
 		{"attack_multiplier": 0},
 		{"attack_multiplier": -1},
@@ -336,8 +342,8 @@ func _dealt(kind: String, result: Dictionary) -> int:
 
 
 # {
-#   責務: [_check_keep: 魔法・防御・道具・回復・拒否・取消の行動では倍率が残ることを確認します]
-#   処理: [1: 強化の後に各行動を行い、倍率が変わらないことを確認します]
+#   責務: [_check_keep: 通常強化（cheer）は魔法・防御・道具・回復・拒否の行動で倍率が残ることを確認します]
+#   処理: [1: cheerの後に各行動を行い、倍率が変わらないことを確認します]
 #   引数: []
 #   戻り値: [result: なし（void）]
 # }
@@ -345,11 +351,11 @@ func _check_keep() -> void:
 	var me := {"side": "allies", "id": "a1"}
 	for kind: String in ["magic", "defend", "item", "heal"]:
 		var battle := _battle([_member("a1", 90)], [_member("e1", 1)])
-		_act(battle, _next(battle), "focus")
+		_act(battle, _next(battle), "cheer")
 		_act(battle, _next(battle), "defend")
 		var result := _act(battle, _next(battle), kind)
 		_check(result["ok"] and result["executed"], "%s: 実行できる %s" % [kind, str(result)])
-		_check(battle["session"].attack_multiplier(me) == 1.5, "%s: 倍率が残る" % kind)
+		_check(battle["session"].attack_multiplier(me) == 1.2, "%s: cheerは倍率が残る" % kind)
 	var rejected := _battle([_member("a1", 90)], [_member("e1", 1)])
 	var session: RefCounted = rejected["session"]
 	_act(rejected, _next(rejected), "focus")
@@ -366,6 +372,34 @@ func _check_keep() -> void:
 	var cancelled := _act(rejected, ticket, "attack")
 	_check(cancelled["ok"] and not cancelled["executed"], "取消になる: " + str(cancelled))
 	_check(session.attack_multiplier(me) == 1.5, "取消では残る")
+
+
+# {
+#   責務: [_check_focus_next_turn: ためるが使用ターンでは不消費で、次の自分の番の行動後に解除されることを確認します]
+#   処理: [
+#     1: 使用直後は1.5倍が残り、次の番の非物理行動後に1.0倍へ戻ることを確認します
+#     2: 次の番にもう一度ためるを使った場合は1.5倍を維持することを確認します
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_focus_next_turn() -> void:
+	var me := {"side": "allies", "id": "a1"}
+	for kind: String in ["magic", "defend", "item", "heal"]:
+		var battle := _battle([_member("a1", 90)], [_member("e1", 1)])
+		var used := _act(battle, _next(battle), "focus")
+		_check(used["ok"] and used["executed"], "focus: 使用できる")
+		_check(battle["session"].attack_multiplier(me) == 1.5, "focus: 使用ターンでは消費しない")
+		_act(battle, _next(battle), "defend")
+		var next_action := _act(battle, _next(battle), kind)
+		_check(next_action["ok"] and next_action["executed"], "%s: 次の番で実行できる" % kind)
+		_check(battle["session"].attack_multiplier(me) == 1.0, "%s: 次の番の行動後にfocusが解除される" % kind)
+	var refocused := _battle([_member("a1", 90)], [_member("e1", 1)])
+	_act(refocused, _next(refocused), "focus")
+	_act(refocused, _next(refocused), "defend")
+	var again := _act(refocused, _next(refocused), "focus")
+	_check(again["ok"] and again["executed"], "focus: 次の番に再使用できる")
+	_check(refocused["session"].attack_multiplier(me) == 1.5, "focus: 再使用時は次の番へ持ち越す")
 
 
 # {
