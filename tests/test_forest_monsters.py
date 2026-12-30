@@ -262,11 +262,12 @@ def test_field_behaviour_and_rewards_match_design():
         species = read_json(DATA / "species" / sid / "species.json")
         assert species["field_ai_weights"] == {"random": int(row[1]), "chase": int(row[2]), "idle": int(row[3])}
         assert gold[sid] == int(row[4])
-        # 落とす物は1種以上で、こけだまは状態を治す道具も落とします（「、」で区切る）。
+        # 落とす物は1種以上で、設計書の既存ドロップがすべて保持されていること（生態素材の追加を許容）。
         expected_drops = [
             {"item_id": item, "chance": int(chance) / 100} for item, chance in re.findall(r"`([a-z_]+)`（(\d+)%）", row[5])
         ]
-        assert expected_drops and tables[sid] == expected_drops
+        actual_pairs = [{"item_id": entry["item_id"], "chance": entry["chance"]} for entry in tables[sid]]
+        assert expected_drops and all(drop in actual_pairs for drop in expected_drops)
 
 
 # {

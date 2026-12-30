@@ -21,7 +21,7 @@ static func seeded_roll(seed_value: int) -> Callable:
 #   責務: [plan: 倒した敵の種族と固定の報酬から、入手する道具の並びを決めます。何も保存しません。]
 #   処理: [
 #     1: 固定の報酬を、そのままの順で先頭に入れます
-#     2: 敵1体ごとに、種族のドロップ表の各行について乱数が確率未満なら1個を入れます
+#     2: 敵1体ごとに、種族のドロップ表の各行について乱数が確率未満なら個数範囲（既定1〜1）で入れます
 #     3: 表のない種族と、不正な行（道具idが空・確率が0以下）は無視します
 #   ]
 #   引数: [
@@ -41,9 +41,15 @@ static func plan(enemy_species: Array, tables: Dictionary, fixed: Array, roll: C
 		for row: Variant in tables.get(str(species_id), []):
 			if not row is Dictionary or str(row.get("item_id", "")).is_empty() or float(row.get("chance", 0.0)) <= 0.0:
 				continue
-			# 確率の行ごとに1回だけ乱数を引き、結果を並びの順で決めます。
+			# 確率の行ごとに1回だけ乱数を引き、結果を並びの順で決めます。個数に幅がある時だけ追加で1回引きます。
 			if float(roll.call()) < float(row["chance"]):
-				gains.append({"item_id": str(row["item_id"]), "amount": 1})
+				var min_qty := maxi(1, int(row.get("min_qty", 1)))
+				var max_qty := maxi(min_qty, int(row.get("max_qty", min_qty)))
+				var amount := min_qty
+				if max_qty > min_qty:
+					var qty_roll := clampf(float(roll.call()), 0.0, 0.99999999)
+					amount = min_qty + int(floor(qty_roll * float(max_qty - min_qty + 1)))
+				gains.append({"item_id": str(row["item_id"]), "amount": amount})
 	return gains
 
 
