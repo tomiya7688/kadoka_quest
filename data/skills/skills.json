@@ -113,6 +113,14 @@
       "mp_cost": 8
     },
     {
+      "id": "bad_mouth",
+      "display_name": "わるぐち",
+      "kind": "mp_damage",
+      "mp_power": 0.08,
+      "element": "mental",
+      "mp_cost": 3
+    },
+    {
       "id": "pick_up_maru",
       "display_name": "変なものを拾う",
       "kind": "field",

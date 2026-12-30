@@ -25,6 +25,7 @@ const USABLE_ALL := [
 	"metal_burst",
 	"possess",
 	"mana_drain",
+	"bad_mouth",
 	"focus",
 	"healy",
 	"cheer",

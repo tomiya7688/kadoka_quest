@@ -562,6 +562,23 @@ class BattleEngine:
                 intended = min(foes, key=lambda item: item.hp / item.stats["hp"])
                 target = self._resolve_attack_target(intended, foes, chosen)
                 reward = self._attack(actor, target, chosen)
+        elif kind == "mp_damage":
+            # MP妨害はHPダメージ・術者MP吸収・状態異常・反撃を発生させず、対象のMPだけを0以上へ減らす。
+            target = max(foes, key=lambda item: item.mp)
+            element = str(chosen.get("element", "mental"))
+            resistance_kind = str(target.resistances.get(element, "normal"))
+            if target.evade_element == element:
+                self.log.append(f"{target.name}は{element}属性を避けた。")
+            elif resistance_kind in {"immune", "absorb"}:
+                self.log.append(f"{target.name}には{chosen['display_name']}が効かなかった。")
+            else:
+                mp_loss = min(
+                    target.mp,
+                    max(1, int(actor.stats["magic"] * float(chosen.get("mp_power", 0.08)))),
+                )
+                target.mp = max(0, target.mp - mp_loss)
+                reward = mp_loss / max(1, target.stats["mp"])
+                self.log.append(f"{actor.name}の{chosen['display_name']}。{target.name}のMPを{mp_loss}減らした。")
         elif kind == "heal":
             # 回復量は対象の最大HPから求める。魔力や装備倍率は使わず、満HPでは実回復0になる。
             target = min(friends, key=lambda item: item.hp / item.stats["hp"])
