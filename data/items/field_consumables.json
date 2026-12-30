@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "items": {
+    "return_stone": {
+      "name": "帰り石",
+      "category": "field_consumable",
+      "effect_type": "return_to_safe_point",
+      "field_only": true,
+      "consumes": true,
+      "escape_blocked_forbidden": true,
+      "price": 80,
+      "description": "安全拠点や登録済みの教会へ帰還する。イベント等で脱出が禁止された領域では使えない。"
+    },
+    "light_stone": {
+      "name": "明かり石",
+      "category": "field_consumable",
+      "effect_type": "light_boost",
+      "field_only": true,
+      "consumes": true,
+      "vision_multiplier": 2.0,
+      "duration_steps": 60,
+      "duration_seconds": 120.0,
+      "price": 40,
+      "description": "暗所での視界を一時的に広げる。"
+    },
+    "finder_bell": {
+      "name": "探しものベル",
+      "category": "field_consumable",
+      "effect_type": "find_nearest_target",
+      "field_only": true,
+      "consumes": true,
+      "target_types": ["chest", "gather_point"],
+      "max_radius": 20.0,
+      "price": 60,
+      "description": "近くの未取得の宝箱や採取ポイントの方向と距離を知らせる。"
+    },
+    "repel_herb": {
+      "name": "虫よけ草",
+      "category": "field_consumable",
+      "effect_type": "repel_enemies",
+      "field_only": true,
+      "consumes": true,
+      "chase_range_multiplier": 0.5,
+      "encounter_rate_multiplier": 0.35,
+      "duration_steps": 50,
+      "price": 50,
+      "description": "野生敵の追跡AIと索敵範囲を一時的に緩和する。"
+    },
+    "lure_herb": {
+      "name": "呼び寄せ草",
+      "category": "field_consumable",
+      "effect_type": "lure_enemies",
+      "field_only": true,
+      "consumes": true,
+      "chase_range_multiplier": 1.5,
+      "encounter_rate_multiplier": 1.8,
+      "duration_steps": 40,
+      "guarantees_rare": false,
+      "price": 50,
+      "description": "野生敵を誘い寄せ遭遇しやすくする。レア敵の出現は保証しない。"
+    },
+    "camp_set": {
+      "name": "野営セット",
+      "category": "field_consumable",
+      "effect_type": "party_camp_heal",
+      "field_only": true,
+      "consumes": true,
+      "safe_zone_only": true,
+      "hp_rate": 1.0,
+      "mp_rate": 1.0,
+      "revive_rate": 0.0,
+      "price": 150,
+      "description": "安全地帯でのみ使用でき、パーティ全員のHPとMPを回復する。"
+    }
+  }
+}
