@@ -38,6 +38,7 @@ const USABLE_ALL := [
 	"paralysis_needle",
 	"sleep_powder",
 	"poison_powder",
+	"poison_beam",
 	"scratch",
 	"release_toxin",
 ]

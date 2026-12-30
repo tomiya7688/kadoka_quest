@@ -259,6 +259,7 @@ class StatusApplyQuoteTests(unittest.TestCase):
                 ("paralysis_needle", "paralysis"),
                 ("sleep_powder", "sleep"),
                 ("poison_powder", "poison"),
+                ("poison_beam", "poison"),
                 ("scratch", "bleeding"),
                 ("release_toxin", "poison"),
             },

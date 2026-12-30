@@ -185,6 +185,7 @@ class BattleEngine:
         base_chance = max(0.0, float(effect.get("chance", 0.0)))
         if base_chance <= 0.0:
             return False
+        # 状態耐性が個別設定されていれば優先し、未設定なら同名属性耐性（例: poison）を参照する。
         status_resistances = getattr(target, "status_resistances", None) or {}
         if status_id in status_resistances:
             resistance = str(status_resistances[status_id])
