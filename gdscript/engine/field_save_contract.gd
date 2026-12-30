@@ -7,8 +7,11 @@ extends RefCounted
 
 const Rules = preload("res://engine/field_engine.gd")
 const Migration = preload("res://engine/save_migration.gd")
+const FarmingContract = preload("res://engine/farming_contract.gd")
 # 戦闘後の味方の現在HP・MPを個体idごとに持つセーブ内のキー。無い場合は能力値の全快として読みます。
 const RESOURCES_KEY := "party_resources"
+# 花壇・畑の栽培状態を持つ任意キー。無い場合は空辞書として読み、既存セーブと後方互換を保ちます。
+const FARMING_KEY := FarmingContract.PLOTS_KEY
 const DEFAULT_STATE := {
 	"schema_version": Migration.CURRENT,
 	"map_id": "starting_town",
@@ -183,6 +186,29 @@ static func apply_resources(base: Dictionary, updates: Dictionary) -> Dictionary
 			resources[id] = {"hp": int(updates[id]["hp"]), "mp": int(updates[id]["mp"])}
 	state[RESOURCES_KEY] = resources
 	return state
+
+
+# {
+#   責務: [farming_plots: セーブ状態から検証済みの栽培区画状態を取り出します。未設定時は空辞書を返します]
+#   処理: [1: FarmingContract.plots_ofへ委譲し、旧セーブとの後方互換を保ちます]
+#   引数: [state: セーブ状態（Dictionary）]
+#   戻り値: [result: 区画IDごとの栽培状態辞書（Dictionary）]
+# }
+static func farming_plots(state: Dictionary) -> Dictionary:
+	return FarmingContract.plots_of(state)
+
+
+# {
+#   責務: [apply_farming_plots: セーブ状態の栽培区画状態を更新した新しい状態を返し、他の項目は保持します]
+#   処理: [1: FarmingContract.apply_plotsへ委譲し、元状態と独立した写しを返します]
+#   引数: [
+#     base: 元のセーブ状態（Dictionary）
+#     plots: 保存する区画状態辞書（Dictionary）
+#   ]
+#   戻り値: [result: farming_plotsを更新した新しいセーブ状態（Dictionary）]
+# }
+static func apply_farming_plots(base: Dictionary, plots: Dictionary) -> Dictionary:
+	return FarmingContract.apply_plots(base, plots)
 
 
 # {

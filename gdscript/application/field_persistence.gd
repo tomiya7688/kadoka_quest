@@ -147,6 +147,23 @@ func save_party_resources(updates: Dictionary) -> Dictionary:
 
 
 # {
+#   責務: [save_farming_plots: 花壇・畑の栽培区画状態を、既存のセーブ保存経路（digest照合・原子的書込み）で保存します]
+#   処理: [
+#     1: 現在のセーブを読み込み、セーブが無い場合は保存せずnot_foundで拒否します
+#     2: farming_plotsだけを反映し、他の項目を保持した状態を、読込時のdigestつきで保存します
+#   ]
+#   引数: [plots: 保存する区画IDごとの栽培状態辞書（Dictionary）]
+#   戻り値: [result: 保存結果または理由付き拒否（Dictionary）]
+# }
+func save_farming_plots(plots: Dictionary) -> Dictionary:
+	var loaded := load_position()
+	if not loaded["ok"]:
+		return loaded
+	var state := Contract.apply_farming_plots(loaded["value"], plots)
+	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
 #   責務: [read_monster: このプロファイルの個体のmonster.jsonを、ダイジェストつきで読み取ります]
 #   処理: [1: プロファイルの場所を解決し、monster_storeの読取へ委譲します]
 #   引数: [id: 個体ID（String）]

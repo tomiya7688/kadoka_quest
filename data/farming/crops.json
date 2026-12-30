@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "crops": {
+    "herb": {
+      "name": "やくそう",
+      "seed_item_id": "herb_seed",
+      "harvest_item_id": "herb",
+      "harvest_qty_min": 1,
+      "harvest_qty_max": 3,
+      "growth_seconds": 3600,
+      "stages": 3,
+      "bed_types": ["flower_bed", "field"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    },
+    "antidote_herb": {
+      "name": "どくけし草",
+      "seed_item_id": "antidote_herb_seed",
+      "harvest_item_id": "antidote_herb",
+      "harvest_qty_min": 1,
+      "harvest_qty_max": 2,
+      "growth_seconds": 5400,
+      "stages": 3,
+      "bed_types": ["flower_bed", "field"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    },
+    "styptic_herb": {
+      "name": "止血草",
+      "seed_item_id": "styptic_herb_seed",
+      "harvest_item_id": "styptic_herb",
+      "harvest_qty_min": 1,
+      "harvest_qty_max": 2,
+      "growth_seconds": 5400,
+      "stages": 3,
+      "bed_types": ["flower_bed", "field"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    },
+    "calm_herb": {
+      "name": "おちつき草",
+      "seed_item_id": "calm_herb_seed",
+      "harvest_item_id": "calm_herb",
+      "harvest_qty_min": 1,
+      "harvest_qty_max": 2,
+      "growth_seconds": 7200,
+      "stages": 3,
+      "bed_types": ["flower_bed", "field"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    },
+    "meadow_flower": {
+      "name": "草原の花",
+      "seed_item_id": "meadow_flower_seed",
+      "harvest_item_id": "meadow_flower",
+      "harvest_qty_min": 1,
+      "harvest_qty_max": 3,
+      "growth_seconds": 3600,
+      "stages": 3,
+      "bed_types": ["flower_bed"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    },
+    "fresh_veggie": {
+      "name": "採れたて野菜",
+      "seed_item_id": "fresh_veggie_seed",
+      "harvest_item_id": "fresh_veggie",
+      "harvest_qty_min": 2,
+      "harvest_qty_max": 4,
+      "growth_seconds": 7200,
+      "stages": 4,
+      "bed_types": ["field"],
+      "water_speed_bonus": 1.5,
+      "water_yield_bonus": 1
+    }
+  }
+}
