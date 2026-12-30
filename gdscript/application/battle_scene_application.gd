@@ -42,6 +42,7 @@
 extends Control
 
 const Rewards = preload("res://engine/battle_rewards.gd")
+const Dialogue = preload("res://engine/battle_dialogue_contract.gd")
 const View = preload("res://ui/battle_view.gd")
 const Style = preload("res://ui/pixel_theme.gd")
 const Order = preload("res://engine/turn_order.gd")
@@ -100,6 +101,8 @@ var _fixed_rewards: Array = []
 var _drop_roll: Callable = Callable()
 var _gold_table: Dictionary = {}
 var _rewarded := false
+# 種族idから種族定義辞書（battle_dialoguesを含む）への表。未設定ならセリフは表示しません。
+var _species_data: Dictionary = {}
 # 敵の絵の取得元。未設定なら敵の絵は描きません（戦闘は続きます）。
 var _portrait_source := Callable()
 
@@ -127,6 +130,110 @@ func _ready() -> void:
 	view.return_selected.connect(_on_return_selected)
 	# 取得元は画面を作る前に渡されることもあるため、作成後に画面へ渡します。
 	view.set_portrait_source(_portrait_source)
+
+
+# {
+#   責務: [set_species_data: 戦闘セリフ評価に使う種族定義辞書を設定します]
+#   処理: [1: 種族idをキーとする辞書を複製して保持します]
+#   引数: [data: 種族idから種族定義辞書への表（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func set_species_data(data: Dictionary) -> void:
+	_species_data = data.duplicate(true)
+
+
+# {
+#   責務: [_take_hit_event: 被ダメージ時の戦闘セリフ評価イベント辞書を作ります]
+#   処理: [1: ダメージ量・最大HP比・被弾後HP比を算出してイベント辞書を返します]
+#   引数: [
+#     member: 行動前の対象スナップショット（Dictionary）
+#     dealt: 実際に減らしたHP（int）
+#     skill_id: 使用したスキルid（String）
+#     element: 属性名（String）
+#   ]
+#   戻り値: [result: battle_dialogue_contract用のイベント辞書（Dictionary）]
+# }
+func _take_hit_event(member: Dictionary, dealt: int, skill_id: String = "", element: String = "") -> Dictionary:
+	var max_hp := maxi(1, int(member.get("stats", {}).get("hp", 1)))
+	var after_hp := maxi(0, int(member.get("hp", 0)) - maxi(0, dealt))
+	return {
+		"event": "take_hit",
+		"species_id": str(member.get("identity", {}).get("species_id", "")),
+		"skill_id": skill_id,
+		"element": element,
+		"damage": dealt,
+		"damage_ratio": float(dealt) / float(max_hp),
+		"actor_hp_ratio": float(after_hp) / float(max_hp),
+	}
+
+
+# {
+#   責務: [_append_battle_dialogue: 戦闘イベントに一致する種族セリフを1件だけ戦闘ログへ追加します]
+#   処理: [
+#     1: 種族定義が登録済みならselect_battle_dialogueで一致セリフを選択する
+#     2: 一致かつ本文が空でなければ「名前「セリフ」」形式でlog_linesへ追加する
+#   ]
+#   引数: [
+#     member: セリフ判定対象の個体スナップショット（Dictionary）
+#     event: 判定対象の戦闘イベント辞書（Dictionary）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _append_battle_dialogue(member: Dictionary, event: Dictionary) -> void:
+	var species_id := str(member.get("identity", {}).get("species_id", ""))
+	if species_id.is_empty() or not _species_data.has(species_id):
+		return
+	var selected: Variant = Dialogue.select_battle_dialogue(_species_data[species_id], event)
+	if not selected is Dictionary:
+		return
+	var text := str(selected.get("text", "")).strip_edges()
+	if not text.is_empty():
+		log_lines.append("%s「%s」" % [_name_of(member), text])
+
+
+# {
+#   責務: [_append_skill_dialogues: 実行した特技で被弾した対象の条件付きセリフを戦闘ログへ追加します]
+#   処理: [
+#     1: ブレスは全体対象ごと、それ以外の攻撃系ルートは単体対象について吸収を除外する
+#     2: take_hitイベントを作成し、_append_battle_dialogueで一致セリフを追加する
+#   ]
+#   引数: [
+#     entry: 実行した特技の項目（Dictionary）
+#     result: 実行に成功したSessionの結果（Dictionary）
+#     before: 行動前のsnapshot（Dictionary）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _append_skill_dialogues(entry: Dictionary, result: Dictionary, before: Dictionary) -> void:
+	var route := str(entry.get("route", ""))
+	var skill_id := str(entry.get("id", ""))
+	var element := str(entry.get("element", ""))
+	if route == "breath":
+		for item: Dictionary in result.get("targets", []):
+			var hit_target: Dictionary = item.get("target", {})
+			var hit_numbers: Dictionary = item.get("numbers", {})
+			if hit_numbers.get("resistance_kind", "") == "absorb":
+				continue
+			var hit_member := _member(before, str(hit_target.get("side", "")), str(hit_target.get("id", "")))
+			_append_battle_dialogue(hit_member, _take_hit_event(hit_member, int(hit_numbers.get("dealt", 0)), skill_id, element))
+		return
+	if route in ["physical", "status_physical", "magic", "status_magic", "self_damage_magic", "drain_mp"]:
+		var target: Dictionary = result.get("target", {})
+		var hurt := _member(before, str(target.get("side", "")), str(target.get("id", "")))
+		var dealt := 0
+		if route == "status_physical":
+			dealt = int(result.get("dealt", 0))
+		elif route == "status_magic":
+			var magic_numbers: Dictionary = result.get("numbers", {}).get("magic", {})
+			if magic_numbers.get("resistance_kind", "") == "absorb":
+				return
+			dealt = int(result.get("dealt", 0))
+		else:
+			var numbers: Dictionary = result.get("numbers", {})
+			if numbers.get("resistance_kind", "") == "absorb":
+				return
+			dealt = int(numbers.get("dealt", 0))
+		_append_battle_dialogue(hurt, _take_hit_event(hurt, dealt, skill_id, element))
 
 
 # {
@@ -531,6 +638,7 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 		log_lines.append("%sの%sは外れた。" % [actor_name, entry["name"]])
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, before, speeds)])
+		_append_skill_dialogues(entry, result, before)
 	_advance()
 
 
@@ -1170,7 +1278,9 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 	var attacked: Dictionary = _session.resolve_normal_attack(request)
 	if attacked["ok"] and attacked["executed"]:
 		var hurt := _member(before, target["side"], target["id"])
-		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), int(attacked["numbers"]["dealt"])])
+		var dealt := int(attacked["numbers"]["dealt"])
+		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), dealt])
+		_append_battle_dialogue(hurt, _take_hit_event(hurt, dealt, skill, "physical"))
 	return attacked
 
 
@@ -1207,6 +1317,7 @@ func _resolve_listed_skill(ticket: Dictionary, skill_id: String, state: Dictiona
 		log_lines.append("%sの%sは外れた。" % [actor_name, entry["name"]])
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, state, speeds)])
+		_append_skill_dialogues(entry, result, state)
 	return result
 
 

@@ -268,6 +268,16 @@ func load_skills() -> Dictionary:
 
 
 # {
+#   責務: [load_fishing: 正規fishing.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   処理: [1: 正規fishing.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   引数: []
+#   戻り値: [result: ok=trueとfishing.jsonのvalue、またはerror/message付き読込失敗（Dictionary）]
+# }
+func load_fishing() -> Dictionary:
+	return _content_result("data/fishing/fishing.json")
+
+
+# {
 #   責務: [load_crops: 正規crops.jsonを読み、okと定義valueまたは読込失敗を返します]
 #   処理: [1: data/farming/crops.jsonを読み、okと定義valueまたは読込失敗を返します]
 #   引数: []
@@ -275,6 +285,16 @@ func load_skills() -> Dictionary:
 # }
 func load_crops() -> Dictionary:
 	return _content_result("data/farming/crops.json")
+
+
+# {
+#   責務: [load_recipes: 正規recipes.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   処理: [1: data/cooking/recipes.jsonを読み、okと定義valueまたは読込失敗を返します]
+#   引数: []
+#   戻り値: [result: ok=trueとrecipes.jsonのvalue、またはerror/message付き読込失敗（Dictionary）]
+# }
+func load_recipes() -> Dictionary:
+	return _content_result("data/cooking/recipes.json")
 
 
 # {

@@ -44,6 +44,7 @@ const USABLE_ALL := [
 	"scratch",
 	"release_toxin",
 	"hide_in_shell",
+	"root_bind",
 	"sand_attack",
 ]
 const EXCLUDED := [

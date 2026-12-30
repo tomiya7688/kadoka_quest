@@ -96,6 +96,7 @@ const SettingsView = preload("res://ui/settings_view.gd")
 const MapItemEvent = preload("res://application/map_item_event.gd")
 const RequestContract = preload("res://engine/request_contract.gd")
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
+const FishingContract = preload("res://engine/fishing_contract.gd")
 const DropTable = preload("res://engine/drop_table.gd")
 const MarkerRepository = preload("res://data/marker_repository.gd")
 const ObjectRepository = preload("res://data/object_repository.gd")
@@ -1387,6 +1388,8 @@ func _handle_event(event: Dictionary) -> void:
 		_handle_request(event)
 	elif event.get("type") == PlaceUseContract.TYPE:
 		_look_at_place(event)
+	elif event.get("type") == FishingContract.EVENT_TYPE or event.get("kind") == FishingContract.EVENT_TYPE:
+		_handle_fishing(event)
 	elif FarmingContract.is_farming_plot(event):
 		_handle_farming_plot(event)
 	elif event.get("type") == "wild_contact":
@@ -1727,6 +1730,108 @@ func _give_item_status(spec: Dictionary, claim_key: String = "") -> String:
 
 
 # {
+#   責務: [_handle_fishing: フィールド上の釣りイベントを実行し、結果メッセージを表示します]
+#   処理: [1: randf()を1.0未満へ丸めてattempt_fishing_eventへ委譲し、結果文をstatusへ反映します]
+#   引数: [event: マップの釣りイベント（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _handle_fishing(event: Dictionary) -> void:
+	var result := attempt_fishing_event(
+		event,
+		minf(randf(), 0.99999999),
+		minf(randf(), 0.99999999),
+		minf(randf(), 0.99999999),
+	)
+	status.text = str(result.get("message", "釣りをできませんでした。"))
+
+
+# {
+#   責務: [attempt_fishing_event: 明示的な乱数入力で釣りイベントを実行し、釣果を所持品へ保存します]
+#   処理: [
+#     1: repository.load_fishing()で釣り定義を読み、validate_catalogで検証します
+#     2: 対象タイルのブロックIDをsession.worldから解決します
+#     3: fishing_rodを所持していれば補正IDとして自動選択します（未所持でも基本釣果可能）
+#     4: FishingContract.attempt_fishingで判定し、釣れた魚をInventory.gainで保存します
+#   ]
+#   引数: [
+#     event: マップの釣りイベント（Dictionary）
+#     success_roll: 成否判定用の乱数（float）
+#     pick_roll: 魚種抽選用の乱数（float）
+#     size_roll: サイズ決定用の乱数（float）
+#     context: 将来条件用の環境コンテキスト（Dictionary）
+#     rod_id: 明示的に指定する釣り竿ID。空なら所持品から自動判定（String）
+#   ]
+#   戻り値: [result: FishingContractの結果に保存成否を反映した辞書（Dictionary）]
+# }
+func attempt_fishing_event(
+	event: Dictionary,
+	success_roll: float,
+	pick_roll: float,
+	size_roll: float,
+	context: Dictionary = {},
+	rod_id: String = ""
+) -> Dictionary:
+	var loaded: Dictionary = repository.load_fishing()
+	if not loaded.get("ok", false):
+		return {"ok": false, "error": "fishing_data_missing", "message": "釣り定義を読めませんでした。"}
+	var validated: Dictionary = FishingContract.validate_catalog(loaded["value"])
+	if not validated.get("ok", false):
+		return validated
+	var tile_id := _event_tile_id(event)
+	var effective_rod := rod_id
+	if effective_rod.is_empty() and persistence != null:
+		var inventory := _new_inventory()
+		var items_result: Dictionary = inventory.load_items()
+		if items_result.get("ok", false) and items_result["items"].get("fishing_rod", 0) > 0:
+			effective_rod = "fishing_rod"
+	var result: Dictionary = FishingContract.attempt_fishing(
+		event,
+		tile_id,
+		validated["catalog"],
+		success_roll,
+		pick_roll,
+		size_roll,
+		context,
+		effective_rod,
+	)
+	if not result.get("ok", false) or not result.get("caught", false):
+		return result
+	if persistence == null:
+		return {"ok": false, "error": "no_persistence", "message": "保存先がありません。"}
+	var saved: Dictionary = Inventory.new(persistence.store, persistence.profile_name).gain(
+		str(result["fish_id"]), 1
+	)
+	if not saved.get("ok", false):
+		return {
+			"ok": false,
+			"error": str(saved.get("error", "save_failed")),
+			"message": "釣果を保存できませんでした: " + str(saved.get("message", "")),
+		}
+	result["count"] = int(saved.get("count", 1))
+	return result
+
+
+# {
+#   責務: [_event_tile_id: イベント座標のタイルIDを現在のマップから取得します]
+#   処理: [1: eventのx/yがマップ範囲内ならtiles[y][x]の文字列を返し、範囲外なら空文字を返します]
+#   引数: [event: マップイベント（Dictionary）]
+#   戻り値: [result: 対象タイルのブロックID、取得できなければ空文字（String）]
+# }
+func _event_tile_id(event: Dictionary) -> String:
+	var tiles: Variant = session.world.get("tiles")
+	if not tiles is Array or not event.has("x") or not event.has("y"):
+		return ""
+	var tx := int(event["x"])
+	var ty := int(event["y"])
+	if ty < 0 or ty >= tiles.size():
+		return ""
+	var row: Variant = tiles[ty]
+	if not row is Array or tx < 0 or tx >= row.size():
+		return ""
+	return str(row[tx])
+
+
+# {
 #   責務: [start_wild_battle: 現在のマップの出現表から野生の敵を一体決め、戦闘シーンを開いて戦闘を始めます]
 #   処理: [
 #     1: 戦闘中・メッセージ/メニュー/選択肢を含む他のモーダル表示中・出現表なし・パーティなしの場合は始めません（無視してfalseを返します）。未保存のHP・MPの更新があれば1回だけ書き直し、書けなくても続けます。戦闘に出る仲間が全員戦闘不能なら「戦える仲間がいません。」を出してfalseを返します
@@ -1800,6 +1905,15 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	# 敵の絵は、読込済みの種族定義から取り出します。敵の種族を画像一覧へ登録してから取得元を渡します。
 	images.species[str(picked["spawn"]["species_id"])] = species
 	battle_scene.set_portrait_source(Callable(images, "portrait_texture"))
+	# 条件付き戦闘セリフの判定に使うため、参加する味方・敵の種族定義を戦闘画面へ渡します。
+	var battle_species: Dictionary = {str(species.get("id", picked["spawn"]["species_id"])): species}
+	for ally_entry: Dictionary in allies:
+		var ally_species_id := str(ally_entry.get("monster", {}).get("species_id", ""))
+		if not ally_species_id.is_empty() and not battle_species.has(ally_species_id):
+			var loaded_ally_species: Dictionary = repository.load_species(ally_species_id)
+			if not loaded_ally_species.is_empty():
+				battle_species[ally_species_id] = loaded_ally_species
+	battle_scene.set_species_data(battle_species)
 	# 決着後も戦闘画面は残し、利用者の戻る操作でフィールドへ戻します。
 	battle_scene.return_requested.connect(_on_wild_battle_return_requested)
 	battle_scene.battle_halted.connect(_on_wild_battle_halted)

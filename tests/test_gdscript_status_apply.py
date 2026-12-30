@@ -262,6 +262,7 @@ class StatusApplyQuoteTests(unittest.TestCase):
                 ("poison_beam", "poison"),
                 ("scratch", "bleeding"),
                 ("release_toxin", "poison"),
+                ("root_bind", "bind"),
                 ("sand_attack", "blind"),
             },
         )

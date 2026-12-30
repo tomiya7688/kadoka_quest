@@ -339,6 +339,17 @@
       "mp_cost": 4
     },
     {
+      "id": "root_bind",
+      "display_name": "ねっこしばり",
+      "kind": "status",
+      "mp_cost": 4,
+      "status_effect": {
+        "id": "bind",
+        "display_name": "拘束",
+        "chance": 0.6
+      }
+    },
+    {
       "id": "sand_attack",
       "display_name": "すなかけ",
       "kind": "status",
