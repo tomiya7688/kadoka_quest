@@ -9,6 +9,7 @@
 extends RefCounted
 
 const FruitCatalog = preload("res://engine/fruit_catalog.gd")
+const FishingContract = preload("res://engine/fishing_contract.gd")
 const TOOLS_PATH := "data/items/tools.json"
 const EQUIPMENT_PATH := "data/equipment/equipment.json"
 
@@ -42,6 +43,13 @@ static func load_names(root: String) -> Dictionary:
 		for entry: Variant in equipment["equipment"]:
 			if entry is Dictionary and entry.get("id") is String and entry.get("display_name") is String:
 				names[entry["id"]] = entry["display_name"]
+	# 魚は検査済みの釣り定義から名前を入れます。読めなければ無視します。
+	var fishing_raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(FishingContract.FISHING_PATH)))
+	var fishing_checked: Dictionary = FishingContract.validate_catalog(fishing_raw)
+	if fishing_checked.get("ok", false):
+		var fish_map: Dictionary = FishingContract.fish_names(fishing_checked["catalog"])
+		for fish_id: String in fish_map:
+			names[fish_id] = fish_map[fish_id]
 	return names
 
 
@@ -66,4 +74,9 @@ static func load_plain_ids(root: String) -> Array:
 			var entry: Variant = tools["items"][id]
 			if id is String and entry is Dictionary and entry.get("name") is String:
 				ids.append(id)
+	# 魚は装備ではない通常アイテムとして扱います。
+	var fishing_raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(FishingContract.FISHING_PATH)))
+	var fishing_checked: Dictionary = FishingContract.validate_catalog(fishing_raw)
+	if fishing_checked.get("ok", false):
+		ids.append_array(fishing_checked["catalog"]["fishes"].keys())
 	return ids
