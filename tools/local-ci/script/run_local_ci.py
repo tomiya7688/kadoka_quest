@@ -45,6 +45,9 @@ class LocalCiStep:
 
 
 STEPS = (
+    LocalCiStep(
+        "project-integrity", "pinned pip and certifi CA bundles", "python -I tools/python-trust/script/check_toolchain.py"
+    ),
     LocalCiStep("test", "flake8 syntax", "flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics"),
     # CIと同じく、形式の指摘は件数を表示するだけで失敗にしません。
     LocalCiStep(
@@ -151,7 +154,7 @@ def godot_version(godot: str) -> str | None:
 #   責務: [build_and_install_package: package-integrityジョブと同じく、sdistとwheelを作ってtwineで検査し、wheelを独立した仮想環境へ入れてリポジトリ外からimportします]
 #   処理: [
 #     1: 開発者のdist/にある配布物を混ぜないよう、一時フォルダへbuildし、そのファイルだけをtwineで検査します
-#     2: 一時フォルダの仮想環境へwheelを導入してpip checkを実行します
+#     2: 一時フォルダの仮想環境に固定版pip・certifiとゲームのwheelを導入し、CAと依存関係を照合します
 #     3: リポジトリ外を作業フォルダにしてkadoka_questをimportします
 #   ]
 #   引数: [environment: 子プロセスへ渡す環境変数（dict[str, str]）]
@@ -170,8 +173,26 @@ def build_and_install_package(environment: dict[str, str]) -> tuple[int, float]:
             ([sys.executable, "-m", "build", "--outdir", str(output)], ROOT),
             (lambda: [sys.executable, "-m", "twine", "check", *map(str, sorted(output.iterdir()))], ROOT),
             ([sys.executable, "-m", "venv", str(venv)], Path(folder)),
+            (
+                [
+                    str(python),
+                    "-I",
+                    "-m",
+                    "pip",
+                    "--isolated",
+                    "install",
+                    "--force-reinstall",
+                    "--require-hashes",
+                    "--only-binary=:all:",
+                    "-r",
+                    "tools/python-trust/requirements.lock",
+                ],
+                ROOT,
+            ),
+            ([str(python), "-I", "tools/python-trust/script/check_toolchain.py"], ROOT),
             (lambda: [str(python), "-m", "pip", "install", "--quiet", *map(str, output.glob("*.whl"))], Path(folder)),
             ([str(python), "-m", "pip", "check"], Path(folder)),
+            ([str(python), "-I", "tools/python-trust/script/check_toolchain.py"], ROOT),
             # import確認はリポジトリ外で実行し、作業ツリーのsrcを誤って読み込まないようにします。
             (
                 [

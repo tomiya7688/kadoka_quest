@@ -16,6 +16,16 @@
 
 ```
 
+# 163. Linuxの品質CIでPythonのCAバンドルを照合する
+    LinuxのPython quality CIは固定版pip・certifiと両方のCAファイルをテスト、構造検査、パッケージ検査の各ジョブで照合します。
+    ローカルCIは準備済みのPythonと、パッケージ導入用に新しく作る仮想環境の両方を照合します。
+    変更したファイル
+        .github/workflows/python-app.yml
+        tools/local-ci/script/run_local_ci.py
+        tests/test_local_ci.py
+        tools/python-trust/README.md
+        tools/README.md
+
 # 162. Windows配布CIでPythonのCAバンドルを照合する
     Windows配布CIはpipとcertifiの公式wheelをハッシュで固定し、ビルド依存導入の前後で各CAファイルを照合します。
     Windowsの専用Python 3.10環境で旧pipからの導入と依存導入後の照合を確認しました。
