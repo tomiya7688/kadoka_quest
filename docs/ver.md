@@ -27,6 +27,8 @@
         gdscript/application/field_session.gd
         gdscript/application/field_persistence.gd
         gdscript/application/field_application.gd
+        gdscript/README.md
+        tests/test_gdscript_dialogue.py
         docs/GDScript固定モブ会話契約.md
         docs/CODEMAP.md
         docs/verification/README.md
