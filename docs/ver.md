@@ -16,6 +16,32 @@
 
 ```
 
+# 164. Godot版の牧場台帳から個体のAIを変えられるようにする
+    個体の行動指針を、Python正本と同じ順（バランス→積極的→慎重→多彩）に一周させて切り替えられるようにした
+    個体のAIを、種族のAI傾向に合わせた初期状態へ戻せるようにした。行動指針は残し、名前・Lv・＋・装備は変えない
+    書くのはai.jsonだけで、monster.jsonとstate.jsonは書き換えない。読んだ後に別の変更があれば書かずに理由を返す
+    実Godotのprobeで、一周する切り替え、Pythonのdefault_aiとの一致、古いダイジェストと破損・欠損の拒否を確認した
+    変更したファイル
+        gdscript/engine/monster_record_contract.gd
+        gdscript/data/monster_store.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        gdscript/ui/status_view.gd
+        gdscript/ui/roster_view.gd
+        gdscript/README.md
+        tests/test_gdscript_ranch.py
+        docs/README.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/ai_edit_contract.gd
+        gdscript/application/ai_edit.gd
+        gdscript/ui/ai_view.gd
+        gdscript/tests/run_ai_edit_probe.gd
+        tests/test_gdscript_ai_edit.py
+        docs/GDScript個体AI変更設計.md
+        docs/verification/2027-01-01-GDScript個体AI変更.md
+
 # 163. Linuxの品質CIでPythonのCAバンドルを照合する
     LinuxのPython quality CIは固定版pip・certifiと両方のCAファイルをテスト、構造検査、パッケージ検査の各ジョブで照合します。
     ローカルCIは準備済みのPythonと、パッケージ導入用に新しく作る仮想環境の両方を照合します。

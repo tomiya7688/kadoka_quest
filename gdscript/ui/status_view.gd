@@ -8,6 +8,7 @@
 #     next_button: 次の個体を要求するボタン（Button）
 #     back_button: 所有一覧へ戻る要求のボタン（Button）
 #     equip_button: 表示中の個体の装備の付け替えを要求するボタン（Button）
+#     ai_button: 表示中の個体のAIを変える要求のボタン（Button）
 #     note: 付け替えの結果や、開けない理由（Label）
 #     item_names: 装備IDから表示名への辞書。無いIDはそのまま表示します（Dictionary）
 #     experience_rules: 検査済みの経験値の設定。未設定なら次のLvまでを表示しません（Dictionary）
@@ -19,6 +20,7 @@ signal previous_requested
 signal next_requested
 signal back_requested
 signal equip_requested
+signal ai_requested
 const Style = preload("res://ui/pixel_theme.gd")
 const ExperienceRules = preload("res://engine/experience_rules.gd")
 var experience_rules: Dictionary = {}
@@ -29,6 +31,7 @@ var previous_button: Button
 var next_button: Button
 var back_button: Button
 var equip_button: Button
+var ai_button: Button
 var note: Label
 var item_names: Dictionary = {}
 
@@ -37,7 +40,7 @@ var item_names: Dictionary = {}
 #   責務: [_ready: 見出し・操作ボタン・スクロールする本文を組み立てます。]
 #   処理: [
 #     1: 見出しと操作説明を配置します
-#     2: 前・次・戻る・そうびをかえるのボタンを通知へ接続し、フォーカスを循環させます
+#     2: 前・次・戻る・そうびをかえる・AIをかえるのボタンを通知へ接続し、フォーカスを循環させます
 #     3: 本文のスクロール領域を配置します
 #   ]
 #   引数: []
@@ -63,11 +66,14 @@ func _ready() -> void:
 	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_button.pressed.connect(func(): back_requested.emit())
 	actions.add_child(back_button)
-	# 既存の操作順を変えないよう、装備の操作は末尾へ置きます。
+	# 既存の操作順を変えないよう、装備とAIの操作は末尾へ置きます。
 	equip_button = Style.button("そうびをかえる")
 	equip_button.pressed.connect(func(): equip_requested.emit())
 	actions.add_child(equip_button)
-	Style.cycle_focus([previous_button, next_button, back_button, equip_button])
+	ai_button = Style.button("AIをかえる")
+	ai_button.pressed.connect(func(): ai_requested.emit())
+	actions.add_child(ai_button)
+	Style.cycle_focus([previous_button, next_button, back_button, equip_button, ai_button])
 	note = Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.hide()

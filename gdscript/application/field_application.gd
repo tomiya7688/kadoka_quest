@@ -67,6 +67,7 @@ const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const EquipmentService = preload("res://application/equipment_service.gd")
+const AiEdit = preload("res://application/ai_edit.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -238,6 +239,9 @@ func _create_ui() -> void:
 	roster_view.close_requested.connect(roster_view.hide)
 	roster_view.equipment_requested.connect(open_equipment)
 	roster_view.equipment_chosen.connect(change_equipment)
+	roster_view.ai_requested.connect(open_ai_edit)
+	roster_view.ai_tactic_chosen.connect(change_ai_tactic)
+	roster_view.ai_reset_chosen.connect(reset_monster_ai)
 	inventory_view = InventoryView.new()
 	add_child(inventory_view)
 	PixelTheme.place_modal(inventory_view)
@@ -792,6 +796,69 @@ func change_equipment(monster_id: String, equipment_id: String, digest: String) 
 	)
 	if not result["ok"]:
 		roster_view.equipment_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [open_ai_edit: 表示中の仲間のAIの設定を読み、AIの子ページを開きます。開けない時は理由をステータスへ出します]
+#   処理: [1: 保存先を確かめ、AIの設定を作って子ページへ渡します]
+#   引数: [monster_id: 個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func open_ai_edit(monster_id: String) -> void:
+	if persistence == null:
+		roster_view.status_view.show_note(AiEdit.NO_SAVE_REASON)
+		return
+	var options: Dictionary = AiEdit.new(persistence).options(monster_id)
+	if not options["ok"]:
+		roster_view.status_view.show_note(str(options["message"]))
+		return
+	roster_view.show_ai(options)
+
+
+# {
+#   責務: [change_ai_tactic: 表示中の仲間の行動指針を次の指針へ切り替え、表示を読み直します]
+#   処理: [
+#     1: 切り替えを保存します。失敗ならAIの子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     digest: 設定を読んだ時のAIのダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func change_ai_tactic(monster_id: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = AiEdit.new(persistence).cycle_tactic(monster_id, digest)
+	if not result["ok"]:
+		roster_view.ai_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [reset_monster_ai: 表示中の仲間のAIを初期状態へ戻し、表示を読み直します]
+#   処理: [
+#     1: 初期化を保存します。失敗ならAIの子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     digest: 設定を読んだ時のAIのダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func reset_monster_ai(monster_id: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = AiEdit.new(persistence).reset_ai(monster_id, digest)
+	if not result["ok"]:
+		roster_view.ai_view.result_note.text = str(result["message"])
 		return
 	_refresh_owned_snapshot()
 	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
@@ -1377,7 +1444,7 @@ func _handle_event(event: Dictionary) -> void:
 			status.text = str(event.get("text", "店に入った。"))
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
-		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。個体編集・AI変更は未移植です。"
+		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。「くわしく見る」から装備とAIを変えられます。"
 	elif event.get("type") == "password_spring":
 		open_password_input()
 	elif event.get("type") == "church":
