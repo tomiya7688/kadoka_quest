@@ -41,6 +41,6 @@ interactionがtalk以外なら理由付き未移植で、会話カード/RNGを�
 
 ## 検証
 
-`tests/test_gdscript_dialogue.py` が実Godot runnerでPythonとの順序/残数/前回カード/RNG消費を比較し、全巡回・境目・単一/重複/Unicode空白、不正診断を確認する。実SceneのEnter/Space/Eとecho、4方向の振り向き、正面対象/イベント優先、停止/占有/周期再開、管理modal、取得前後の住処2体、原本/個体AI/assetsのbyte不変を専用コピーで検証する。
+`tests/test_gdscript_dialogue.py` が実Godot runnerでPythonとの順序/残数/前回カード/RNG消費を比較し、全巡回・境目・単一/重複/Unicode空白、不正診断を確認する。実SceneのEnter/Space/Eとecho、4方向の振り向き、正面対象/イベント優先、停止/占有/周期再開、管理modal、取得前後の住処2体、原本/個体AI/assetsのbyte不変を専用コピーで検証する。会話後の消滅は `tests/test_gdscript_fixed_mob_despawn.py` が `gdscript/tests/run_fixed_mob_despawn_probe.gd` で、除去・再入場・保存・重複防止・保存なしの失敗を確かめる（[検証記録](verification/2027-01-01-GDScript固定モブ消滅.md)）。
 
 性能検査は既存Pythonガードに加え、Godotの24体update+snapshotと5枚デッキのtalk効果生成を計測する。headless検証は手動ウィンドウの視認性・FPS・export済みbuildを証明しない。

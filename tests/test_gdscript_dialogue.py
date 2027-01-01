@@ -361,23 +361,29 @@ class GDScriptDialogueTests(unittest.TestCase):
         self.assertNotIn("『……』", result["status"])
 
     # {
-    #   責務: [test_unported_despawn_is_explicit_without_removing_actor_or_saving: 検証: unported despawn is explicit without removing actor or saving]
-    #   処理: [1: 検証: unported despawn is explicit without removing actor or saving]
+    #   責務: [test_despawn_after_talk_removes_actor_and_reports_unsaved: 会話後に消えるモブが実Sceneで消え、未移植の注意が消えて、保存が無い時は理由を出すことを確かめます]
+    #   処理: [
+    #     1: 住処のまるへ会話後の消滅と入り直しても戻らない設定を入れ、実Sceneで正面から話しかけます
+    #     2: 台詞が出て、未移植の注意が無く、保存できなかった理由が出ることを確かめます
+    #     3: まるだけが消えて、かどかが残り、セーブは作られないことを確かめます
+    #   ]
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
-    def test_unported_despawn_is_explicit_without_removing_actor_or_saving(self) -> None:
+    def test_despawn_after_talk_removes_actor_and_reports_unsaved(self) -> None:
         self.prepare_scene()
         path = self.content / "data/maps/ghost_home/map.json"
         source = json.loads(path.read_text(encoding="utf-8"))
         source["fixed_mobs"][0]["despawn_after_interaction"] = True
+        source["fixed_mobs"][0]["respawn_on_map_enter"] = False
         path.write_text(json.dumps(source), encoding="utf-8")
         result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
             -1
         ]
         self.assertIn("まる『", result["status"])
-        self.assertIn("未移植: 会話後の消滅", result["status"])
-        self.assertEqual(len(result["npcs"]), 2)
+        self.assertNotIn("未移植", result["status"])
+        self.assertIn("消滅を保存できませんでした", result["status"])
+        self.assertEqual(len(result["npcs"]), 1)
         self.assertFalse((self.content / "saves").exists())
 
     # {
