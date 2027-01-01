@@ -282,6 +282,7 @@ func _create_ui() -> void:
 	PixelTheme.place_modal(preset_view)
 	preset_view.hide()
 	preset_view.save_requested.connect(save_party_preset)
+	preset_view.update_requested.connect(update_party_preset)
 	preset_view.load_requested.connect(load_party_preset)
 	preset_view.refresh_requested.connect(refresh_party_presets)
 	preset_view.back_requested.connect(close_party_presets)
@@ -1322,6 +1323,26 @@ func save_party_preset(name: String) -> void:
 		return
 	preset_view.show_catalog(presets.read_catalog(), false, result["filename"])
 	preset_view.message.text = "追加保存しました: " + result["filename"] + "（現在パーティは未保存）"
+
+
+# {
+#   責務: [update_party_preset: 選択中のプリセットへ、現在の編成下書きを上書きする要求をサービスへ渡します]
+#   処理: [
+#     1: 上書き保存をサービスへ渡します。失敗ならプリセット画面へ理由を出します
+#     2: 成功なら一覧を読み直し、同じプリセットを選んだまま上書きの結果を表示します
+#   ]
+#   引数: [
+#     filename: 上書きするプリセットの保存ファイル名（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func update_party_preset(filename: String) -> void:
+	var result: Dictionary = presets.update_existing(filename, party_editor.member_ids())
+	if not result["ok"]:
+		preset_view.message.text = "上書き保存失敗: " + str(result["message"])
+		return
+	preset_view.show_catalog(presets.read_catalog(), false, result["filename"])
+	preset_view.message.text = "上書き保存しました: " + str(result["filename"]) + "（現在パーティは未保存）"
 
 
 # {
