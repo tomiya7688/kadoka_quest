@@ -217,6 +217,36 @@ func save_monster_equipment(id: String, digest: String, equipment_id: Variant) -
 
 
 # {
+#   責務: [read_monster_ai: このプロファイルの個体のai.jsonを、ダイジェストつきで読み取ります]
+#   処理: [1: プロファイルの場所を解決し、monster_storeのAI読取へ委譲します]
+#   引数: [id: 個体ID（String）]
+#   戻り値: [result: 成功時はok・value・digest、失敗時はok・error・message（Dictionary）]
+# }
+func read_monster_ai(id: String) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).read_ai(id)
+
+
+# {
+#   責務: [save_monster_ai: このプロファイルの個体のAIの文書を保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeのAI書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く値を決めた時に読んだダイジェスト（String）
+#     ai: 書いた後のAIの文書（Dictionary）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_monster_ai(id: String, digest: String, ai: Dictionary) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_ai(id, digest, ai)
+
+
+# {
 #   責務: [read_owned_roster: owned・所有個体台帳を読み取る]
 #   処理: [1: owned・所有個体台帳を読み取る]
 #   引数: []

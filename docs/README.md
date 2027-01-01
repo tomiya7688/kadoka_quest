@@ -27,6 +27,7 @@
 | Godot版の所持金 | [GDScript所持金設計.md](GDScript所持金設計.md) |
 | Godot版の店（買う・売る） | [GDScript店設計.md](GDScript店設計.md) |
 | Godot版の装備の入手と付け替え | [GDScript装備変更設計.md](GDScript装備変更設計.md) |
+| Godot版の個体AI変更（行動指針の切り替えと初期化） | [GDScript個体AI変更設計.md](GDScript個体AI変更設計.md) |
 | Godot版の地図の目印（店・宝箱・出口など） | [GDScript地図の目印設計.md](GDScript地図の目印設計.md) |
 | Godot版の置物（木箱・花・井戸などの飾り） | [GDScript置物設計.md](GDScript置物設計.md) |
 | Godot版の保存位置の復帰（通れなくなったマス） | [GDScript保存位置の復帰設計.md](GDScript保存位置の復帰設計.md) |
