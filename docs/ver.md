@@ -16,6 +16,12 @@
 
 ```
 
+# 169. PyPI公開用ビルドでPythonのCAバンドルを照合する
+    PyPI公開用ビルドはpipとcertifiの公式wheelをハッシュで固定し、buildとTwineの導入前後に版と実CAバンドルを照合します。
+    変更したファイル
+        .github/workflows/python-publish.yml
+        tools/python-trust/README.md
+
 # 164. Godot版の牧場台帳から個体のAIを変えられるようにする
     個体の行動指針を、Python正本と同じ順（バランス→積極的→慎重→多彩）に一周させて切り替えられるようにした
     個体のAIを、種族のAI傾向に合わせた初期状態へ戻せるようにした。行動指針は残し、名前・Lv・＋・装備は変えない
