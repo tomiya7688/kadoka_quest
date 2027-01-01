@@ -147,6 +147,8 @@ var battle_scene: Control
 var _resource_save_error := ""
 var _pending_resources := PendingResources.new()
 var _victory: VictoryProgress
+# 固定モブとの戦闘中のときだけ、その個体IDを持ちます。勝利後に消滅させる判定に使います。
+var _battle_fixed_mob_id := ""
 var marker_textures: Dictionary = {}
 var field_markers: Array = []
 var object_definitions: Dictionary = {}
@@ -1480,6 +1482,10 @@ func _handle_interaction(result: Dictionary) -> void:
 			if result.get("unported_despawn", false):
 				_apply_despawn(str(result.get("npc_id", "")))
 			chrome.show_dialogue(str(result["name"]), str(result["line"]))
+		"npc_battle":
+			# 戦闘になる固定モブは、Python版と同じく名前と「……」だけを出してから戦闘を始めます。
+			status.text = "%s『……』" % result["name"]
+			_start_fixed_mob_battle(result)
 		"dialogue_error":
 			status.text = "%s: %s" % [result["name"], result["message"]]
 	_refresh_view()  # Publish the NPC's turned direction, not a renderer-side effect.
@@ -2009,20 +2015,69 @@ func _event_tile_id(event: Dictionary) -> String:
 #   戻り値: [result: 戦闘を始めた場合はtrue]
 # }
 func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
-	if battle_scene != null or session.world.is_empty() or password_session.active:
+	if _battle_blocked():
 		return false
-	if (
+	var spawns: Variant = session.world.get("spawns", [])
+	if not spawns is Array or spawns.is_empty():
+		return false
+	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
+	if not picked["ok"]:
+		return false
+	return _start_battle(picked["spawn"], level_roll, "")
+
+
+# {
+#   責務: [_start_fixed_mob_battle: 戦闘になる固定モブの要求から、その種族とレベルだけの敵で戦闘を始めます]
+#   処理: [
+#     1: npc_battleの種族とレベル（1〜100）を、下限と上限が同じ出現項目にします
+#     2: レベル抽選の乱数を1つ引き、固定モブの個体IDを付けて戦闘の共通処理へ渡します
+#   ]
+#   引数: [result: 固定モブのtalkが返したnpc_battleの結果（Dictionary）]
+#   戻り値: [result: 戦闘を始めた場合はtrue（bool）]
+# }
+func _start_fixed_mob_battle(result: Dictionary) -> bool:
+	var level := clampi(int(result.get("level", 1)), 1, 100)
+	var spawn := {"species_id": str(result.get("species_id", "")), "min_level": level, "max_level": level}
+	return _start_battle(spawn, minf(randf(), 0.99999999), str(result.get("npc_id", "")))
+
+
+# {
+#   責務: [_battle_blocked: 戦闘を始めてはいけない状態かを返します]
+#   処理: [1: 戦闘中・マップ未読込・暗号入力中・他のモーダル表示中のどれかなら真を返します]
+#   引数: []
+#   戻り値: [result: 戦闘を始められない場合はtrue（bool）]
+# }
+func _battle_blocked() -> bool:
+	if battle_scene != null or session.world.is_empty() or password_session.active:
+		return true
+	return (
 		roster_view.visible
 		or party_view.visible
 		or preset_view.visible
 		or skill_view.visible
 		or chrome.menu.visible
 		or chrome.choices_open()
-	):
-		return false
-	var spawns: Variant = session.world.get("spawns", [])
+	)
+
+
+# {
+#   責務: [_start_battle: 選んだ出現項目の敵一体と、保存済みパーティの先頭四体で戦闘を始めます]
+#   処理: [
+#     1: パーティが空なら始めず、未保存のHP・MPの更新があれば1回だけ書き直します
+#     2: 戦える仲間がいなければ「戦える仲間がいません。」を出して始めません
+#     3: 出現項目と地図の文脈から敵の個体レコードを作ります
+#     4: 固定モブとの戦闘なら、その個体IDを覚えておきます（勝利後の消滅の判定に使います）
+#   ]
+#   引数: [
+#     spawn: 敵の種族とレベル範囲を持つ出現項目（Dictionary）
+#     level_roll: レベルを選ぶ0以上1未満の乱数値（float）
+#     fixed_mob_id: 固定モブとの戦闘なら、その個体ID。野生なら空（String）
+#   ]
+#   戻り値: [result: 戦闘を始めた場合はtrue（bool）]
+# }
+func _start_battle(spawn: Dictionary, level_roll: float, fixed_mob_id: String) -> bool:
 	var allies: Array = _party_records()
-	if not spawns is Array or spawns.is_empty() or allies.is_empty():
+	if allies.is_empty():
 		return false
 	# 書けなくても、所有個体一覧には未保存の値が重なっているので戦闘の結果は変わりません。
 	if persistence != null:
@@ -2031,13 +2086,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	if not _has_standing_ally(allies):
 		status.text = "戦える仲間がいません。"
 		return false
-	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
-	if not picked["ok"]:
-		return false
 	var context := str(session.world.get("encounter_context", "normal"))
-	var species: Dictionary = repository.load_species(str(picked["spawn"]["species_id"]))
+	var species: Dictionary = repository.load_species(str(spawn.get("species_id", "")))
 	var built: Dictionary = WildEncounter.build_enemy(
-		picked["spawn"], species, allies, context, level_roll, "wild_%d" % Time.get_ticks_usec()
+		spawn, species, allies, context, level_roll, "wild_%d" % Time.get_ticks_usec()
 	)
 	if not built["ok"]:
 		return false
@@ -2062,10 +2114,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	battle_scene = load(BATTLE_SCENE).instantiate()
 	add_child(battle_scene)
 	# 敵の絵は、読込済みの種族定義から取り出します。敵の種族を画像一覧へ登録してから取得元を渡します。
-	images.species[str(picked["spawn"]["species_id"])] = species
+	images.species[str(spawn.get("species_id", ""))] = species
 	battle_scene.set_portrait_source(Callable(images, "portrait_texture"))
 	# 条件付き戦闘セリフの判定に使うため、参加する味方・敵の種族定義を戦闘画面へ渡します。
-	var battle_species: Dictionary = {str(species.get("id", picked["spawn"]["species_id"])): species}
+	var battle_species: Dictionary = {str(species.get("id", spawn.get("species_id", ""))): species}
 	for ally_entry: Dictionary in allies:
 		var ally_species_id := str(ally_entry.get("monster", {}).get("species_id", ""))
 		if not ally_species_id.is_empty() and not battle_species.has(ally_species_id):
@@ -2115,8 +2167,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		status.text = previous_status
 		return false
 	# 戦闘が始まった時点で、野生の種族を図鑑の戦った記録にします。書くのはこの時と保存の成功時だけです。
-	monster_book_session.record(str(picked["spawn"]["species_id"]), MonsterBook.BATTLED)
+	monster_book_session.record(str(spawn.get("species_id", "")), MonsterBook.BATTLED)
 	monster_book_session.flush()
+	_battle_fixed_mob_id = fixed_mob_id
 	return true
 
 
@@ -2257,6 +2310,8 @@ func _flush_resources_after_battle() -> void:
 func _on_wild_battle_return_requested(winner: String) -> void:
 	var earned := ""
 	var failed := ""
+	# 戦闘シーンを閉じると消えるため、固定モブとの戦闘かどうかを先に控えます。
+	var fixed_mob_id := _battle_fixed_mob_id
 	if persistence != null and not _pending_resources.is_empty():
 		_flush_resources_after_battle()
 	if _victory != null:
@@ -2269,10 +2324,37 @@ func _on_wild_battle_return_requested(winner: String) -> void:
 		_return_after_defeat()
 	else:
 		status.text = "戦闘に勝利しました。" + earned
+		# 勝利した固定モブに消滅の設定があれば、Python版と同じくフィールドへ戻る時に取り除きます。
+		_despawn_after_victory(fixed_mob_id)
 	if not _resource_save_error.is_empty():
 		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	status.text += failed
 	_refresh_view()
+
+
+# {
+#   責務: [_despawn_after_victory: 勝利した固定モブに消滅の設定があれば、フィールドから取り除きます]
+#   処理: [
+#     1: 固定モブとの戦闘でなければ何もしません
+#     2: このマップの固定モブから同じ個体IDを探し、無ければ何もしません
+#     3: 消滅の設定がある個体だけ、会話後の消滅と同じ入口で取り除きます
+#   ]
+#   引数: [npc_id: 戦った固定モブの個体ID。野生との戦闘なら空（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _despawn_after_victory(npc_id: String) -> void:
+	if npc_id.is_empty():
+		return
+	var npc: Dictionary = {}
+	for candidate: Dictionary in session.fixed_mobs.npcs:
+		if str(candidate.get("id", "")) == npc_id:
+			npc = candidate
+			break
+	if npc.is_empty():
+		return
+	if not bool(npc.get("despawn_after_interaction", npc.get("despawn_after_talk", false))):
+		return
+	_apply_despawn(npc_id)
 
 
 # {
@@ -2374,6 +2456,7 @@ func _on_wild_battle_halted(reason: String) -> void:
 # }
 func _close_battle_scene() -> void:
 	_victory = null
+	_battle_fixed_mob_id = ""
 	if battle_scene != null:
 		battle_scene.queue_free()
 		battle_scene = null

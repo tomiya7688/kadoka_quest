@@ -108,13 +108,18 @@ func find_at(x: int, y: int) -> Dictionary:
 
 
 # {
-#   責務: [talk: fixed・モブ・controllerのtalkを求める]
-#   処理: [1: fixed・モブ・controllerのtalkを求める]
+#   責務: [talk: 正面の固定モブに話しかけた結果を、会話または戦闘の要求として返します]
+#   処理: [
+#     1: 対象が一覧にいなければ会話の失敗を返します
+#     2: 向きを反転し、interactionがbattleなら会話も乱数も消費せず、種族とレベルを持つ戦闘の要求を返します
+#     3: talk以外の未対応の操作は、これまでどおり未移植の理由を返します
+#     4: talkなら会話のカードを1枚引き、消滅の設定があるかを添えます
+#   ]
 #   引数: [
 #     npc: npc（Dictionary）
 #     player_direction: 主人公・direction（String）
 #   ]
-#   戻り値: [result: fixed・モブ・controllerのtalkを求めるための結果（Dictionary）]
+#   戻り値: [result: dialogue・npc_battle・dialogue_errorのいずれか（Dictionary）]
 # }
 func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	var index := npcs.find(npc)
@@ -124,6 +129,16 @@ func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	npc["direction"] = OPPOSITE.get(player_direction, "front")
 	var result := {"kind": "dialogue", "npc_id": npc["id"], "name": npc["name"]}
 	var interaction := str(npc.get("interaction", "talk"))
+	if interaction == "battle":
+		# Python版のnpc_battleと同じく、名前は「名前『……』」で表示し、レベルは1〜100に収めます。
+		var level := clampi(int(npc.get("level", 1)), 1, 100)
+		return {
+			"kind": "npc_battle",
+			"npc_id": npc["id"],
+			"name": npc["name"],
+			"species_id": str(npc.get("species_id", "")),
+			"level": level,
+		}
 	if interaction != "talk":
 		result.merge({"kind": "dialogue_error", "error": "unported_interaction",
 			"message": "[未移植: %s] この固定モブの操作はまだ接続されていません。" % interaction}, true)

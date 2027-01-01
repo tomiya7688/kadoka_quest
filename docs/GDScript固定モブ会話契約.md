@@ -23,7 +23,16 @@
 
 未設定、非配列、非文字列カード、有効カードなしは理由付き失敗。RNG/カードを消費せず、UIに理由を表示する。Pythonの不正型の文字列化や「……」fallbackは流用せず、Issueの明示診断条件を優先した。方向の変更は不正デッキの相手にも適用し、通常の正面停止は維持する。
 
-interactionがtalk以外なら理由付き未移植で、会話カード/RNGを消費しない。会話後の消滅設定があるtalkは台詞を表示し、下の「会話後の消滅」のとおり、実際に除去して必要なら記録を保存する。固定/野生戦闘、条件付き戦闘セリフ、湧き場の7文字暗号/仲間取得は別単位。
+interactionがtalk以外なら理由付き未移植で、会話カード/RNGを消費しない。ただし `battle` は下の「戦闘になる固定モブ」のとおり、会話も乱数も消費せず戦闘の要求を返します。会話後の消滅設定があるtalkは台詞を表示し、下の「会話後の消滅」のとおり、実際に除去して必要なら記録を保存する。条件付き戦闘セリフ、湧き場の7文字暗号/仲間取得は別単位。
+
+## 戦闘になる固定モブ
+
+正本はPython `FieldEventApplication.resolve_interaction` の `npc_battle` と `Game.start_wild_battle(..., fixed_mob_id=...)`・`Game.return_to_field`。
+
+- `fixed_mob_controller.talk` は、`interaction: "battle"` の固定モブに対して会話カードも乱数も消費せず、`kind: npc_battle` と `npc_id`・`name`・`species_id`・`level`（1〜100に収める）を返します。向きの反転はtalkと同じです。
+- `field_application` は `npc_battle` を受けると、自身の `start_wild_battle` と同じ処理で敵1体の戦闘を始めます。敵はその種族・そのレベル（下限と上限を同じにした出現項目）で、開始後の文言は野生と同じ「（名前） が現れた。」になります。
+- 戦闘中は固定モブをマップから消しません。勝利して「フィールドへ戻る」を押した時に、その固定モブへ `despawn_after_interaction`（旧 `despawn_after_talk`）が付いていれば、[会話後の消滅](#会話後の消滅)と同じ入口で取り除き、`respawn_on_map_enter` が偽なら記録を保存します。
+- 敗北・逃走では取り除きません。レベルは固定モブの `level` を使い、`encounter_context` は地図の値に従います（Python版と同じ）。
 
 ## 会話後の消滅
 
@@ -41,6 +50,6 @@ interactionがtalk以外なら理由付き未移植で、会話カード/RNGを�
 
 ## 検証
 
-`tests/test_gdscript_dialogue.py` が実Godot runnerでPythonとの順序/残数/前回カード/RNG消費を比較し、全巡回・境目・単一/重複/Unicode空白、不正診断を確認する。実SceneのEnter/Space/Eとecho、4方向の振り向き、正面対象/イベント優先、停止/占有/周期再開、管理modal、取得前後の住処2体、原本/個体AI/assetsのbyte不変を専用コピーで検証する。会話後の消滅は `tests/test_gdscript_fixed_mob_despawn.py` が `gdscript/tests/run_fixed_mob_despawn_probe.gd` で、除去・再入場・保存・重複防止・保存なしの失敗を確かめる（[検証記録](verification/2027-01-01-GDScript固定モブ消滅.md)）。
+`tests/test_gdscript_dialogue.py` が実Godot runnerでPythonとの順序/残数/前回カード/RNG消費を比較し、全巡回・境目・単一/重複/Unicode空白、不正診断を確認する。実SceneのEnter/Space/Eとecho、4方向の振り向き、正面対象/イベント優先、停止/占有/周期再開、管理modal、取得前後の住処2体、原本/個体AI/assetsのbyte不変を専用コピーで検証する。会話後の消滅は `tests/test_gdscript_fixed_mob_despawn.py` が `gdscript/tests/run_fixed_mob_despawn_probe.gd` で、除去・再入場・保存・重複防止・保存なしの失敗を確かめる（[検証記録](verification/2027-01-01-GDScript固定モブ消滅.md)）。戦闘になる固定モブは `tests/test_gdscript_fixed_mob_battle.py` が `gdscript/tests/run_fixed_mob_battle_probe.gd` で、実フィールド画面から話しかけて戦闘が始まること、勝利して戻ると消えること、消える設定の無い個体は残ることを確かめる（[検証記録](verification/2027-01-01-GDScript固定モブ戦闘.md)）。
 
 性能検査は既存Pythonガードに加え、Godotの24体update+snapshotと5枚デッキのtalk効果生成を計測する。headless検証は手動ウィンドウの視認性・FPS・export済みbuildを証明しない。

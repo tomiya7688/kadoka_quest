@@ -16,6 +16,23 @@
 
 ```
 
+# 168. Godot版で戦闘になる固定モブと戦えるようにする
+    interactionがbattleの固定モブに話しかけると、その種族・そのレベルの敵1体との戦闘を始めるようにした
+    会話カードと乱数は消費せず、開始後の文言は野生と同じ「（名前） が現れた。」。戦闘中は固定モブを消さない
+    勝利してフィールドへ戻る時、despawn_after_interactionの設定がある個体だけ取り除き、respawn_on_map_enterが偽なら記録を保存する
+    実Godotのprobeで、実フィールド画面から話しかけて戦闘が始まること、勝利後に消えること、消える設定が無ければ残ることを確認した
+    変更したファイル
+        gdscript/engine/fixed_mob_controller.gd
+        gdscript/application/field_application.gd
+        gdscript/README.md
+        docs/GDScript固定モブ会話契約.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/tests/run_fixed_mob_battle_probe.gd
+        tests/test_gdscript_fixed_mob_battle.py
+        docs/verification/2027-01-01-GDScript固定モブ戦闘.md
+
 # 167. Godot版で個体の名前を変えられるようにする
     ステータス画面に「名前をかえる」を追加し、1体の名前だけを検査してmonster.jsonへ保存できるようにした
     前後の空白は除いて保存し、空・空白だけ・制御文字・12文字を超える名前は理由付きで拒否する
