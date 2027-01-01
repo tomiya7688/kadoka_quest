@@ -169,6 +169,29 @@ func save_farming_plots(plots: Dictionary) -> Dictionary:
 
 
 # {
+#   責務: [save_despawned: 消滅した固定モブのキーを、既存のセーブ保存経路（digest照合・原子的書込み）で保存します]
+#   処理: [
+#     1: 現在のセーブを読み込み、セーブが無い場合は保存せずnot_foundで拒否します
+#     2: 消滅したキーだけを一覧へ足し、他の項目を保持した状態を、読込時のdigestつきで保存します
+#     3: すでに同じキーがあれば、セーブを書き換えずに成功を返します
+#   ]
+#   引数: [key: 消滅した固定モブのキー（地図ID:モブID）（String）]
+#   戻り値: [result: 保存結果または理由付き拒否（Dictionary）]
+# }
+func save_despawned(key: String) -> Dictionary:
+	var loaded := load_position()
+	if not loaded["ok"]:
+		return loaded
+	if key.is_empty():
+		return {"ok": true}
+	var existing: Variant = loaded["value"].get(Contract.DESPAWNED_KEY, [])
+	if existing is Array and existing.has(key):
+		return {"ok": true}
+	var state := Contract.apply_despawned(loaded["value"], key)
+	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
 #   責務: [read_monster: このプロファイルの個体のmonster.jsonを、ダイジェストつきで読み取ります]
 #   処理: [1: プロファイルの場所を解決し、monster_storeの読取へ委譲します]
 #   引数: [id: 個体ID（String）]

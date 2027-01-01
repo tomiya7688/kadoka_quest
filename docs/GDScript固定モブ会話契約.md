@@ -23,7 +23,19 @@
 
 未設定、非配列、非文字列カード、有効カードなしは理由付き失敗。RNG/カードを消費せず、UIに理由を表示する。Pythonの不正型の文字列化や「……」fallbackは流用せず、Issueの明示診断条件を優先した。方向の変更は不正デッキの相手にも適用し、通常の正面停止は維持する。
 
-interactionがtalk以外なら理由付き未移植で、会話カード/RNGを消費しない。会話後の消滅設定があるtalkは台詞と未移植注意を表示するが、実際には除去/フラグ保存しない。固定/野生戦闘、条件付き戦闘セリフ、湧き場の7文字暗号/仲間取得は別単位。
+interactionがtalk以外なら理由付き未移植で、会話カード/RNGを消費しない。会話後の消滅設定があるtalkは台詞を表示し、下の「会話後の消滅」のとおり、実際に除去して必要なら記録を保存する。固定/野生戦闘、条件付き戦闘セリフ、湧き場の7文字暗号/仲間取得は別単位。
+
+## 会話後の消滅
+
+正本はPython `Game.despawn_fixed_mob`・`FieldProgressStore.mark_despawned`。map.jsonの固定モブに `despawn_after_interaction`（旧名 `despawn_after_talk`）があると、会話の後にそのモブをマップから取り除きます。
+
+- `engine/fixed_mob_controller.gd` の `despawn` は、参照が同じ個体を一覧・会話の状態・移動の記録から同じ位置のまま取り除き、消滅のキー（`地図ID:モブID`）と、入り直しても消えたままかを返します。
+- `application/field_session.gd` の `despawn_fixed_mob` は、`respawn_on_map_enter` が偽の個体だけ、キーを `despawned_fixed_mobs` へ重複なく加えます。残るモブには触れません。
+- `application/fixed_mob_despawn.gd` の `apply` が、セッションの除去と、`field_persistence.save_despawned` による保存を仲介します。保存ができない時（セーブがまだ無いなど）も、その場の除去は取り消しません。
+- `engine/field_save_contract.gd` の `apply_despawned` は、既存の一覧の順を保って末尾へ足し、同じキーを重ねません。他の項目は保持します。
+- `application/field_application.gd` は会話の結果に消滅の指定がある時だけ `apply` を呼び、保存に失敗した時だけ理由を状態表示へ足します。
+
+取り除いたモブは、同じマップへ入り直しても、`despawned_fixed_mobs` にキーがあるため現れません。`respawn_on_map_enter` が真の個体は記録しないので、入り直すとまた現れます。会話のカード状態はこれまでどおり保存しません。
 
 カード状態/前回台詞をmap.json・個体・AI・stateへ保存しない。再入場/読込で個別デッキも初期化する。正規JSON/画像/実セーブを検証に使わず、一時コピーを使う。
 

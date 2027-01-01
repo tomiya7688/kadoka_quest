@@ -68,6 +68,7 @@ const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const EquipmentService = preload("res://application/equipment_service.gd")
 const AiEdit = preload("res://application/ai_edit.gd")
+const FixedMobDespawn = preload("res://application/fixed_mob_despawn.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -1404,11 +1405,29 @@ func _handle_interaction(result: Dictionary) -> void:
 			_record_talked(str(result.get("npc_id", "")))
 			status.text = "%s『%s』" % [result["name"], result["line"]]
 			if result.get("unported_despawn", false):
-				status.text += " [未移植: 会話後の消滅]"
+				_apply_despawn(str(result.get("npc_id", "")))
 			chrome.show_dialogue(str(result["name"]), str(result["line"]))
 		"dialogue_error":
 			status.text = "%s: %s" % [result["name"], result["message"]]
 	_refresh_view()  # Publish the NPC's turned direction, not a renderer-side effect.
+
+
+# {
+#   責務: [_apply_despawn: 会話を終えた固定モブを取り除き、消滅を保存できなかった時だけ理由を状態表示へ足します]
+#   処理: [
+#     1: 固定モブの消滅をapplicationの入口へ渡します
+#     2: 取り除けなかった場合は何も表示を変えません
+#     3: 入り直しても消えたままの個体で保存に失敗した時だけ、理由を状態表示へ足します
+#   ]
+#   引数: [npc_id: 取り除く固定モブの個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _apply_despawn(npc_id: String) -> void:
+	var outcome: Dictionary = FixedMobDespawn.apply(session, persistence, npc_id)
+	if not outcome["ok"]:
+		return
+	if outcome["persistent"] and not outcome["saved"]:
+		status.text += " [消滅を保存できませんでした: " + str(outcome["message"]) + "]"
 
 
 # {

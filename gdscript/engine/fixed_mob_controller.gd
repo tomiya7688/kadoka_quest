@@ -8,6 +8,7 @@
 #     movements: movements（Array）
 #     dialogue_states: 会話・states（Array）
 #     movement_duration_ms: 移動・継続時間・ミリ秒（int）
+#     keys: npcs と同じ順番の、消滅を記録するキー（Array）
 #   ]
 # }
 extends RefCounted
@@ -23,6 +24,7 @@ var npcs: Array = []
 var warnings: Array = []
 var movements: Array = []
 var dialogue_states: Array = []
+var keys: Array = []
 var movement_duration_ms: int
 
 
@@ -59,6 +61,7 @@ func reset(world: Dictionary, blocks: Dictionary, despawned: Array, player: Arra
 	npcs.clear()
 	movements.clear()
 	dialogue_states.clear()
+	keys.clear()
 	warnings.clear()
 	for source: Dictionary in world.get("fixed_mobs", []):
 		var key := "%s:%s" % [world.get("id", ""), source.get("id", "")]
@@ -82,6 +85,7 @@ func reset(world: Dictionary, blocks: Dictionary, despawned: Array, player: Arra
 		npc["move_count"] = 0
 		npc["next_move_tick"] = now + maxi(100, int(npc["move_interval_ms"]))
 		npcs.append(npc)
+		keys.append(key)
 		dialogue_states.append(Dialogue.create(source))
 		movements.append({"start": Vector2(npc["x"], npc["y"]),
 			"target": Vector2(npc["x"], npc["y"]), "time": now})
@@ -131,6 +135,34 @@ func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	else:
 		result["unported_despawn"] = bool(npc.get("despawn_after_interaction", npc.get("despawn_after_talk", false)))
 	return result
+
+
+# {
+#   責務: [despawn: 指定した固定モブをマップから取り除き、消滅を記録するキーを返します]
+#   処理: [
+#     1: 同じ辞書の個体を一覧から探し、見つからなければ何も変えずに失敗を返します
+#     2: 個体・会話の状態・移動の記録から同じ位置の項目を除きます
+#     3: 消滅を記録するキーと、入り直しても消えたままかを返します
+#   ]
+#   引数: [npc: 取り除く固定モブの辞書。find_at や npcs の要素を渡します（Dictionary）]
+#   戻り値: [result: 成功時はok・id・key・persistent、見つからない時はok・error・message（Dictionary）]
+# }
+func despawn(npc: Dictionary) -> Dictionary:
+	# 同じ内容の別個体と取り違えないよう、参照が同じ要素を探します。
+	var index := -1
+	for candidate in npcs.size():
+		if is_same(npcs[candidate], npc):
+			index = candidate
+			break
+	if index < 0:
+		return {"ok": false, "error": "not_present", "message": "対象の固定モブがいません。"}
+	var key := str(keys[index])
+	var persistent := not bool(npc.get("respawn_on_map_enter", true))
+	npcs.remove_at(index)
+	dialogue_states.remove_at(index)
+	movements.remove_at(index)
+	keys.remove_at(index)
+	return {"ok": true, "id": str(npc["id"]), "key": key, "persistent": persistent}
 
 
 # {

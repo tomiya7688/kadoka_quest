@@ -16,6 +16,26 @@
 
 ```
 
+# 165. Godot版で会話の後に消える固定モブを実際に取り除く
+    会話の後に消える設定（despawn_after_interaction）の固定モブを、会話の終わりにマップから取り除くようにした
+    入り直しても消えたままの個体だけ、地図ID:モブIDのキーをdespawned_fixed_mobsへ重複なく記録し、state.jsonへ保存する
+    入り直すと戻る設定の個体は記録せず、再入場でまた現れる。セーブが無い時は保存だけ失敗し、その場の除去は残す
+    実Godotのprobeで、除去・再入場・保存・重複防止・保存なしの失敗を確認した。実ウィンドウでの会話操作は未確認
+    変更したファイル
+        gdscript/engine/fixed_mob_controller.gd
+        gdscript/engine/field_save_contract.gd
+        gdscript/application/field_session.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        docs/GDScript固定モブ会話契約.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/application/fixed_mob_despawn.gd
+        gdscript/tests/run_fixed_mob_despawn_probe.gd
+        tests/test_gdscript_fixed_mob_despawn.py
+        docs/verification/2027-01-01-GDScript固定モブ消滅.md
+
 # 164. Godot版の牧場台帳から個体のAIを変えられるようにする
     個体の行動指針を、Python正本と同じ順（バランス→積極的→慎重→多彩）に一周させて切り替えられるようにした
     個体のAIを、種族のAI傾向に合わせた初期状態へ戻せるようにした。行動指針は残し、名前・Lv・＋・装備は変えない
