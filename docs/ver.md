@@ -21,12 +21,14 @@
     会話カードと乱数は消費せず、開始後の文言は野生と同じ「（名前） が現れた。」。戦闘中は固定モブを消さない
     勝利してフィールドへ戻る時、despawn_after_interactionの設定がある個体だけ取り除き、respawn_on_map_enterが偽なら記録を保存する
     実Godotのprobeで、実フィールド画面から話しかけて戦闘が始まること、勝利後に消えること、消える設定が無ければ残ることを確認した
+    あわせてワークフローへレビュー範囲の効率化を追記した（小規模な独立変更はPRのCIとCodeRabbitで完了、データ形式・セーブ互換・戦闘ルール・アーキテクチャ・複数機能にまたがる変更は従来の複数AIレビュー）
     変更したファイル
         gdscript/engine/fixed_mob_controller.gd
         gdscript/application/field_application.gd
         gdscript/README.md
         docs/GDScript固定モブ会話契約.md
         docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
         docs/verification/README.md
     追加したファイル
         gdscript/tests/run_fixed_mob_battle_probe.gd
