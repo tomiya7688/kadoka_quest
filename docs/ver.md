@@ -16,6 +16,27 @@
 
 ```
 
+# 166. Godot版の編成プリセットに上書き保存を追加する
+    編成画面のプリセット一覧で選んだプリセットへ、「選択を上書き保存」で現在の下書きを書き込めるようにした
+    ファイル名と元の表示名はそのまま残し、内容だけを置き換える（Python版のPartyStore.updateと同じ）
+    無いファイル・知らない個体・重複・5枠以上は理由付きで拒否し、ファイルを書かない。セーブが無い時も書かない
+    実Godotのprobeで、上書き・他のファイルの不変・各種の拒否を確認した。実ウィンドウでのボタン操作は未確認
+    あわせてワークフローの検証手順を見直し、1作業ごとの全ヘッドレステストを必須から外し、関連テストと影響範囲のテストを基本にした
+    変更したファイル
+        gdscript/data/party_preset_store.gd
+        gdscript/application/party_presets.gd
+        gdscript/ui/party_preset_view.gd
+        gdscript/application/field_application.gd
+        gdscript/README.md
+        tests/test_gdscript_presets.py
+        docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/tests/run_preset_update_probe.gd
+        tests/test_gdscript_preset_update.py
+        docs/verification/2027-01-01-GDScript編成プリセット上書き.md
+
 # 165. Godot版で会話の後に消える固定モブを実際に取り除く
     会話の後に消える設定（despawn_after_interaction）の固定モブを、会話の終わりにマップから取り除くようにした
     入り直しても消えたままの個体だけ、地図ID:モブIDのキーをdespawned_fixed_mobsへ重複なく記録し、state.jsonへ保存する
