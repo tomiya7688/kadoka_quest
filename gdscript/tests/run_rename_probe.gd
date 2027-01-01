@@ -1,0 +1,46 @@
+# {
+#   責務: [run_rename_probe: テストが渡す専用の保存先で、個体の名前の表示と保存を実Godotで順に実行します]
+#   フィールド: []
+# }
+extends SceneTree
+
+const Repository = preload("res://data/content_repository.gd")
+const SaveStore = preload("res://data/field_save_store.gd")
+const Persistence = preload("res://application/field_persistence.gd")
+const NameEdit = preload("res://application/name_edit.gd")
+
+
+# {
+#   責務: [_initialize: 要求ファイルの操作を順に実行し、結果を一行で出力します]
+#   処理: [1: 要求を読み、操作ごとの結果を集めてbase64のJSONで出力して終了します]
+#   引数: []
+#   戻り値: [result: なし（void）。要求が読めない時は非ゼロで終了します]
+# }
+func _initialize() -> void:
+	var arguments := OS.get_cmdline_user_args()
+	if arguments.size() != 1:
+		quit(2)
+		return
+	var request: Variant = JSON.parse_string(FileAccess.get_file_as_string(arguments[0]))
+	if not request is Dictionary:
+		quit(2)
+		return
+	# 要求ファイルは専用の保存先とセーブ名を指定するため、実際のセーブには触れません。
+	var repository = Repository.new(str(request["content_root"]))
+	var persistence = Persistence.new(
+		repository, SaveStore.new(str(request["save_root"])), repository.load_blocks(), str(request["name"])
+	)
+	var service := NameEdit.new(persistence)
+	var results: Array = []
+	for action: Dictionary in request["actions"]:
+		match str(action["kind"]):
+			"options":
+				results.append(service.options(str(action["id"])))
+			"rename":
+				results.append(service.rename(str(action["id"]), str(action.get("digest", "")), str(action["text"])))
+			"monster":
+				results.append(persistence.read_monster(str(action["id"])))
+			_:
+				results.append({"ok": false, "message": "unknown_action"})
+	print("KADOKA_RENAME_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(results)))
+	quit(0)

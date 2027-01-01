@@ -68,6 +68,7 @@ const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const EquipmentService = preload("res://application/equipment_service.gd")
 const AiEdit = preload("res://application/ai_edit.gd")
+const NameEdit = preload("res://application/name_edit.gd")
 const FixedMobDespawn = preload("res://application/fixed_mob_despawn.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
@@ -243,6 +244,8 @@ func _create_ui() -> void:
 	roster_view.ai_requested.connect(open_ai_edit)
 	roster_view.ai_tactic_chosen.connect(change_ai_tactic)
 	roster_view.ai_reset_chosen.connect(reset_monster_ai)
+	roster_view.rename_requested.connect(open_rename)
+	roster_view.rename_chosen.connect(change_monster_name)
 	inventory_view = InventoryView.new()
 	add_child(inventory_view)
 	PixelTheme.place_modal(inventory_view)
@@ -700,6 +703,13 @@ func _input(event: InputEvent) -> void:
 				return  # Native ItemList/Button/Tab keyboard handling.
 		get_viewport().set_input_as_handled()
 		return
+	# 名前の入力中は文字を入力欄へ渡し、Escだけを1段戻す操作にします。
+	if roster_view.visible and roster_view.rename_open():
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				roster_view.close_detail()
+			get_viewport().set_input_as_handled()
+		return
 	# 仲間一覧を開くキーは利用者の割当で決めます。一覧の中のF6は、閉じるキーとして今のまま残します。
 	# 選択肢の表示中は、台帳を開く・閉じる操作を背面へ渡しません。
 	var roster_toggle := false
@@ -861,6 +871,48 @@ func reset_monster_ai(monster_id: String, digest: String) -> void:
 	var result: Dictionary = AiEdit.new(persistence).reset_ai(monster_id, digest)
 	if not result["ok"]:
 		roster_view.ai_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [open_rename: 表示中の仲間の名前を読み、名前の子ページを開きます。開けない時は理由をステータスへ出します]
+#   処理: [1: 保存先を確かめ、名前の設定を作って子ページへ渡します]
+#   引数: [monster_id: 個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func open_rename(monster_id: String) -> void:
+	if persistence == null:
+		roster_view.status_view.show_note(NameEdit.NO_SAVE_REASON)
+		return
+	var options: Dictionary = NameEdit.new(persistence).options(monster_id)
+	if not options["ok"]:
+		roster_view.status_view.show_note(str(options["message"]))
+		return
+	roster_view.show_rename(options)
+
+
+# {
+#   責務: [change_monster_name: 表示中の仲間の名前を保存し、表示を読み直します]
+#   処理: [
+#     1: 入力された名前を検査して保存します。失敗なら名前の子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     text: 入力された名前（String）
+#     digest: 名前を読んだ時の個体のダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func change_monster_name(monster_id: String, text: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = NameEdit.new(persistence).rename(monster_id, digest, text)
+	if not result["ok"]:
+		roster_view.rename_view.note.text = str(result["message"])
+		roster_view.rename_view.input.grab_focus.call_deferred()
 		return
 	_refresh_owned_snapshot()
 	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
@@ -1484,7 +1536,7 @@ func _handle_event(event: Dictionary) -> void:
 			status.text = str(event.get("text", "店に入った。"))
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
-		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。「くわしく見る」から装備とAIを変えられます。"
+		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。「くわしく見る」から装備・AI・名前を変えられます。"
 	elif event.get("type") == "password_spring":
 		open_password_input()
 	elif event.get("type") == "church":

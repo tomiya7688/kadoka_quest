@@ -64,7 +64,7 @@ def run_title_probe(mode: str, save_root: Path, work: Path) -> dict:
         encoding="utf-8",
         errors="replace",
         capture_output=True,
-        timeout=60,
+        timeout=180,
         check=False,
     )
     assert "SCRIPT ERROR" not in completed.stderr, completed.stderr

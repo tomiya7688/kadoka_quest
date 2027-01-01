@@ -39,7 +39,7 @@ def test_real_godot_inventory_view_lists_and_bundles(tmp_path):
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=180,
         check=False,
     )
     assert completed.returncode == 0, completed.stdout[-1000:] + completed.stderr

@@ -16,6 +16,34 @@
 
 ```
 
+# 167. Godot版で個体の名前を変えられるようにする
+    ステータス画面に「名前をかえる」を追加し、1体の名前だけを検査してmonster.jsonへ保存できるようにした
+    前後の空白は除いて保存し、空・空白だけ・制御文字・12文字を超える名前は理由付きで拒否する
+    書くのはmonster.jsonの名前だけで、Lv・＋・装備の項目とai.json・state.jsonは変えない。古いdigestとセーブ無しでは書かない
+    実Godotのprobeで、保存・同じ名前の非書込み・検証・拒否を確認した。実ウィンドウでの入力操作は未確認
+    あわせてワークフロー手順7へ、Godotのprobeを含むテストは同時に複数走らせない（CPU競合でタイムアウトする）旨を追記した
+    テストのGodot起動タイムアウトを60秒から180秒へ広げ、負荷の高い環境でタイムアウトを失敗と取り違えないようにした
+    変更したファイル
+        gdscript/data/monster_store.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        gdscript/ui/status_view.gd
+        gdscript/ui/roster_view.gd
+        gdscript/README.md
+        tests/test_gdscript_ranch.py
+        docs/README.md
+        docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/name_edit_contract.gd
+        gdscript/application/name_edit.gd
+        gdscript/ui/rename_view.gd
+        gdscript/tests/run_rename_probe.gd
+        tests/test_gdscript_rename.py
+        docs/GDScript個体名変更設計.md
+        docs/verification/2027-01-01-GDScript個体名変更.md
+
 # 166. Godot版の編成プリセットに上書き保存を追加する
     編成画面のプリセット一覧で選んだプリセットへ、「選択を上書き保存」で現在の下書きを書き込めるようにした
     ファイル名と元の表示名はそのまま残し、内容だけを置き換える（Python版のPartyStore.updateと同じ）

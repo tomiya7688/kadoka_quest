@@ -240,6 +240,23 @@ func save_monster_equipment(id: String, digest: String, equipment_id: Variant) -
 
 
 # {
+#   責務: [save_monster_name: このプロファイルの個体の名前だけを保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeの名前の書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く名前を決めた時に読んだダイジェスト（String）
+#     name: 書いた後の名前（String）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_monster_name(id: String, digest: String, name: String) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_name(id, digest, name)
+
+
+# {
 #   責務: [read_monster_ai: このプロファイルの個体のai.jsonを、ダイジェストつきで読み取ります]
 #   処理: [1: プロファイルの場所を解決し、monster_storeのAI読取へ委譲します]
 #   引数: [id: 個体ID（String）]

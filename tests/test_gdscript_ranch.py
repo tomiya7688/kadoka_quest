@@ -82,7 +82,7 @@ class GDScriptRanchTests(unittest.TestCase):
         self.assertTrue(actual[-2]["roster_visible"])
         self.assertEqual(set(actual[-2]["owned_ids"]), {"a", "b", "c"})
         self.assertIn("パーティ", actual[-2]["roster_text"])
-        self.assertIn("「くわしく見る」から装備とAIを変えられます", actual[-2]["status"])
+        self.assertIn("「くわしく見る」から装備・AI・名前を変えられます", actual[-2]["status"])
         self.assertFalse(actual[-1]["roster_visible"])
         self.assertEqual((actual[-1]["x"], actual[-1]["y"], actual[-1]["direction"]), (14, 6, "back"))
         self.assertEqual(self.files(), before)

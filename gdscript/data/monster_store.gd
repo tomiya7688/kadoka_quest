@@ -215,6 +215,36 @@ func save_ai(id: String, expected_digest: String, ai: Dictionary) -> Dictionary:
 
 
 # {
+#   責務: [save_name: 既存の個体の名前だけを、monster.jsonへ原子的に書き込みます]
+#   処理: [
+#     1: 今の内容を読み直し、書く名前と同じなら書かずに成功とします
+#     2: 読んだ時のダイジェストと違えば、外部の変更として書きません
+#     3: 他の項目を保持して整数をintへ戻し、nameだけを置き換えて書きます。ai.jsonには触れません
+#   ]
+#   引数: [
+#     id: 個体ID（String）
+#     expected_digest: 書く名前を決めた時に読んだダイジェスト（String）
+#     name: 書いた後の名前で、空でないことを確かめたもの（String）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_name(id: String, expected_digest: String, name: String) -> Dictionary:
+	if name.is_empty():
+		return {"ok": false, "error": "invalid_name", "message": "名前を入力してください。"}
+	var current := read_monster(id)
+	if not current["ok"]:
+		return current
+	var value: Dictionary = current["value"]
+	if value.get("name") == name:
+		return {"ok": true}
+	if current["digest"] != expected_digest:
+		return {"ok": false, "error": "changed", "message": "個体が外部で変更されたため書き込みません"}
+	var updated: Dictionary = _restore_integers(value)
+	updated["name"] = name
+	return Documents.write_atomic(root.path_join(id).path_join("monster.json"), updated)
+
+
+# {
 #   責務: [_restore_integers: JSONの読込でfloatになった整数を、書き戻す前にintへ戻します]
 #   処理: [1: 辞書と配列をたどり、小数部が無く正確に表せる範囲のfloatをintにした複製を返します]
 #   引数: [value: 読み込んだJSONの値（Variant）]
