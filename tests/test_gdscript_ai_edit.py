@@ -224,9 +224,7 @@ class GDScriptAiEditTests(unittest.TestCase):
         learned["battles"] = 3
         self.write("monsters/m/ai.json", learned)
         digest = self.run_probe([{"kind": "options", "id": "m"}])[0]["digest"]
-        results = self.run_probe(
-            [{"kind": "reset", "id": "m", "digest": digest}, {"kind": "ai", "id": "m"}]
-        )
+        results = self.run_probe([{"kind": "reset", "id": "m", "digest": digest}, {"kind": "ai", "id": "m"}])
         self.assertTrue(results[0]["ok"], results[0])
         self.assertEqual(results[1]["value"], default_ai("maru", "aggressive"))
 
