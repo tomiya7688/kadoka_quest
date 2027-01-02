@@ -34,6 +34,7 @@ const SpeedUpdate = preload("res://engine/claimed_speed_update.gd")
 const StatusUpdates = preload("res://engine/claimed_status_updates.gd")
 const EndTurn = preload("res://engine/status_end_turn_contract.gd")
 const AttackBoosts = preload("res://engine/battle_attack_boost_state.gd")
+const StatusEffects = preload("res://engine/status_effect_contract.gd")
 var _teams: Dictionary = {"allies": [], "enemies": []}
 var _by_id: Dictionary = {"allies": {}, "enemies": {}}
 var _phase := "not_started"
@@ -210,6 +211,82 @@ func status(key: Variant) -> Dictionary:
 
 
 # {
+#   責務: [accuracy_multiplier: 指定した参加者の状態異常から攻撃の命中率倍率を返します]
+#   処理: [1: 状態を設定していない戦闘や不明な参加者は1.0、それ以外は状態契約で倍率を求めます]
+#   引数: [key: 参加者のside/id（Variant）]
+#   戻り値: [result: 0以上1以下の命中率倍率（float）]
+# }
+func accuracy_multiplier(key: Variant) -> float:
+	var state := status(key)
+	if not state["ok"]:
+		return 1.0
+	return StatusEffects.accuracy_multiplier(state["snapshot"]["status_effects"])
+
+
+# {
+#   責務: [judge_accuracy: 提示中の攻撃が対象ごとに外れるかを、呼出元が明示した判定値で決めます。状態は変えません]
+#   処理: [
+#     1: 予約を検査し、行動できない番と暗闇でない行動者は、判定値を見ずに全対象を命中にします
+#     2: 暗闇の場合は、判定値が対象数と同じ個数で、全て0以上1未満の数値であることを確認します
+#     3: 判定値が命中率倍率以上の対象を外れにします
+#   ]
+#   引数: [
+#     ticket: 提示中の行動予約（Variant）
+#     rolls: 対象順の判定値の配列（Variant）
+#     count: 判定する対象の数（int）
+#   ]
+#   戻り値: [result: ok=trueと対象順のmissed配列、または理由付き拒否（Dictionary）]
+# }
+func judge_accuracy(ticket: Variant, rolls: Variant, count: int) -> Dictionary:
+	var checked := inspect_ticket(ticket)
+	if not checked["ok"]:
+		return checked
+	var missed: Array = []
+	missed.resize(count)
+	missed.fill(false)
+	# 行動できない番は従来どおりclaimで取り消すため、判定値を要求しません。
+	if not checked["eligibility"]["can_act"]:
+		return {"ok": true, "missed": missed}
+	var accuracy := accuracy_multiplier(ticket["actor"])
+	if accuracy >= 1.0:
+		return {"ok": true, "missed": missed}
+	# 乱数はここで引かないため、値の欠落や範囲外は資源を変える前に拒否します。
+	if not rolls is Array or rolls.size() != count:
+		return _failure("invalid_accuracy_roll")
+	for index in count:
+		var roll: Variant = rolls[index]
+		if not (roll is int or roll is float) or not (float(roll) >= 0.0 and float(roll) < 1.0):
+			return _failure("invalid_accuracy_roll")
+		missed[index] = float(roll) >= accuracy
+	return {"ok": true, "missed": missed}
+
+
+# {
+#   責務: [finish_missed: 外れた単体攻撃の取得済み予約を完了し、効果なしの結果を作ります]
+#   処理: [1: 予約を完了します。HPや状態は変えません 2: 呼出元が支払ったMPと対象を結果へ添えます]
+#   引数: [
+#     ticket: 取得済みの行動予約（Dictionary）
+#     target: 狙った対象のside/id（Dictionary）
+#     spent_mp: 支払い済みのMP（int）
+#   ]
+#   戻り値: [result: ok・executed・missedと予約・対象・消費MP・Session、または理由付き失敗（Dictionary）]
+# }
+func finish_missed(ticket: Dictionary, target: Dictionary, spent_mp: int) -> Dictionary:
+	var finished := finish(ticket)
+	if not finished["ok"]:
+		return {"ok": false, "reason": "action_finish_failed", "action_consumed": true}
+	return {
+		"ok": true,
+		"executed": true,
+		"missed": true,
+		"ticket": ticket.duplicate(true),
+		"target": target.duplicate(true),
+		"spent_mp": spent_mp,
+		"session": finished["session"]
+	}
+
+
+# {
 #   責務: [apply_status_cure: 現在取得済み予約の生存する同陣営対象へ、一予約一回だけ状態治療を委譲します]
 #   処理: [
 #     1: 現在行動票・取得段階・状態設定・対象と行動可否を確認します
@@ -297,9 +374,7 @@ func apply_status_applications(ticket: Variant, entries: Array) -> Dictionary:
 	if not checked["ok"]:
 		return checked
 	return _status_updates.apply_many(
-		_pending["ticket"],
-		entries,
-		_by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
+		_pending["ticket"], entries, _by_id[ticket["actor"]["side"]][ticket["actor"]["id"]].alive() and _both_sides_alive()
 	)
 
 
@@ -523,14 +598,17 @@ func _plan_round(teams: Dictionary, shuffle_order: Variant) -> Dictionary:
 				empty_statuses[side][id] = []
 				var penalty: Dictionary = _active_turn_penalties[side].get(id, {})
 				penalty_speeds[side][id] = float(penalty.get("speed_multiplier", 1.0))
-		return StatusOrder.plan(
-			{
-				"allies": teams["allies"],
-				"enemies": teams["enemies"],
-				"statuses": empty_statuses,
-				"speed_multipliers": penalty_speeds,
-				"shuffle_order": shuffle_order,
-			}
+		return (
+			StatusOrder
+			. plan(
+				{
+					"allies": teams["allies"],
+					"enemies": teams["enemies"],
+					"statuses": empty_statuses,
+					"speed_multipliers": penalty_speeds,
+					"shuffle_order": shuffle_order,
+				}
+			)
 		)
 	# ラウンド要求へ外部倍率を持ち込まず、開始時に独立保持した全参加者の現在倍率とペナルティ倍率を合成する。
 	var multipliers: Dictionary = _speeds.multipliers()

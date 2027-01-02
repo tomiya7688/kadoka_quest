@@ -1,7 +1,7 @@
 """すなかけ（sand_attack）の実Godotプローブを検証します。"""
 
 # {
-#   責務: [test_gdscript_sand_attack: 実Godotでsand_attackの付与・耐性・無ダメージ・命中低下・期限切れを確認します]
+#   責務: [test_gdscript_sand_attack: 実Godotでsand_attackの付与・耐性・無ダメージ・命中低下・外れた時の資源・期限切れを確認します]
 #   フィールド: []
 # }
 from __future__ import annotations
@@ -24,7 +24,7 @@ class SandAttackGodotTests(unittest.TestCase):
 
     # {
     #   責務: [add_probe_species: sand_attackを覚える検証用種族とblind無効種族を一時領域へ追加します]
-    #   処理: [1: slime定義を元にprobe_sand_casterとprobe_blind_immuneおよびlearnsetを作成します]
+    #   処理: [1: slime定義を元にprobe_sand_caster・probe_blind_immune・probe_blind_strikerとlearnsetを作成します]
     #   引数: [self: テストケース]
     #   戻り値: [result: なし（None）]
     # }
@@ -42,9 +42,17 @@ class SandAttackGodotTests(unittest.TestCase):
             "display_name": "暗闇無効試験体",
             "status_resistances": {**base.get("status_resistances", {}), "blind": "immune"},
         }
+        striker = {**base, "id": "probe_blind_striker", "display_name": "命中試験体"}
         for species, learnset in (
             (caster, [{"level": 1, "skill_id": "sand_attack"}]),
             (immune, []),
+            (
+                striker,
+                [
+                    {"level": 1, "skill_id": skill_id}
+                    for skill_id in ("heavy_strike", "fire_breath", "paralysis_needle", "metal_burst", "possess")
+                ],
+            ),
         ):
             folder = self.content / "data/species" / species["id"]
             if folder.exists():

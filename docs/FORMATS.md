@@ -266,9 +266,10 @@ pygameのキーダウン・キーアップ・終了イベントは `RuntimeInput
 `data/skills/skills.json` で状態を付ける特技は、`status_effect` に `id`・`display_name`・`chance` を書きます。
 
 - `kind: "physical"`: ダメージの後に状態を付けます（例: `paralysis_needle`）。
-- `kind: "status"`: ダメージはなく、状態だけを敵1体に付けます（例: `sleep_powder`、`poison_powder`）。書けるキーは `id`・`display_name`・`description`・`kind`・`mp_cost`・`status_effect` です。`kind: "status"` はGodot版だけで効果があります。
+- `kind: "status"`: ダメージはなく、状態だけを敵1体に付けます（例: `sleep_powder`、`poison_powder`）。書けるキーは `id`・`display_name`・`description`・`kind`・`mp_cost`・`status_effect` です。Python版とGodot版の両方で効果があります。
+- `status_effect` の任意の項目: `duration` は状態が続くラウンド数です。ラウンドの終わりに1ずつ減り、0になると解けます。省くと、治すか戦闘が終わるまで続きます。`accuracy_multiplier` は0〜1の数で、かかっている間の攻撃の命中率です（例: `sand_attack` の暗闇は3ラウンド、0.75）。
 
-付く確率は `chance` に対象の `status_resistances` の倍率を掛けた値です。上限は1.0です。対象がすでに同じ状態にかかっている時は、付きません。`id` が `poison`・`paralysis`・`sleep`・`bleeding` の時の効果は[GDScript状態異常設計](GDScript状態異常設計.md)を参照してください。
+付く確率は `chance` に対象の `status_resistances` の倍率を掛けた値です。上限は1.0です。対象がすでに同じ状態にかかっている時は、付きません。`id` が `poison`・`paralysis`・`sleep`・`bleeding`・`blind` の時の効果は[GDScript状態異常設計](GDScript状態異常設計.md)を参照してください。
 
 ## Equipment
 

@@ -16,6 +16,58 @@
 
 ```
 
+# 172. 特技「すなかけ」と状態「暗闇」を追加する
+    すなかけ（MP3、75%）で敵1体を3ラウンドの暗闇にし、攻撃の命中率を0.75倍にした。Python版とGodot版の両方で効く
+    外れてもMPを払い、ダメージと追加効果は起こさない。命中判定はSessionに1か所だけ置き、戦闘の画面と勝率分析で同じ規則を使う
+    乱数は暗闇の時だけ引くため、状態のない戦闘の結果は変わらない。まだどの種族も覚えない
+    変更したファイル
+        data/skills/skills.json
+        src/kadoka_quest/core/battle.py
+        src/kadoka_quest/core/status_effects.py
+        gdscript/engine/battle_session.gd
+        gdscript/engine/battle_status_state.gd
+        gdscript/engine/combatant_status_state.gd
+        gdscript/engine/status_effect_contract.gd
+        gdscript/engine/normal_attack_action.gd
+        gdscript/engine/physical_skill_action.gd
+        gdscript/engine/magic_skill_action.gd
+        gdscript/engine/breath_skill_action.gd
+        gdscript/engine/status_physical_skill_action.gd
+        gdscript/engine/status_magic_skill_action.gd
+        gdscript/application/battle_session_application.gd
+        gdscript/application/battle_scene_application.gd
+        gdscript/application/balance_analysis.gd
+        docs/FORMATS.md
+        docs/GDScript状態異常設計.md
+    追加したファイル
+        gdscript/tests/run_sand_attack_probe.gd
+        tests/test_gdscript_sand_attack.py
+        tests/test_skill_sand_attack.py
+
+# 171. Godot版のブロック・地形エディタを追加する
+    data/blocksの一覧、作成、編集、検証、保存ができる開発者用の画面を追加した
+    保存先は今のIDから決め、既存IDとの衝突は拒否する。IDを変えた時は元のファイルを残して知らせる
+    色は#RRGGBBへそろえて保存し、型が壊れたJSONを選んでも誤りを表示して直せるようにした。実ウィンドウでの操作は未確認
+    変更したファイル
+        docs/FORMATS.md
+    追加したファイル
+        gdscript/developer/block_editor_model.gd
+        gdscript/developer/block_editor_view.gd
+        gdscript/scenes/block_editor.tscn
+        gdscript/tests/run_block_editor_probe.gd
+        tests/test_gdscript_block_editor.py
+
+# 170. 戦闘用消耗品7種のデータと契約を追加する
+    能力を上げる粉4種、じゃまの粉、けむり玉、におい玉の定義と、使用の可否・重ね掛け・消費を決める契約を追加した
+    異常な数値と、効果が消える重ね掛け規則の組合せは読込時に拒否する。戦闘画面からはまだ使えない
+    変更したファイル
+        docs/FORMATS.md
+    追加したファイル
+        data/items/battle_consumables.json
+        gdscript/engine/battle_consumable_contract.gd
+        gdscript/tests/run_battle_consumable_probe.gd
+        tests/test_gdscript_battle_consumables.py
+
 # 169. PyPI公開用ビルドでPythonのCAバンドルを照合する
     PyPI公開用ビルドはpipとcertifiの公式wheelをハッシュで固定し、buildとTwineの導入前後に版と実CAバンドルを照合します。
     変更したファイル
