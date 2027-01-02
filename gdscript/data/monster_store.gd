@@ -7,6 +7,7 @@ extends RefCounted
 
 const Documents = preload("res://data/json_documents.gd")
 const Contract = preload("res://engine/monster_record_contract.gd")
+const EditContract = preload("res://engine/ai_edit_contract.gd")
 var root: String
 
 
@@ -154,6 +155,92 @@ func save_equipment(id: String, expected_digest: String, equipment_id: Variant) 
 		return {"ok": false, "error": "changed", "message": "個体が外部で変更されたため書き込みません"}
 	var updated: Dictionary = _restore_integers(value)
 	updated["equipment_id"] = equipment_id
+	return Documents.write_atomic(root.path_join(id).path_join("monster.json"), updated)
+
+
+# {
+#   責務: [read_ai: 既存の個体のai.jsonを、ダイジェストつきで読み取ります]
+#   処理: [
+#     1: 不正なID・リンクは拒否し、個体フォルダが無ければnot_foundを返します
+#     2: 読んだ内容がAIの文書として保存できる形かを検査します
+#   ]
+#   引数: [id: 個体ID（String）]
+#   戻り値: [result: 成功時はok・value・digest、失敗時はok・error・message（Dictionary）]
+# }
+func read_ai(id: String) -> Dictionary:
+	if not Contract.safe_id(id):
+		return {"ok": false, "error": "invalid_id", "message": "不正な個体IDです"}
+	var folder := root.path_join(id)
+	if not DirAccess.dir_exists_absolute(folder):
+		return {"ok": false, "error": "not_found", "message": "個体がありません: " + id}
+	var directory := DirAccess.open(root)
+	var inside := DirAccess.open(folder)
+	if directory == null or inside == null or directory.is_link(id) or inside.is_link("ai.json"):
+		return {"ok": false, "error": "unsafe", "message": "個体フォルダを安全に読込できません: " + id}
+	var read := Documents.read_object(folder.path_join("ai.json"))
+	if not read["ok"]:
+		return {"ok": false, "error": "read_failed", "message": "ai.jsonを読込できません: " + id}
+	var valid := Contract.validate_ai(read["value"])
+	if not valid["ok"]:
+		return {"ok": false, "error": "invalid_record", "message": valid["message"]}
+	return read
+
+
+# {
+#   責務: [save_ai: 既存の個体のai.jsonを、原子的に書き込みます。monster.jsonには触れません]
+#   処理: [
+#     1: 今の内容を読み直し、書く値と同じ内容なら書かずに成功とします
+#     2: 読んだ時のダイジェストと違えば、外部の変更として書きません
+#     3: 整数をintへ戻した文書を、一時ファイルから置き換えて書きます
+#   ]
+#   引数: [
+#     id: 個体ID（String）
+#     expected_digest: 書く値を決めた時に読んだダイジェスト（String）
+#     ai: 書いた後のAIの文書（Dictionary）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_ai(id: String, expected_digest: String, ai: Dictionary) -> Dictionary:
+	var valid := Contract.validate_ai(ai)
+	if not valid["ok"]:
+		return {"ok": false, "error": "invalid_record", "message": valid["message"]}
+	var current := read_ai(id)
+	if not current["ok"]:
+		return current
+	if EditContract.same_value(current["value"], ai):
+		return {"ok": true}
+	if current["digest"] != expected_digest:
+		return {"ok": false, "error": "changed", "message": "個体のAIが外部で変更されたため書き込みません"}
+	return Documents.write_atomic(root.path_join(id).path_join("ai.json"), _restore_integers(ai))
+
+
+# {
+#   責務: [save_name: 既存の個体の名前だけを、monster.jsonへ原子的に書き込みます]
+#   処理: [
+#     1: 今の内容を読み直し、書く名前と同じなら書かずに成功とします
+#     2: 読んだ時のダイジェストと違えば、外部の変更として書きません
+#     3: 他の項目を保持して整数をintへ戻し、nameだけを置き換えて書きます。ai.jsonには触れません
+#   ]
+#   引数: [
+#     id: 個体ID（String）
+#     expected_digest: 書く名前を決めた時に読んだダイジェスト（String）
+#     name: 書いた後の名前で、空でないことを確かめたもの（String）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_name(id: String, expected_digest: String, name: String) -> Dictionary:
+	if name.is_empty():
+		return {"ok": false, "error": "invalid_name", "message": "名前を入力してください。"}
+	var current := read_monster(id)
+	if not current["ok"]:
+		return current
+	var value: Dictionary = current["value"]
+	if value.get("name") == name:
+		return {"ok": true}
+	if current["digest"] != expected_digest:
+		return {"ok": false, "error": "changed", "message": "個体が外部で変更されたため書き込みません"}
+	var updated: Dictionary = _restore_integers(value)
+	updated["name"] = name
 	return Documents.write_atomic(root.path_join(id).path_join("monster.json"), updated)
 
 

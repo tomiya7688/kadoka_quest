@@ -242,6 +242,7 @@ class StatusPhysicalTests(unittest.TestCase):
                 ("poison_beam", "poison"),
                 ("scratch", "bleeding"),
                 ("release_toxin", "poison"),
+                ("root_bind", "bind"),
             },
         )
         canonical_cases = [{"operation": "prepare", "document": canonical, "skill_id": identifier}
