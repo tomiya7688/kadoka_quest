@@ -16,6 +16,33 @@
 
 ```
 
+# 174. フィールド用消耗品6種の定義と契約を追加する
+    帰り石・明かり石・探しものベル・虫よけ草・呼び寄せ草・野営セットのデータと、GDScriptの純粋な契約を追加した（Issue #317）
+    帰還先が無い時は使用を拒否し、所持数を減らさない。壊れた保存値は、その効果だけを取り除く
+    明かりは歩数と秒の先に尽きた方で切れる。探索画面からの呼出しはまだ無い
+    変更したファイル
+        docs/FORMATS.md
+        docs/ver.md
+    追加したファイル
+        data/items/field_consumables.json
+        gdscript/engine/field_consumable_contract.gd
+        gdscript/tests/run_field_consumable_probe.gd
+        tests/test_gdscript_field_consumables.py
+
+# 173. 戦闘の個別命令と命令従属度を追加する
+    味方ごとに特技と対象を命令でき、従属度（既定0.75）で受諾か自律行動かを決める。主人公は必ず従う（Issue #216）
+    Python版の戦闘とGDScriptの契約を追加した。戦闘画面からの入力はまだ無い
+    変更したファイル
+        docs/FORMATS.md
+        gdscript/engine/monster_record_contract.gd
+        src/kadoka_quest/core/ai.py
+        src/kadoka_quest/core/battle.py
+    追加したファイル
+        gdscript/engine/command_obedience_contract.gd
+        gdscript/tests/run_command_obedience_probe.gd
+        tests/test_battle_individual_commands.py
+        tests/test_gdscript_command_obedience.py
+
 # 172. 特技「すなかけ」と状態「暗闇」を追加する
     すなかけ（MP3、75%）で敵1体を3ラウンドの暗闇にし、攻撃の命中率を0.75倍にした。Python版とGodot版の両方で効く
     外れてもMPを払い、ダメージと追加効果は起こさない。命中判定はSessionに1か所だけ置き、戦闘の画面と勝率分析で同じ規則を使う

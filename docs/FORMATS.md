@@ -478,6 +478,71 @@ ai.json
 {"schema_version": 1, "items": {"disrupt_powder": {"name": "じゃまの粉", "category": "stat_debuff", "usage_scope": "battle_only", "target": "enemy_single", "stat": "defense", "multiplier": 0.85, "duration": 3, "stack_rule": "min_multiplier_and_extend", "boss_blocked": false, "description": "敵1体の防御力を3ターンのあいだ0.85倍に下げる。"}}}
 ```
 
+## GDScript版のフィールド用消耗品（data/items/field_consumables.json）
+
+`data/items/field_consumables.json` は、探索中に使う消耗品6種（帰り石・明かり石・探しものベル・虫よけ草・呼び寄せ草・野営セット）の定義を置くJSONオブジェクトです。読込と検査は `gdscript/engine/field_consumable_contract.gd` の `parse_catalog` が行い、`CATALOG_PATH` がこのファイルの位置を表します。この契約は純粋なデータ変換だけで、所持数の保存やファイルの読込、描画は行いません。
+
+- `schema_version` は1で書きます。整数の1とJSON由来の1.0だけを受け付けます。欠落・2・0・真偽値・文字列・NANなどは、1件も読まずに文書全体を失敗にします（`items` は空で、警告は `schema_version` を含む1件です）。
+- `items` は辞書で、キーが消耗品IDです。IDが空文字・非文字列の行は警告を残して読み飛ばします。定義が辞書でない行や、下の検査に外れた行も同様に除外します。
+- 文書の `items` が辞書でない時は、読込全体が失敗します。6種すべてが揃っているかは `parse_catalog` では検査しません（プローブが `REQUIRED_ITEM_IDS` で確認します）。
+
+共通の項目は次のとおりです。
+
+| 項目 | 既定値 | 許される値・検査 |
+|---|---|---|
+| `effect_type` | なし（必須） | `return_to_safe_point` / `light_boost` / `find_nearest_target` / `repel_enemies` / `lure_enemies` / `party_camp_heal` のいずれか |
+| `name` | ID | 文字列へ変換して使います（検査なし） |
+| `category` | `field_consumable` | 文字列へ変換して使います（検査なし） |
+| `field_only` | true | 真偽値だけ。値があってboolでないと定義を拒否します |
+| `consumes` | true | 真偽値だけ。値があってboolでないと定義を拒否します |
+| `price` | 0 | 数値なら0以上の整数に丸めます。数値でなければ0です |
+| `description` | 空文字 | 文字列へ変換します（検査なし） |
+
+効果種別ごとの項目は次のとおりです。「正の数」は0より大きい有限数、「正の整数」は0より大きい整数（整数値の小数も可）です。
+
+- `return_to_safe_point`（帰り石）: `escape_blocked_forbidden` は真偽値（既定値 true）。
+- `light_boost`（明かり石）: `vision_multiplier` は正の数（既定値 1.5）。`duration_steps` は正の整数（既定値0なので、書かないと拒否されます）。`duration_seconds` は0以上の有限数（既定値 0.0。0.0は時間の制限なしを表します）。
+- `find_nearest_target`（探しものベル）: `target_types` は空でない文字列の配列（既定値 `["chest", "gather_point"]`）。中に有効な文字列が1つも無いと拒否します。`max_radius` は正の数（既定値 20.0）。
+- `repel_enemies`（虫よけ草）: `chase_range_multiplier`・`encounter_rate_multiplier` は正の数（既定値 1.0）。`duration_steps` は正の整数（既定値0なので、書かないと拒否されます）。
+- `lure_enemies`（呼び寄せ草）: 虫よけ草と同じ項目に加え、`guarantees_rare` は真偽値（既定値 false）。レア敵の出現は保証しません。
+- `party_camp_heal`（野営セット）: `hp_rate`・`mp_rate` は0.0〜1.0（既定値 1.0）。`revive_rate` は0.0〜1.0（既定値 0.0）。範囲外・非数値の回復率は定義ごと拒否します。`safe_zone_only` は真偽値（既定値 true）。
+
+使用の拒否は `can_use` と `use_item` が `error` で返します。拒否された時は所持数と有効効果が変わらず、`inventory`・`active_effects` は元の値の複製になります。`effect` は空辞書です。
+
+- `unknown_item`: IDが空、またはカタログに無い（警告で除外された定義も含む）。
+- `insufficient_item`: 所持数が1以上ない。
+- `not_usable_in_battle`: `field_only` が真で、戦闘中（`in_battle`）。
+- `escape_blocked`: 帰り石で、`escape_blocked_forbidden` が真、かつ `escape_blocked` が真。帰還先の判定より先に行います。
+- `no_return_destination`: 帰り石で、有効な登録済み教会も有効な安全拠点も無い。架空の拠点は作りません。
+- `not_safe_zone`: 野営セットで、`safe_zone_only` が真、かつ `safe_zone` が偽。
+
+帰還先は次の順に決めます。有効な行き先は「`map_id` が空でない文字列、`x` と `y` が有限の数値」の辞書です。`context` の `registered_church` が有効ならそれ、無効なら `safe_hub` が有効ならそれ、どちらも無ければ拒否します。返す行き先は `map_id`・`x`・`y`（小数）だけの複製です。
+
+セーブには `field_consumable_effects` の下に、効果ごとに次の形で入れます。
+
+- `light`（明かり）: `vision_multiplier` は正の数、`remaining_steps` は正の整数、`remaining_seconds` は0以上の有限数です。`remaining_seconds` が欠けた時は 0.0（時間の制限なし）になります。
+- `repel`（虫よけ）: `chase_range_multiplier`・`encounter_rate_multiplier` は正の数、`remaining_steps` は正の整数です。
+- `lure`（呼び寄せ）: `repel` と同じ項目に加え、`guarantees_rare` は真偽値です。欠けた時は false になります。
+
+壊れた値の扱いは次のとおりです。
+
+- 型・有限性・範囲に外れた効果は、その効果だけ取り除きます。他の効果は残します。欠けた倍率・歩数も既定値で補わず、その効果を取り除きます。
+- `repel` と `lure` が両方ある時は `repel` だけを残します（`get_enemy_ai_modifiers` の優先順と同じです）。`repel` が無効な時は `lure` を残します。
+- 辞書でない保存値は空辞書になります。
+- `get_vision_multiplier` と `get_enemy_ai_modifiers` は、生の辞書を渡されても同じ検査を通した値だけを読みます。壊れた値では視界倍率 1.0、敵AI補正は `source` が `none` になります。
+
+効果の時間は、歩数と秒の2種類です。
+
+- `advance_steps(active_effects, steps)` は、残り歩数を減らし、0以下になった効果を取り除きます。
+- `advance_seconds(active_effects, seconds)` は、残り秒数が0より大きい効果だけを減らし、0以下になった効果を取り除きます。`seconds` が有限の正数でない時（NAN・無限大・0・負数）は何も変えません。
+- 明かりは歩数と秒のうち先に尽きた方で切れます。両方の減算を呼び出し側が行うことで、その規則になります。
+
+現時点では、戦闘や探索の画面からはまだ呼ばれていません（リポジトリ内で呼び出しているのは契約本体とプローブだけです）。呼び出し側ができた時に、この節の使い方を更新してください。
+
+```json
+{"schema_version": 1, "items": {"light_stone": {"name": "明かり石", "category": "field_consumable", "effect_type": "light_boost", "field_only": true, "consumes": true, "vision_multiplier": 2.0, "duration_steps": 60, "duration_seconds": 120.0, "price": 40, "description": "暗所での視界を一時的に広げる。"}}}
+```
+
 ## 頼みごと（マップのイベント `request`）
 
 Godot版が、道具を渡すと報酬を1回だけもらえるイベントとして扱います。Python版はこの種類を扱いません。
