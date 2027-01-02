@@ -8,6 +8,7 @@
 #     movements: movements（Array）
 #     dialogue_states: 会話・states（Array）
 #     movement_duration_ms: 移動・継続時間・ミリ秒（int）
+#     keys: npcs と同じ順番の、消滅を記録するキー（Array）
 #   ]
 # }
 extends RefCounted
@@ -23,6 +24,7 @@ var npcs: Array = []
 var warnings: Array = []
 var movements: Array = []
 var dialogue_states: Array = []
+var keys: Array = []
 var movement_duration_ms: int
 
 
@@ -59,6 +61,7 @@ func reset(world: Dictionary, blocks: Dictionary, despawned: Array, player: Arra
 	npcs.clear()
 	movements.clear()
 	dialogue_states.clear()
+	keys.clear()
 	warnings.clear()
 	for source: Dictionary in world.get("fixed_mobs", []):
 		var key := "%s:%s" % [world.get("id", ""), source.get("id", "")]
@@ -82,6 +85,7 @@ func reset(world: Dictionary, blocks: Dictionary, despawned: Array, player: Arra
 		npc["move_count"] = 0
 		npc["next_move_tick"] = now + maxi(100, int(npc["move_interval_ms"]))
 		npcs.append(npc)
+		keys.append(key)
 		dialogue_states.append(Dialogue.create(source))
 		movements.append({"start": Vector2(npc["x"], npc["y"]),
 			"target": Vector2(npc["x"], npc["y"]), "time": now})
@@ -104,13 +108,18 @@ func find_at(x: int, y: int) -> Dictionary:
 
 
 # {
-#   責務: [talk: fixed・モブ・controllerのtalkを求める]
-#   処理: [1: fixed・モブ・controllerのtalkを求める]
+#   責務: [talk: 正面の固定モブに話しかけた結果を、会話または戦闘の要求として返します]
+#   処理: [
+#     1: 対象が一覧にいなければ会話の失敗を返します
+#     2: 向きを反転し、interactionがbattleなら会話も乱数も消費せず、種族とレベルを持つ戦闘の要求を返します
+#     3: talk以外の未対応の操作は、これまでどおり未移植の理由を返します
+#     4: talkなら会話のカードを1枚引き、消滅の設定があるかを添えます
+#   ]
 #   引数: [
 #     npc: npc（Dictionary）
 #     player_direction: 主人公・direction（String）
 #   ]
-#   戻り値: [result: fixed・モブ・controllerのtalkを求めるための結果（Dictionary）]
+#   戻り値: [result: dialogue・npc_battle・dialogue_errorのいずれか（Dictionary）]
 # }
 func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	var index := npcs.find(npc)
@@ -120,6 +129,16 @@ func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	npc["direction"] = OPPOSITE.get(player_direction, "front")
 	var result := {"kind": "dialogue", "npc_id": npc["id"], "name": npc["name"]}
 	var interaction := str(npc.get("interaction", "talk"))
+	if interaction == "battle":
+		# Python版のnpc_battleと同じく、名前は「名前『……』」で表示し、レベルは1〜100に収めます。
+		var level := clampi(int(npc.get("level", 1)), 1, 100)
+		return {
+			"kind": "npc_battle",
+			"npc_id": npc["id"],
+			"name": npc["name"],
+			"species_id": str(npc.get("species_id", "")),
+			"level": level,
+		}
 	if interaction != "talk":
 		result.merge({"kind": "dialogue_error", "error": "unported_interaction",
 			"message": "[未移植: %s] この固定モブの操作はまだ接続されていません。" % interaction}, true)
@@ -131,6 +150,36 @@ func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 	else:
 		result["unported_despawn"] = bool(npc.get("despawn_after_interaction", npc.get("despawn_after_talk", false)))
 	return result
+
+
+# {
+#   責務: [despawn: 指定した固定モブをマップから取り除き、消滅を記録するキーを返します]
+#   処理: [
+#     1: 同じ辞書の個体を一覧から探し、見つからなければ何も変えずに失敗を返します
+#     2: 個体・会話の状態・移動の記録から同じ位置の項目を除きます
+#     3: 消滅を記録するキーと、入り直しても消えたままかを返します。元のidが無い個体は、キーが「地図ID:」で終わり同じキーの他の個体まで巻き込むため、入り直しても消えたままにはせず記録しません（persistentは偽）
+#   ]
+#   引数: [npc: 取り除く固定モブの辞書。find_at や npcs の要素を渡します（Dictionary）]
+#   戻り値: [result: 成功時はok・id・key・persistent、見つからない時はok・error・message（Dictionary）]
+# }
+func despawn(npc: Dictionary) -> Dictionary:
+	# 同じ内容の別個体と取り違えないよう、参照が同じ要素を探します。
+	var index := -1
+	for candidate in npcs.size():
+		if is_same(npcs[candidate], npc):
+			index = candidate
+			break
+	if index < 0:
+		return {"ok": false, "error": "not_present", "message": "対象の固定モブがいません。"}
+	var key := str(keys[index])
+	# 元のidが無い固定モブのキーは「地図ID:」で終わります。これを記録すると同じ地図のid無しの個体が全部消えるため、記録しません。
+	# その場では消えますが、入り直すと戻ります（設計の「idの無い固定モブは記録せず、入り直すと戻ります」）。
+	var persistent := not bool(npc.get("respawn_on_map_enter", true)) and not key.ends_with(":")
+	npcs.remove_at(index)
+	dialogue_states.remove_at(index)
+	movements.remove_at(index)
+	keys.remove_at(index)
+	return {"ok": true, "id": str(npc["id"]), "key": key, "persistent": persistent}
 
 
 # {

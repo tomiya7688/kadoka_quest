@@ -108,7 +108,10 @@ func _relocate(loaded: Dictionary, world: Dictionary, refusal: Dictionary) -> Di
 
 # {
 #   責務: [save_position: 座標を保存する。栽培区画がある場合は1回の保存でまとめて反映する]
-#   処理: [1: 座標を反映し、栽培区画がある場合のみ同一状態へ含めて1回で保存する]
+#   処理: [
+#     1: 座標を反映し、栽培区画がある場合のみ同一状態へ含める
+#     2: セッションが持つ消滅した固定モブのキーを重複なく足し、1回で保存する（一覧が空なら記録の形は変えない）
+#   ]
 #   引数: [
 #     session: セッション（RefCounted）
 #     farming_plots: 栽培区画状態（省略時は既存値を保持または未付与、Dictionary）
@@ -123,6 +126,11 @@ func save_position(session: RefCounted, farming_plots: Variant = null) -> Dictio
 	var snapshot := Contract.capture(base, session.world["id"], session.x, session.y, session.direction)
 	if farming_plots is Dictionary and (not farming_plots.is_empty() or snapshot.has(Contract.FARMING_KEY)):
 		snapshot = Contract.apply_farming_plots(snapshot, farming_plots)
+	# 消滅の書込みに失敗した分やセーブ前に消えた分を、手動保存で一緒に書きます。一覧を持たない代わりのsessionは空扱いです。
+	var despawned: Variant = session.get("despawned_fixed_mobs")
+	if despawned is Array:
+		for key: Variant in despawned:
+			snapshot = Contract.apply_despawned(snapshot, str(key))
 	var valid := Contract.validate_location(snapshot, session.world, blocks, session.visible_characters)
 	if not valid["ok"]:
 		return valid
@@ -165,6 +173,29 @@ func save_farming_plots(plots: Dictionary) -> Dictionary:
 	if not loaded["ok"]:
 		return loaded
 	var state := Contract.apply_farming_plots(loaded["value"], plots)
+	return store.save_profile(profile_name, state, loaded["digest"], {})
+
+
+# {
+#   責務: [save_despawned: 消滅した固定モブのキーを、既存のセーブ保存経路（digest照合・原子的書込み）で保存します]
+#   処理: [
+#     1: 現在のセーブを読み込み、セーブが無い場合は保存せずnot_foundで拒否します
+#     2: 消滅したキーだけを一覧へ足し、他の項目を保持した状態を、読込時のdigestつきで保存します
+#     3: すでに同じキーがあれば、セーブを書き換えずに成功を返します
+#   ]
+#   引数: [key: 消滅した固定モブのキー（地図ID:モブID）（String）]
+#   戻り値: [result: 保存結果または理由付き拒否（Dictionary）]
+# }
+func save_despawned(key: String) -> Dictionary:
+	var loaded := load_position()
+	if not loaded["ok"]:
+		return loaded
+	if key.is_empty():
+		return {"ok": true}
+	var existing: Variant = loaded["value"].get(Contract.DESPAWNED_KEY, [])
+	if existing is Array and existing.has(key):
+		return {"ok": true}
+	var state := Contract.apply_despawned(loaded["value"], key)
 	return store.save_profile(profile_name, state, loaded["digest"], {})
 
 
@@ -214,6 +245,53 @@ func save_monster_equipment(id: String, digest: String, equipment_id: Variant) -
 	if not profile["ok"]:
 		return profile
 	return MonsterStore.new(profile["path"]).save_equipment(id, digest, equipment_id)
+
+
+# {
+#   責務: [save_monster_name: このプロファイルの個体の名前だけを保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeの名前の書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く名前を決めた時に読んだダイジェスト（String）
+#     name: 書いた後の名前（String）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_monster_name(id: String, digest: String, name: String) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_name(id, digest, name)
+
+
+# {
+#   責務: [read_monster_ai: このプロファイルの個体のai.jsonを、ダイジェストつきで読み取ります]
+#   処理: [1: プロファイルの場所を解決し、monster_storeのAI読取へ委譲します]
+#   引数: [id: 個体ID（String）]
+#   戻り値: [result: 成功時はok・value・digest、失敗時はok・error・message（Dictionary）]
+# }
+func read_monster_ai(id: String) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).read_ai(id)
+
+
+# {
+#   責務: [save_monster_ai: このプロファイルの個体のAIの文書を保存します]
+#   処理: [1: プロファイルの場所を解決し、monster_storeのAI書込みへ委譲します]
+#   引数: [
+#     id: 個体ID（String）
+#     digest: 書く値を決めた時に読んだダイジェスト（String）
+#     ai: 書いた後のAIの文書（Dictionary）
+#   ]
+#   戻り値: [result: 成功時はok、失敗時はok・error・message（Dictionary）]
+# }
+func save_monster_ai(id: String, digest: String, ai: Dictionary) -> Dictionary:
+	var profile: Dictionary = store.resolve_profile(profile_name)
+	if not profile["ok"]:
+		return profile
+	return MonsterStore.new(profile["path"]).save_ai(id, digest, ai)
 
 
 # {

@@ -67,6 +67,9 @@ const ShopView = preload("res://ui/shop_view.gd")
 const ShopContract = preload("res://engine/shop_contract.gd")
 const ItemNameRepository = preload("res://data/item_name_repository.gd")
 const EquipmentService = preload("res://application/equipment_service.gd")
+const AiEdit = preload("res://application/ai_edit.gd")
+const NameEdit = preload("res://application/name_edit.gd")
+const FixedMobDespawn = preload("res://application/fixed_mob_despawn.gd")
 const PartyView = preload("res://ui/party_view.gd")
 const PartyEditor = preload("res://application/party_editor.gd")
 const PresetService = preload("res://application/party_presets.gd")
@@ -144,6 +147,8 @@ var battle_scene: Control
 var _resource_save_error := ""
 var _pending_resources := PendingResources.new()
 var _victory: VictoryProgress
+# 固定モブとの戦闘中のときだけ、その個体IDを持ちます。勝利後に消滅させる判定に使います。
+var _battle_fixed_mob_id := ""
 var marker_textures: Dictionary = {}
 var field_markers: Array = []
 var object_definitions: Dictionary = {}
@@ -238,6 +243,11 @@ func _create_ui() -> void:
 	roster_view.close_requested.connect(roster_view.hide)
 	roster_view.equipment_requested.connect(open_equipment)
 	roster_view.equipment_chosen.connect(change_equipment)
+	roster_view.ai_requested.connect(open_ai_edit)
+	roster_view.ai_tactic_chosen.connect(change_ai_tactic)
+	roster_view.ai_reset_chosen.connect(reset_monster_ai)
+	roster_view.rename_requested.connect(open_rename)
+	roster_view.rename_chosen.connect(change_monster_name)
 	inventory_view = InventoryView.new()
 	add_child(inventory_view)
 	PixelTheme.place_modal(inventory_view)
@@ -277,6 +287,7 @@ func _create_ui() -> void:
 	PixelTheme.place_modal(preset_view)
 	preset_view.hide()
 	preset_view.save_requested.connect(save_party_preset)
+	preset_view.update_requested.connect(update_party_preset)
 	preset_view.load_requested.connect(load_party_preset)
 	preset_view.refresh_requested.connect(refresh_party_presets)
 	preset_view.back_requested.connect(close_party_presets)
@@ -694,6 +705,13 @@ func _input(event: InputEvent) -> void:
 				return  # Native ItemList/Button/Tab keyboard handling.
 		get_viewport().set_input_as_handled()
 		return
+	# 名前の入力中は文字を入力欄へ渡し、Escだけを1段戻す操作にします。
+	if roster_view.visible and roster_view.rename_open():
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo:
+				roster_view.close_detail()
+			get_viewport().set_input_as_handled()
+		return
 	# 仲間一覧を開くキーは利用者の割当で決めます。一覧の中のF6は、閉じるキーとして今のまま残します。
 	# 選択肢の表示中は、台帳を開く・閉じる操作を背面へ渡しません。
 	var roster_toggle := false
@@ -792,6 +810,111 @@ func change_equipment(monster_id: String, equipment_id: String, digest: String) 
 	)
 	if not result["ok"]:
 		roster_view.equipment_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [open_ai_edit: 表示中の仲間のAIの設定を読み、AIの子ページを開きます。開けない時は理由をステータスへ出します]
+#   処理: [1: 保存先を確かめ、AIの設定を作って子ページへ渡します]
+#   引数: [monster_id: 個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func open_ai_edit(monster_id: String) -> void:
+	if persistence == null:
+		roster_view.status_view.show_note(AiEdit.NO_SAVE_REASON)
+		return
+	var options: Dictionary = AiEdit.new(persistence).options(monster_id)
+	if not options["ok"]:
+		roster_view.status_view.show_note(str(options["message"]))
+		return
+	roster_view.show_ai(options)
+
+
+# {
+#   責務: [change_ai_tactic: 表示中の仲間の行動指針を次の指針へ切り替え、表示を読み直します]
+#   処理: [
+#     1: 切り替えを保存します。失敗ならAIの子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     digest: 設定を読んだ時のAIのダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func change_ai_tactic(monster_id: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = AiEdit.new(persistence).cycle_tactic(monster_id, digest)
+	if not result["ok"]:
+		roster_view.ai_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [reset_monster_ai: 表示中の仲間のAIを初期状態へ戻し、表示を読み直します]
+#   処理: [
+#     1: 初期化を保存します。失敗ならAIの子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     digest: 設定を読んだ時のAIのダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func reset_monster_ai(monster_id: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = AiEdit.new(persistence).reset_ai(monster_id, digest)
+	if not result["ok"]:
+		roster_view.ai_view.result_note.text = str(result["message"])
+		return
+	_refresh_owned_snapshot()
+	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
+
+
+# {
+#   責務: [open_rename: 表示中の仲間の名前を読み、名前の子ページを開きます。開けない時は理由をステータスへ出します]
+#   処理: [1: 保存先を確かめ、名前の設定を作って子ページへ渡します]
+#   引数: [monster_id: 個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func open_rename(monster_id: String) -> void:
+	if persistence == null:
+		roster_view.status_view.show_note(NameEdit.NO_SAVE_REASON)
+		return
+	var options: Dictionary = NameEdit.new(persistence).options(monster_id)
+	if not options["ok"]:
+		roster_view.status_view.show_note(str(options["message"]))
+		return
+	roster_view.show_rename(options)
+
+
+# {
+#   責務: [change_monster_name: 表示中の仲間の名前を保存し、表示を読み直します]
+#   処理: [
+#     1: 入力された名前を検査して保存します。失敗なら名前の子ページへ理由を出します
+#     2: 成功なら所有一覧を読み直し、同じ仲間のステータスへ戻ります
+#   ]
+#   引数: [
+#     monster_id: 個体ID（String）
+#     text: 入力された名前（String）
+#     digest: 名前を読んだ時の個体のダイジェスト（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func change_monster_name(monster_id: String, text: String, digest: String) -> void:
+	if persistence == null:
+		return
+	var result: Dictionary = NameEdit.new(persistence).rename(monster_id, digest, text)
+	if not result["ok"]:
+		roster_view.rename_view.note.text = str(result["message"])
+		roster_view.rename_view.input.grab_focus.call_deferred()
 		return
 	_refresh_owned_snapshot()
 	roster_view.reload_detail(owned_snapshot, monster_id, str(result["message"]))
@@ -1257,6 +1380,26 @@ func save_party_preset(name: String) -> void:
 
 
 # {
+#   責務: [update_party_preset: 選択中のプリセットへ、現在の編成下書きを上書きする要求をサービスへ渡します]
+#   処理: [
+#     1: 上書き保存をサービスへ渡します。失敗ならプリセット画面へ理由を出します
+#     2: 成功なら一覧を読み直し、同じプリセットを選んだまま上書きの結果を表示します
+#   ]
+#   引数: [
+#     filename: 上書きするプリセットの保存ファイル名（String）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func update_party_preset(filename: String) -> void:
+	var result: Dictionary = presets.update_existing(filename, party_editor.member_ids())
+	if not result["ok"]:
+		preset_view.message.text = "上書き保存失敗: " + str(result["message"])
+		return
+	preset_view.show_catalog(presets.read_catalog(), false, result["filename"])
+	preset_view.message.text = "上書き保存しました: " + str(result["filename"]) + "（現在パーティは未保存）"
+
+
+# {
 #   責務: [load_party_preset: 指定プリセットを編成下書きへ読み込む要求をサービスへ渡し、読込結果を編成画面に表示します。]
 #   処理: [1: 指定プリセットを編成下書きへ読み込む要求をサービスへ渡し、読込結果を編成画面に表示します。]
 #   引数: [
@@ -1337,11 +1480,33 @@ func _handle_interaction(result: Dictionary) -> void:
 			_record_talked(str(result.get("npc_id", "")))
 			status.text = "%s『%s』" % [result["name"], result["line"]]
 			if result.get("unported_despawn", false):
-				status.text += " [未移植: 会話後の消滅]"
+				_apply_despawn(str(result.get("npc_id", "")))
 			chrome.show_dialogue(str(result["name"]), str(result["line"]))
+		"npc_battle":
+			# 戦闘になる固定モブは、Python版と同じく名前と「……」だけを出してから戦闘を始めます。
+			status.text = "%s『……』" % result["name"]
+			_start_fixed_mob_battle(result)
 		"dialogue_error":
 			status.text = "%s: %s" % [result["name"], result["message"]]
 	_refresh_view()  # Publish the NPC's turned direction, not a renderer-side effect.
+
+
+# {
+#   責務: [_apply_despawn: 会話を終えた固定モブを取り除き、消滅を保存できなかった時だけ理由を状態表示へ足します]
+#   処理: [
+#     1: 固定モブの消滅をapplicationの入口へ渡します
+#     2: 取り除けなかった場合は何も表示を変えません
+#     3: 入り直しても消えたままの個体で保存に失敗した時だけ、理由を状態表示へ足します
+#   ]
+#   引数: [npc_id: 取り除く固定モブの個体ID（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _apply_despawn(npc_id: String) -> void:
+	var outcome: Dictionary = FixedMobDespawn.apply(session, persistence, npc_id)
+	if not outcome["ok"]:
+		return
+	if outcome["persistent"] and not outcome["saved"]:
+		status.text += " [消滅を保存できませんでした: " + str(outcome["message"]) + "]"
 
 
 # {
@@ -1377,7 +1542,7 @@ func _handle_event(event: Dictionary) -> void:
 			status.text = str(event.get("text", "店に入った。"))
 	elif event.get("type") == "open_manager":
 		open_owned_roster()
-		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。個体編集・AI変更は未移植です。"
+		status.text = "牧場台帳を開きました。Eで編成、編成のPでプリセット。「くわしく見る」から装備・AI・名前を変えられます。"
 	elif event.get("type") == "password_spring":
 		open_password_input()
 	elif event.get("type") == "church":
@@ -1850,20 +2015,69 @@ func _event_tile_id(event: Dictionary) -> String:
 #   戻り値: [result: 戦闘を始めた場合はtrue]
 # }
 func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
-	if battle_scene != null or session.world.is_empty() or password_session.active:
+	if _battle_blocked():
 		return false
-	if (
+	var spawns: Variant = session.world.get("spawns", [])
+	if not spawns is Array or spawns.is_empty():
+		return false
+	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
+	if not picked["ok"]:
+		return false
+	return _start_battle(picked["spawn"], level_roll, "")
+
+
+# {
+#   責務: [_start_fixed_mob_battle: 戦闘になる固定モブの要求から、その種族とレベルだけの敵で戦闘を始めます]
+#   処理: [
+#     1: npc_battleの種族とレベル（1〜100）を、下限と上限が同じ出現項目にします
+#     2: レベル抽選の乱数を1つ引き、固定モブの個体IDを付けて戦闘の共通処理へ渡します
+#   ]
+#   引数: [result: 固定モブのtalkが返したnpc_battleの結果（Dictionary）]
+#   戻り値: [result: 戦闘を始めた場合はtrue（bool）]
+# }
+func _start_fixed_mob_battle(result: Dictionary) -> bool:
+	var level := clampi(int(result.get("level", 1)), 1, 100)
+	var spawn := {"species_id": str(result.get("species_id", "")), "min_level": level, "max_level": level}
+	return _start_battle(spawn, minf(randf(), 0.99999999), str(result.get("npc_id", "")))
+
+
+# {
+#   責務: [_battle_blocked: 戦闘を始めてはいけない状態かを返します]
+#   処理: [1: 戦闘中・マップ未読込・暗号入力中・他のモーダル表示中のどれかなら真を返します]
+#   引数: []
+#   戻り値: [result: 戦闘を始められない場合はtrue（bool）]
+# }
+func _battle_blocked() -> bool:
+	if battle_scene != null or session.world.is_empty() or password_session.active:
+		return true
+	return (
 		roster_view.visible
 		or party_view.visible
 		or preset_view.visible
 		or skill_view.visible
 		or chrome.menu.visible
 		or chrome.choices_open()
-	):
-		return false
-	var spawns: Variant = session.world.get("spawns", [])
+	)
+
+
+# {
+#   責務: [_start_battle: 選んだ出現項目の敵一体と、保存済みパーティの先頭四体で戦闘を始めます]
+#   処理: [
+#     1: パーティが空なら始めず、未保存のHP・MPの更新があれば1回だけ書き直します
+#     2: 戦える仲間がいなければ「戦える仲間がいません。」を出して始めません
+#     3: 出現項目と地図の文脈から敵の個体レコードを作ります
+#     4: 固定モブとの戦闘なら、その個体IDを覚えておきます（勝利後の消滅の判定に使います）
+#   ]
+#   引数: [
+#     spawn: 敵の種族とレベル範囲を持つ出現項目（Dictionary）
+#     level_roll: レベルを選ぶ0以上1未満の乱数値（float）
+#     fixed_mob_id: 固定モブとの戦闘なら、その個体ID。野生なら空（String）
+#   ]
+#   戻り値: [result: 戦闘を始めた場合はtrue（bool）]
+# }
+func _start_battle(spawn: Dictionary, level_roll: float, fixed_mob_id: String) -> bool:
 	var allies: Array = _party_records()
-	if not spawns is Array or spawns.is_empty() or allies.is_empty():
+	if allies.is_empty():
 		return false
 	# 書けなくても、所有個体一覧には未保存の値が重なっているので戦闘の結果は変わりません。
 	if persistence != null:
@@ -1872,13 +2086,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	if not _has_standing_ally(allies):
 		status.text = "戦える仲間がいません。"
 		return false
-	var picked: Dictionary = WildEncounter.pick(spawns, pick_roll)
-	if not picked["ok"]:
-		return false
 	var context := str(session.world.get("encounter_context", "normal"))
-	var species: Dictionary = repository.load_species(str(picked["spawn"]["species_id"]))
+	var species: Dictionary = repository.load_species(str(spawn.get("species_id", "")))
 	var built: Dictionary = WildEncounter.build_enemy(
-		picked["spawn"], species, allies, context, level_roll, "wild_%d" % Time.get_ticks_usec()
+		spawn, species, allies, context, level_roll, "wild_%d" % Time.get_ticks_usec()
 	)
 	if not built["ok"]:
 		return false
@@ -1903,10 +2114,10 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 	battle_scene = load(BATTLE_SCENE).instantiate()
 	add_child(battle_scene)
 	# 敵の絵は、読込済みの種族定義から取り出します。敵の種族を画像一覧へ登録してから取得元を渡します。
-	images.species[str(picked["spawn"]["species_id"])] = species
+	images.species[str(spawn.get("species_id", ""))] = species
 	battle_scene.set_portrait_source(Callable(images, "portrait_texture"))
 	# 条件付き戦闘セリフの判定に使うため、参加する味方・敵の種族定義を戦闘画面へ渡します。
-	var battle_species: Dictionary = {str(species.get("id", picked["spawn"]["species_id"])): species}
+	var battle_species: Dictionary = {str(species.get("id", spawn.get("species_id", ""))): species}
 	for ally_entry: Dictionary in allies:
 		var ally_species_id := str(ally_entry.get("monster", {}).get("species_id", ""))
 		if not ally_species_id.is_empty() and not battle_species.has(ally_species_id):
@@ -1956,8 +2167,9 @@ func start_wild_battle(pick_roll: float, level_roll: float) -> bool:
 		status.text = previous_status
 		return false
 	# 戦闘が始まった時点で、野生の種族を図鑑の戦った記録にします。書くのはこの時と保存の成功時だけです。
-	monster_book_session.record(str(picked["spawn"]["species_id"]), MonsterBook.BATTLED)
+	monster_book_session.record(str(spawn.get("species_id", "")), MonsterBook.BATTLED)
 	monster_book_session.flush()
+	_battle_fixed_mob_id = fixed_mob_id
 	return true
 
 
@@ -2098,6 +2310,8 @@ func _flush_resources_after_battle() -> void:
 func _on_wild_battle_return_requested(winner: String) -> void:
 	var earned := ""
 	var failed := ""
+	# 戦闘シーンを閉じると消えるため、固定モブとの戦闘かどうかを先に控えます。
+	var fixed_mob_id := _battle_fixed_mob_id
 	if persistence != null and not _pending_resources.is_empty():
 		_flush_resources_after_battle()
 	if _victory != null:
@@ -2110,10 +2324,37 @@ func _on_wild_battle_return_requested(winner: String) -> void:
 		_return_after_defeat()
 	else:
 		status.text = "戦闘に勝利しました。" + earned
+		# 勝利した固定モブに消滅の設定があれば、Python版と同じくフィールドへ戻る時に取り除きます。
+		_despawn_after_victory(fixed_mob_id)
 	if not _resource_save_error.is_empty():
 		status.text += "（HP・MPの保存失敗: " + _resource_save_error + "）"
 	status.text += failed
 	_refresh_view()
+
+
+# {
+#   責務: [_despawn_after_victory: 勝利した固定モブに消滅の設定があれば、フィールドから取り除きます]
+#   処理: [
+#     1: 固定モブとの戦闘でなければ何もしません
+#     2: このマップの固定モブから同じ個体IDを探し、無ければ何もしません
+#     3: 消滅の設定がある個体だけ、会話後の消滅と同じ入口で取り除きます
+#   ]
+#   引数: [npc_id: 戦った固定モブの個体ID。野生との戦闘なら空（String）]
+#   戻り値: [result: なし（void）]
+# }
+func _despawn_after_victory(npc_id: String) -> void:
+	if npc_id.is_empty():
+		return
+	var npc: Dictionary = {}
+	for candidate: Dictionary in session.fixed_mobs.npcs:
+		if str(candidate.get("id", "")) == npc_id:
+			npc = candidate
+			break
+	if npc.is_empty():
+		return
+	if not bool(npc.get("despawn_after_interaction", npc.get("despawn_after_talk", false))):
+		return
+	_apply_despawn(npc_id)
 
 
 # {
@@ -2215,6 +2456,7 @@ func _on_wild_battle_halted(reason: String) -> void:
 # }
 func _close_battle_scene() -> void:
 	_victory = null
+	_battle_fixed_mob_id = ""
 	if battle_scene != null:
 		battle_scene.queue_free()
 		battle_scene = null

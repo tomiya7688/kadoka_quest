@@ -212,10 +212,13 @@ func _append_skill_dialogues(entry: Dictionary, result: Dictionary, before: Dict
 		for item: Dictionary in result.get("targets", []):
 			var hit_target: Dictionary = item.get("target", {})
 			var hit_numbers: Dictionary = item.get("numbers", {})
-			if hit_numbers.get("resistance_kind", "") == "absorb":
+			# 吸収した対象と外れた対象には、被弾の台詞を出しません。
+			if item.get("missed", false) or hit_numbers.get("resistance_kind", "") == "absorb":
 				continue
 			var hit_member := _member(before, str(hit_target.get("side", "")), str(hit_target.get("id", "")))
-			_append_battle_dialogue(hit_member, _take_hit_event(hit_member, int(hit_numbers.get("dealt", 0)), skill_id, element))
+			_append_battle_dialogue(
+				hit_member, _take_hit_event(hit_member, int(hit_numbers.get("dealt", 0)), skill_id, element)
+			)
 		return
 	if route in ["physical", "status_physical", "magic", "status_magic", "self_damage_magic", "drain_mp"]:
 		var target: Dictionary = result.get("target", {})
@@ -418,6 +421,8 @@ func _apply_end_turn_statuses() -> Dictionary:
 				for entry: Dictionary in applied.get("entries", []):
 					if entry["id"] == "poison":
 						log_lines.append("%sは毒で%dのダメージ。" % [_name_of(member), int(entry["dealt"])])
+				for expired_name: String in applied.get("expired_statuses", []):
+					log_lines.append("%sの%sが解けた。" % [_name_of(member), expired_name])
 				continue
 			# 状態を設定していない戦闘では、適用の対象になる状態が存在しません。
 			if applied.get("reason") == "status_not_configured":
@@ -632,10 +637,30 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 	var actor_name := _name_of(_member(before, actor["side"], actor["id"]))
 	if not result["executed"]:
 		log_lines.append("%sは行動できなかった。" % actor_name)
+	elif result.get("missed", false):
+		_append_missed_lines(actor_name, entry, result)
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, before, speeds)])
 		_append_skill_dialogues(entry, result, before)
+		_append_missed_lines(actor_name, entry, result)
 	_advance()
+
+
+# {
+#   責務: [_append_missed_lines: 外れた攻撃のログを、Python版と同じく外れた対象の数だけ足します]
+#   処理: [1: 対象一覧を持つ結果は外れた対象ごと、単体の結果は外れた場合に一回だけ足します]
+#   引数: [
+#     actor_name: 行動者の表示名（String）
+#     entry: 特技の項目（Dictionary）
+#     result: 実行に成功したSessionの結果（Dictionary）
+#   ]
+#   戻り値: [result: なし（void）]
+# }
+func _append_missed_lines(actor_name: String, entry: Dictionary, result: Dictionary) -> void:
+	# 単体の結果は対象一覧を持たないため、結果自体を一件として扱います。
+	for item: Dictionary in result.get("targets", [result]):
+		if item.get("missed", false):
+			log_lines.append("%sの%sは外れた。" % [actor_name, entry["name"]])
 
 
 # {
@@ -644,6 +669,7 @@ func _use_skill(entry: Dictionary, target_id: String) -> void:
 #     1: 攻撃は相手の先頭を対象にし、こうげきと同じ範囲の乱数を渡します。状態だけの特技は相手の先頭と付与の判定値を渡します
 #     2: 回復は指定の個体を対象にし、治療の判定値は1未満に抑えます
 #     3: 強化は対象を指定せず、速度強化の期間が範囲の場合だけ範囲内の整数を渡します（攻撃力の強化は乱数を使いません）
+#     4: 行動者が暗闇の攻撃には命中の判定値を添えます。命中の判定はSession側が行います
 #   ]
 #   引数: [
 #     ticket: 行動予約（Dictionary）
@@ -660,6 +686,17 @@ func _resolve_skill(ticket: Dictionary, entry: Dictionary, target_id: String, st
 		request["target"] = _first_opponent(state, side)
 	elif entry["target"] == "ally":
 		request["target"] = {"side": side, "id": target_id}
+	# 暗闇の攻撃だけ、会心や揺らぎより先に命中の判定値を引きます。ブレスは生存する相手ごとに引きます。
+	if _session.accuracy_multiplier(ticket["actor"]) < 1.0:
+		if entry["route"] == "breath":
+			var foe_side := "enemies" if side == "allies" else "allies"
+			var rolls: Array = []
+			for foe: Dictionary in state["teams"][foe_side]:
+				if foe["alive"]:
+					rolls.append(_chance_roll())
+			request["accuracy_rolls"] = rolls
+		elif entry["route"] in ["physical", "status_physical", "magic", "status_magic", "self_damage_magic", "drain_mp"]:
+			request["accuracy_roll"] = _chance_roll()
 	match entry["route"]:
 		"physical", "status_physical":
 			request["critical_roll"] = float(_roll.call())
@@ -748,6 +785,9 @@ func _outcome(entry: Dictionary, result: Dictionary, before: Dictionary, speeds:
 	if entry["route"] == "breath":
 		var parts: Array = []
 		for item: Dictionary in result.get("targets", []):
+			# 外れた対象は別の行で伝えるため、効果の文に含めません。
+			if item.get("missed", false):
+				continue
 			var hit_target: Dictionary = item["target"]
 			var hit_name := _name_of(_member(before, hit_target["side"], hit_target["id"]))
 			var hit_numbers: Dictionary = item["numbers"]
@@ -1254,15 +1294,16 @@ func _resolve(ticket: Dictionary, skill: String) -> Dictionary:
 	if skill != "attack":
 		return _resolve_listed_skill(ticket, skill, before)
 	var target := _first_opponent(before, actor["side"])
-	var request := {
-		"ticket": ticket,
-		"target": target,
-		"skill_id": skill,
-		"critical_roll": float(_roll.call()),
-		"variance": lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, float(_roll.call())),
-	}
+	var request := {"ticket": ticket, "target": target, "skill_id": skill}
+	# 暗闇の時だけ、会心より先に命中の判定値を引きます。
+	if _session.accuracy_multiplier(actor) < 1.0:
+		request["accuracy_roll"] = _chance_roll()
+	request["critical_roll"] = float(_roll.call())
+	request["variance"] = lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, float(_roll.call()))
 	var attacked: Dictionary = _session.resolve_normal_attack(request)
-	if attacked["ok"] and attacked["executed"]:
+	if attacked["ok"] and attacked["executed"] and attacked.get("missed", false):
+		log_lines.append("%sのこうげきは外れた。" % actor_name)
+	elif attacked["ok"] and attacked["executed"]:
 		var hurt := _member(before, target["side"], target["id"])
 		var dealt := int(attacked["numbers"]["dealt"])
 		log_lines.append("%sのこうげき。%sに%dのダメージ。" % [actor_name, _name_of(hurt), dealt])
@@ -1299,9 +1340,12 @@ func _resolve_listed_skill(ticket: Dictionary, skill_id: String, state: Dictiona
 	var actor_name := _name_of(_member(state, actor["side"], actor["id"]))
 	if not result["executed"]:
 		log_lines.append("%sは行動できなかった。" % actor_name)
+	elif result.get("missed", false):
+		_append_missed_lines(actor_name, entry, result)
 	else:
 		log_lines.append("%sの%s。%s" % [actor_name, entry["name"], _outcome(entry, result, state, speeds)])
 		_append_skill_dialogues(entry, result, state)
+		_append_missed_lines(actor_name, entry, result)
 	return result
 
 

@@ -78,7 +78,7 @@ Useful compact helpers:
 
 - Preserve unrelated changes; do not mix unrelated refactors into the current task.
 - Do not modify real user saves during tests.
-- Run focused tests first, then the full required suite before reporting completion.
+- Run focused tests and the affected-area tests before reporting completion; run the full suite in PR CI or when integrating multiple units (Godot probe tests one at a time, never in parallel).
 - Run `git diff --check` for local Git work.
 - Report materially relevant untested areas as **Unverified** instead of continuing open-ended exploration.
 - Use a PR per work unit; merge into `main` after review and CI pass. Issue closing follows the user.

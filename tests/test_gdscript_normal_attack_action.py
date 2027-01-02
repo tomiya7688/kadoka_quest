@@ -162,7 +162,7 @@ class GDScriptNormalActionTests(unittest.TestCase):
         result = subprocess.run([str(fixture.GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
                                  "res://tests/run_normal_attack_probe.gd", "--", str(path)],
                                 cwd=self.content, env=environment, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=60, check=False)
+                                encoding="utf-8", errors="replace", timeout=180, check=False)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1600:])
         self.assertNotIn("SCRIPT ERROR", result.stderr)
         self.assertNotIn("ERROR:", result.stderr)

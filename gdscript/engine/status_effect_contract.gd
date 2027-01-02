@@ -6,6 +6,8 @@ extends RefCounted
 
 const Numbers = preload("res://engine/stat_numbers.gd")
 const MAX_JSON_DEPTH := 32
+const BLIND_ID := "blind"
+const BLIND_ACCURACY_MULTIPLIER := 0.75
 
 
 # {
@@ -120,3 +122,21 @@ static func _is_python_space(codepoint: int) -> bool:
 	return (codepoint >= 9 and codepoint <= 13) or (codepoint >= 28 and codepoint <= 32) \
 		or (codepoint >= 8192 and codepoint <= 8202) \
 		or codepoint in [133, 160, 5760, 8232, 8233, 8239, 8287, 12288]
+
+
+# {
+#   責務: [accuracy_multiplier: 暗闇など命中率低下状態から攻撃命中率倍率を計算します]
+#   処理: [1: accuracy_multiplierを持つ辞書またはblindの最小倍率を0〜1で返します]
+#   引数: [effects: 状態一覧（Array）]
+#   戻り値: [result: 0以上1以下の命中率倍率。該当状態がなければ1.0（float）]
+# }
+static func accuracy_multiplier(effects: Array) -> float:
+	var multiplier := 1.0
+	for effect: Variant in effects:
+		if effect is Dictionary and effect.has("accuracy_multiplier") and effect["accuracy_multiplier"] != null:
+			var raw: Variant = effect["accuracy_multiplier"]
+			if raw is int or raw is float:
+				multiplier = minf(multiplier, clampf(float(raw), 0.0, 1.0))
+		elif effect_id(effect) == BLIND_ID:
+			multiplier = minf(multiplier, BLIND_ACCURACY_MULTIPLIER)
+	return multiplier

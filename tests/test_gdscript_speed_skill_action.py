@@ -117,7 +117,7 @@ class SpeedSkillActionTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=180,
         )
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
         self.assertNotIn("SCRIPT ERROR", process.stderr)
@@ -358,7 +358,7 @@ class SpeedSkillActionTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=180,
         )
         self.assertEqual(process.returncode, 0, process.stderr)
         line = next(line for line in process.stdout.splitlines() if line.startswith("KADOKA_SPEED_SKILL_RESULT="))

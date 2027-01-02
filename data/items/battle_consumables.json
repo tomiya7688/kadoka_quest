@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "items": {
+    "power_powder": {
+      "name": "ちからの粉",
+      "category": "stat_buff",
+      "usage_scope": "battle_only",
+      "target": "ally_single",
+      "stat": "attack",
+      "multiplier": 1.2,
+      "duration": 3,
+      "stack_rule": "max_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "味方1体の攻撃力を3ターンのあいだ1.2倍にする。"
+    },
+    "guard_powder": {
+      "name": "まもりの粉",
+      "category": "stat_buff",
+      "usage_scope": "battle_only",
+      "target": "ally_single",
+      "stat": "defense",
+      "multiplier": 1.2,
+      "duration": 3,
+      "stack_rule": "max_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "味方1体の防御力を3ターンのあいだ1.2倍にする。"
+    },
+    "speed_powder": {
+      "name": "はやさの粉",
+      "category": "stat_buff",
+      "usage_scope": "battle_only",
+      "target": "ally_single",
+      "stat": "speed",
+      "multiplier": 1.2,
+      "duration": 3,
+      "stack_rule": "max_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "味方1体のすばやさを3ターンのあいだ1.2倍にする。"
+    },
+    "magic_powder": {
+      "name": "まほうの粉",
+      "category": "stat_buff",
+      "usage_scope": "battle_only",
+      "target": "ally_single",
+      "stat": "magic",
+      "multiplier": 1.2,
+      "duration": 3,
+      "stack_rule": "max_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "味方1体のまほう能力を3ターンのあいだ1.2倍にする。"
+    },
+    "smoke_bomb": {
+      "name": "けむり玉",
+      "category": "escape_assist",
+      "usage_scope": "battle_only",
+      "target": "party",
+      "escape_bonus": 0.5,
+      "duration": 0,
+      "stack_rule": "instant",
+      "boss_blocked": true,
+      "description": "けむりをまいて戦闘から逃げやすくする。ボス戦では使えない。"
+    },
+    "scent_bomb": {
+      "name": "におい玉",
+      "category": "encounter_assist",
+      "usage_scope": "field_or_battle",
+      "target": "party",
+      "encounter_rate_multiplier": 1.5,
+      "duration": 10,
+      "stack_rule": "max_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "魔物をひきよせる香りを放ち、遭遇率を一時的に高める。"
+    },
+    "disrupt_powder": {
+      "name": "じゃまの粉",
+      "category": "stat_debuff",
+      "usage_scope": "battle_only",
+      "target": "enemy_single",
+      "stat": "defense",
+      "multiplier": 0.85,
+      "duration": 3,
+      "stack_rule": "min_multiplier_and_extend",
+      "boss_blocked": false,
+      "description": "敵1体の防御力を3ターンのあいだ0.85倍に下げる。"
+    }
+  }
+}

@@ -27,6 +27,7 @@ KNOWN_STATUS_IDS = frozenset(
         "curse_bind",
         "curse",
         "bleeding",
+        "blind",
     }
 )
 
@@ -34,6 +35,9 @@ BLEEDING_ID = "bleeding"
 BLEEDING_SPEED_MULTIPLIER = 0.9
 BLEEDING_DEFENSE_MULTIPLIER = 0.9
 BLEEDING_DAMAGE_RATIO = 0.02
+BLIND_ID = "blind"
+BLIND_ACCURACY_MULTIPLIER = 0.75
+BLIND_DEFAULT_DURATION = 3
 
 
 # {
@@ -117,3 +121,49 @@ def end_turn_status_damage(effect: dict[str, Any] | str, max_hp: int) -> int:
     if status_effect_id(effect) != BLEEDING_ID:
         return 0
     return max(1, int(max(1, int(max_hp)) * BLEEDING_DAMAGE_RATIO))
+
+
+# {
+#   責務: [status_accuracy_multiplier: 暗闇など命中低下状態の倍率から攻撃命中率倍率を計算します]
+#   処理: [1: accuracy_multiplierを持つ状態またはblindの最小倍率を0〜1の範囲で返します]
+#   引数: [effects: 現在付いている状態異常一覧（Iterable[dict[str, Any] | str]）]
+#   戻り値: [result: 0以上1以下の命中率倍率。該当状態がなければ1.0（float）]
+# }
+def status_accuracy_multiplier(effects: Iterable[dict[str, Any] | str]) -> float:
+    multiplier = 1.0
+    for effect in effects:
+        if isinstance(effect, dict) and effect.get("accuracy_multiplier") is not None:
+            raw = float(effect["accuracy_multiplier"])
+            multiplier = min(multiplier, max(0.0, min(1.0, raw)))
+        elif status_effect_id(effect) == BLIND_ID:
+            multiplier = min(multiplier, BLIND_ACCURACY_MULTIPLIER)
+    return multiplier
+
+
+# {
+#   責務: [tick_status_durations: 有限ターン数を持つ状態の残り期間を1減らし、期限切れの状態を除去します]
+#   処理: [1: durationが数値の辞書だけを減算し、0以下になったものをexpiredへ移し、他は保持します]
+#   引数: [effects: 現在の状態異常一覧（Iterable[dict[str, Any] | str]）]
+#   戻り値: [result: 残存状態一覧と期限切れ表示名一覧のタプル（tuple[list[dict[str, Any] | str], list[str]]）]
+# }
+def tick_status_durations(
+    effects: Iterable[dict[str, Any] | str],
+) -> tuple[list[dict[str, Any] | str], list[str]]:
+    remaining: list[dict[str, Any] | str] = []
+    expired: list[str] = []
+    for effect in effects:
+        if isinstance(effect, dict) and "duration" in effect and effect["duration"] is not None:
+            try:
+                turns = int(effect["duration"]) - 1
+            except (TypeError, ValueError):
+                remaining.append(effect)
+                continue
+            if turns <= 0:
+                expired.append(str(effect.get("display_name") or effect.get("id") or "状態異常"))
+                continue
+            updated = dict(effect)
+            updated["duration"] = turns
+            remaining.append(updated)
+        else:
+            remaining.append(effect)
+    return remaining, expired
