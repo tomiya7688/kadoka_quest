@@ -16,6 +16,22 @@
 
 ```
 
+# 176. Godot版の隠れ敵の初期配置契約を追加する
+    並べ替え済みの候補マスと枠ごとの抽選値から、Python版HiddenEnemyController.resetと同じ順で隠れ敵の一覧を作る純粋契約を追加した
+    出現候補が無ければ空、候補の先頭からmin(候補数, 上限)枠だけを処理し、出現した枠だけx・y・spawn・ai・direction(front)・next_move_tickの辞書を作る
+    フィールドAIは出現項目→地図→種族の順に最初に使える重み表で選び、どれも無ければ既定70/25/5。乱数は引数で渡された値だけを使う
+    実Godotのprobeで、出現率50・14マス・上限12の条件で11体・順序・種族・レベル・AI・next_move_tickを確認した。フィールド登録は未接続
+    変更したファイル
+        gdscript/engine/hidden_enemy_contract.gd
+        gdscript/tests/run_hidden_enemy_probe.gd
+        tests/test_gdscript_hidden_enemy.py
+        docs/GDScript隠れ敵出現契約.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/hidden_enemy_place.gd
+        docs/verification/2027-01-02-GDScript隠れ敵配置.md
+
 # 175. Godot版の隠れ敵の出現契約を追加する
     Python版の隠れ敵の出現で使う、出現候補・置けるマス・数の上限・1枠の出現抽選・フィールドAI抽選を純粋契約にした
     出現候補はball_slimeを除きrequires_flagで絞り、置けるマスはenemy_spawnable/enemy_walkableの両方と主人公以外。上限はmax(12,min(24,w*h//60))

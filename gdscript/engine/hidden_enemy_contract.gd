@@ -155,7 +155,7 @@ static func field_ai_weights(source: Variant) -> Variant:
 #     2: どの表も使えない時は、既定の重みで抽選します
 #   ]
 #   引数: [
-#     sources: 種族・地図・その他の順に並べた重み表の候補（Array）
+#     sources: 出現項目・地図・種族の順に並べた重み表の候補（Array）
 #     roll: 0以上1未満の乱数値（float）
 #   ]
 #   戻り値: [result: random・chase・idleのいずれか（String）]
