@@ -322,6 +322,14 @@ ai.json
 
 能力値と習得済みスキルは種族フォルダから再構築します。`ai.json` の `action_preferences` は `-1.0`〜`1.0` に制限し、実戦経験で少しずつ変化します。`tactic` は `balanced / aggressive / careful / variety` です。
 
+`command_obedience` は個別命令への従属度で、数値 `0.0`〜`1.0`、既定値は `0.75` です。
+
+- 欠損・真偽値・数値に変換できない値・非有限値（NaN、無限大）は既定値 `0.75` として扱います。
+- 範囲外の値は `0.0` または `1.0` に丸めます。
+- 主人公（`species_id` が `hero`）は従属判定をせず、必ず命令に従います。この場合は値を参照せず、従属抽選の乱数も消費しません。
+- キーがない古い `ai.json` も読み込めます。命令を判定する時に既定値を使います。補完用の `ai_from_dict` は、保存データの読込処理からはまだ呼ばれていません。
+- Python版（`core/ai.py` の `ai_from_dict`）とGDScript版（`engine/command_obedience_contract.gd`）は同じ範囲と既定値で判定します。従属抽選の乱数源だけが異なり、Python版は戦闘の乱数源を使い、GDScript版は事前に渡された `obedience_roll` または `situation.draws` を使います。乱数が渡されない場合、GDScript版は `missing_roll` で判定を拒否します。
+
 状況学習は次の任意キーを使います。古い個体にキーがない場合は空として扱います。
 
 - `context_preferences`: `状況タグ -> スキルID -> 評価値`。各評価値は `-0.6`～`0.6`

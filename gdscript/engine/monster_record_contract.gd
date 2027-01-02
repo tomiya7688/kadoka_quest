@@ -41,6 +41,7 @@ static func default_ai(profile: String = "normal", tactic: String = "balanced") 
 	return {
 		"schema_version": 1, "profile": profile,
 		"tactic": tactic if tactic in ["balanced", "aggressive", "careful", "variety"] else "balanced",
+		"command_obedience": 0.75,
 		"weights": {"damage": 0.5, "survival": 0.5, "support": 0.5, "mp_care": 0.5},
 		"kind_preferences": biases.get(profile, {}).duplicate(true),
 		"action_preferences": {}, "context_preferences": {}, "context_actions": {}, "battles": 0, "actions": 0,
