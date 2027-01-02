@@ -238,6 +238,74 @@ class GDScriptHiddenEnemyTests(unittest.TestCase):
         self.assertEqual(results[9], "chase")
         self.assertEqual(results[10], "idle")
 
+    # {
+    #   責務: [test_place_builds_monsters_with_python_rules: 配置がPython版のresetと同じ順・同じ値で隠れ敵を作ることを確認します]
+    #   処理: [
+    #     1: 出現率50の小さな地図と14マス・枠ごとの乱数値を用意し、probeで配置します
+    #     2: 数の上限12のうち、出現した11体だけが、候補の順・種族・レベル・フィールドAI・次の移動時刻どおりであることを確かめます
+    #     3: 出現候補が無い地図では空になることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_place_builds_monsters_with_python_rules(self):
+        world = {
+            "width": 16,
+            "height": 16,
+            "pop_rate": 50,
+            "spawns": [
+                {"species_id": "slime", "weight": 10, "min_level": 2, "max_level": 4},
+                {"species_id": "ghost", "weight": 10, "min_level": 3, "max_level": 5, "field_ai_weights": {"chase": 1}},
+            ],
+            "field_ai_weights": {"random": 1},
+        }
+        tiles = [[index, 0] for index in range(14)]
+        slot_rolls = [{"pop": 0.4, "pick": 0.0, "level": 0.0}, {"pop": 0.6}] + [
+            {"pop": 0.1, "pick": 0.0, "level": 0.0} for _ in range(12)
+        ]
+        slot_rolls[2] = {"pop": 0.1, "pick": 0.9, "level": 0.9}
+        results = self.run_probe(
+            [
+                {
+                    "kind": "place",
+                    "world": world,
+                    "flags": {},
+                    "tiles": tiles,
+                    "now": 1000,
+                    "interval": 950,
+                    "slot_rolls": slot_rolls,
+                    "ai_rolls": [0.5 for _ in tiles],
+                    "species_ai_weights": {"slime": {"idle": 1}},
+                },
+                {
+                    "kind": "place",
+                    "world": {"width": 16, "height": 16, "spawns": [{"species_id": "ball_slime"}]},
+                    "flags": {},
+                    "tiles": tiles,
+                    "slot_rolls": slot_rolls,
+                    "ai_rolls": [0.5 for _ in tiles],
+                },
+            ]
+        )
+        placed = results[0]
+        # 候補14マスのうち上限は12、そのうち2枠目が出現しないので11体です。
+        self.assertEqual(len(placed), 11)
+        self.assertEqual([monster["x"] for monster in placed], [0, 2] + list(range(3, 12)))
+        self.assertNotIn(12, [monster["x"] for monster in placed])
+        first = placed[0]
+        self.assertEqual(first["spawn"]["species_id"], "slime")
+        self.assertEqual(first["spawn"]["rolled_level"], 2)
+        # 出現項目の表が無いスライムは地図の表（random）、表を持つゴーストは出現項目の表（chase）です。
+        self.assertEqual(first["ai"], "random")
+        ghost = placed[1]
+        self.assertEqual(ghost["spawn"]["species_id"], "ghost")
+        self.assertEqual(ghost["spawn"]["rolled_level"], 5)
+        self.assertEqual(ghost["ai"], "chase")
+        for monster in placed:
+            self.assertEqual(monster["direction"], "front")
+            self.assertEqual(monster["next_move_tick"], 1000 + 950)
+        self.assertEqual(results[1], [])
+
 
 if __name__ == "__main__":
     unittest.main()

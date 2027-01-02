@@ -5,6 +5,7 @@
 extends SceneTree
 
 const Contract = preload("res://engine/hidden_enemy_contract.gd")
+const Place = preload("res://engine/hidden_enemy_place.gd")
 
 
 # {
@@ -40,6 +41,19 @@ func _initialize() -> void:
 				results.append(Contract.choose_field_ai(action["sources"], float(action.get("roll", 0.0))))
 			"ai_weights":
 				results.append(Contract.field_ai_weights(action["source"]))
+			"place":
+				results.append(
+					Place.place(
+						action["world"],
+						action.get("flags", {}),
+						action["tiles"],
+						int(action.get("now", 0)),
+						int(action.get("interval", 950)),
+						action.get("slot_rolls", []),
+						action.get("ai_rolls", []),
+						action.get("species_ai_weights", {})
+					)
+				)
 			_:
 				results.append("unknown_action")
 	print("KADOKA_HIDDEN_ENEMY_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(results)))

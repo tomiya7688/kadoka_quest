@@ -20,7 +20,8 @@ Python版 `kadoka_engine/hidden_enemy_controller.py`（`spawn_options`・`reset`
 | `population_limit(world)` | `max(12, min(24, width*height//60))`（置けるマスが少ない時は呼び出し側で切り詰めます） |
 | `draw_spawn(options, rate, rolls)` | 1枠分の抽選。重みが使えなければ出現なし。`rate` が100なら乱数なしで出現、それ以外は `pop` の乱数が `rate/100` 未満なら出現。不正な率は出現なし。種族は重み付き抽選、レベルは下限〜上限へ `level` の乱数を写します |
 | `field_ai_weights(source)` | `random`・`chase`・`idle` の重み表を検査し、最大値で割った相対重みを返します。未知キー・真偽値・負数・全部0・空は使えないものとします |
-| `choose_field_ai(sources, roll)` | 先頭から最初に使える表で抽選し、どれも使えなければ既定（70・25・5）で抽選します |
+| `choose_field_ai(sources, roll)` | 先頭から最初に使える表で抽選し、どれも使えなければ既定（70・25・5）で抽選します。表の順は出現項目・地図・種族です |
+| `hidden_enemy_place.place(world, flags, shuffled_tiles, now, wander_interval_ms, slot_rolls, ai_rolls, species_ai_weights)` | Python版 `reset` の配置。出現候補が無ければ空。候補の先頭から `min(候補数, population_limit)` 枠を順に処理し、枠ごとに `draw_spawn` で出現を決め、出現したら `choose_field_ai` を選び、`x`・`y`・`spawn`（`rolled_level` を含む）・`ai`・`direction`（front）・`next_move_tick`（now + wander_interval_ms）の辞書を作ります |
 
 乱数は引かず、呼び出し側が事前に引いた0以上1未満の値を渡します（`rolls` は `pop`・`pick`・`level`）。Python版が `random.Random` で引く順序とは値の供給方法が違うため、同じ抽出結果になることは「同じ値列を渡した時」に限って一致します。
 
