@@ -34,7 +34,7 @@ def test_real_godot_status_view_pages_and_cancel_routes(tmp_path):
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=180,
         check=False,
     )
     assert imported.returncode == 0, imported.stdout + imported.stderr

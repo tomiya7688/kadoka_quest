@@ -322,12 +322,17 @@ class GDScriptDialogueTests(unittest.TestCase):
         self.assertEqual(result[-1]["status"], "まる『ここ、へいわ』")
 
     # {
-    #   責務: [test_front_npc_takes_precedence_over_event_and_battle_is_not_faked: 検証: front npc takes precedence over event and battle is not faked]
-    #   処理: [1: 検証: front npc takes precedence over event and battle is not faked]
+    #   責務: [test_front_battle_npc_takes_precedence_over_event_without_party: 正面の戦闘モブが重なったイベントより優先され、仲間がいなければ戦闘は始まらないことを確認します]
+    #   処理: [
+    #     1: 戦闘の設定の固定モブと、同じマスの会話イベントを地図に作ります
+    #     2: 右向きで入って正面の固定モブに調べる操作を行います
+    #     3: 戦闘は始まらず、まるの一言の文言になり、イベントの文言は出ないことを確かめます
+    #     4: 向きが左に変わり、セーブが作られないことを確かめます
+    #   ]
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
-    def test_front_npc_takes_precedence_over_event_and_battle_is_not_faked(self) -> None:
+    def test_front_battle_npc_takes_precedence_over_event_without_party(self) -> None:
         self.prepare_scene()
         path = self.content / "data/maps/ghost_home/map.json"
         source = json.loads(path.read_text(encoding="utf-8"))
@@ -337,7 +342,8 @@ class GDScriptDialogueTests(unittest.TestCase):
         result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
             -1
         ]
-        self.assertIn("未移植: battle", result["status"])
+        self.assertTrue(result["status"].startswith("まる『……』"))
+        self.assertNotIn("未移植", result["status"])
         self.assertNotIn("重なったイベント", result["status"])
         self.assertEqual(result["npcs"][0]["direction"], "left")
         self.assertFalse((self.content / "saves").exists())
@@ -361,23 +367,29 @@ class GDScriptDialogueTests(unittest.TestCase):
         self.assertNotIn("『……』", result["status"])
 
     # {
-    #   責務: [test_unported_despawn_is_explicit_without_removing_actor_or_saving: 検証: unported despawn is explicit without removing actor or saving]
-    #   処理: [1: 検証: unported despawn is explicit without removing actor or saving]
+    #   責務: [test_despawn_after_talk_removes_actor_and_reports_unsaved: 会話後に消えるモブが実Sceneで消え、未移植の注意が消えて、保存が無い時は理由を出すことを確かめます]
+    #   処理: [
+    #     1: 住処のまるへ会話後の消滅と入り直しても戻らない設定を入れ、実Sceneで正面から話しかけます
+    #     2: 台詞が出て、未移植の注意が無く、保存できなかった理由が出ることを確かめます
+    #     3: まるだけが消えて、かどかが残り、セーブは作られないことを確かめます
+    #   ]
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
-    def test_unported_despawn_is_explicit_without_removing_actor_or_saving(self) -> None:
+    def test_despawn_after_talk_removes_actor_and_reports_unsaved(self) -> None:
         self.prepare_scene()
         path = self.content / "data/maps/ghost_home/map.json"
         source = json.loads(path.read_text(encoding="utf-8"))
         source["fixed_mobs"][0]["despawn_after_interaction"] = True
+        source["fixed_mobs"][0]["respawn_on_map_enter"] = False
         path.write_text(json.dumps(source), encoding="utf-8")
         result = self.scene([{"kind": "open", "entry": {"x": 9, "y": 7, "direction": "right"}}, {"kind": "key", "key": "E"}])[
             -1
         ]
         self.assertIn("まる『", result["status"])
-        self.assertIn("未移植: 会話後の消滅", result["status"])
-        self.assertEqual(len(result["npcs"]), 2)
+        self.assertNotIn("未移植", result["status"])
+        self.assertIn("消滅を保存できませんでした", result["status"])
+        self.assertEqual(len(result["npcs"]), 1)
         self.assertFalse((self.content / "saves").exists())
 
     # {

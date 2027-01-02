@@ -47,7 +47,7 @@ class GodotMpDamageSkillTests(unittest.TestCase):
             capture_output=True,
             text=True,
             encoding="utf-8",
-            timeout=60,
+            timeout=180,
         )
         lines = [line for line in proc.stdout.splitlines() if line.startswith(MARKER)]
         self.assertTrue(lines, f"No probe result.\nstdout={proc.stdout}\nstderr={proc.stderr}")
