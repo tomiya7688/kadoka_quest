@@ -137,6 +137,7 @@
 | Godot湧き場の暗号入力 | `gdscript/engine/password_session.gd`, `gdscript/ui/password_view.gd`, `gdscript/application/field_application.gd` | `tests/test_gdscript_password.py`, `gdscript/tests/run_password_probe.gd` | `docs/GDScript暗号入力契約.md` | #224。7文字/KANA/純粋状態と仮想・native UI、modal停止/再開。UIは保存しない。一致を#225へ接続。IME実入力/export未検証。 |
 | Godotまる/かどか取得・保存 | `gdscript/{engine,application}/ghost_acquisition.gd`, `gdscript/engine/monster_record_contract.gd`, `gdscript/application/field_application.gd` | `tests/test_gdscript_ghost_acquisition.py`, `gdscript/tests/run_password_probe.gd` | `docs/GDScriptおばけ取得契約.md` | #225。不足だけLv1/source/初期AI、既存AI/party/位置保持、digest/再走査/部分保存と再試行。F5保存前は拒否。住処2体不変。全体原子性は主張しない。 |
 | Godot教会の復活地点登録 | `gdscript/engine/revive_point_contract.gd`, `gdscript/application/{church_registration,field_application}.gd`, `gdscript/data/{content_repository,field_save_store}.gd` | `tests/test_gdscript_church.py`, `gdscript/tests/run_church_probe.gd` | `docs/GDScript教会登録契約.md` | #226。revive_pointだけを保存、通行/型/digest/リンク/置換/保存後照合。HP回復・実敗北復活は未接続。 |
+| Godot隠れ敵の出現契約 | `gdscript/engine/hidden_enemy_contract.gd` | `tests/test_gdscript_hidden_enemy.py`, `gdscript/tests/run_hidden_enemy_probe.gd` | [隠れ敵出現契約](GDScript隠れ敵出現契約.md) | 出現候補（ball_slime除外・requires_flag）、置けるマス（enemy_spawnable/enemy_walkable・主人公を除く）、数の上限、1枠の抽選（pop率・重み付き種族・レベル）、フィールドAIの重み検査と抽選を純粋契約にしました。乱数は事前に引いた値だけを使います。フィールドへの配置・移動・接触は未接続です。 |
 
 ## 更新ルール
 
