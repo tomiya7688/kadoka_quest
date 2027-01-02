@@ -297,17 +297,17 @@ class GDScriptPresetTests(unittest.TestCase):
         self.assertFalse(actual["draft"]["dirty"])
 
     # {
-    #   責務: [test_tab_focus_is_contained_and_name_submission_works_keyboard_only: 検証: tab focus is contained and name submission works keyboard only]
-    #   処理: [1: 検証: tab focus is contained and name submission works keyboard only]
+    #   責務: [test_tab_focus_is_contained_and_name_submission_works_keyboard_only: 一覧・名前・5つのボタンの間でTabのフォーカスが循環し、逆方向は1つ前に戻ることを確かめます]
+    #   処理: [1: 一覧・名前・ボタン5つの7か所を順に回り、7回で元の場所へ戻ることと逆方向が別の部品であることを確かめます]
     #   引数: [self: 処理対象インスタンス]
     #   戻り値: [result: なし（None）。状態更新や検証は処理内で行う]
     # }
     def test_tab_focus_is_contained_and_name_submission_works_keyboard_only(self):
         self.seed()
-        actual = self.probe(OPEN + [key("TAB")] * 6 + [key("TAB", shift=True)])["observations"]
+        actual = self.probe(OPEN + [key("TAB")] * 7 + [key("TAB", shift=True)])["observations"]
         self.assertEqual(actual[3]["focus"], actual[-2]["focus"])
         self.assertNotEqual(actual[-1]["focus"], actual[3]["focus"])
-        self.assertEqual(len({item["focus"] for item in actual[3:-1]}), 6)
+        self.assertEqual(len({item["focus"] for item in actual[3:-1]}), 7)
 
     # {
     #   責務: [test_f5_refresh_and_field_keys_are_modal_without_writing_state: 検証: f5 refresh and field keys are modal without writing state]

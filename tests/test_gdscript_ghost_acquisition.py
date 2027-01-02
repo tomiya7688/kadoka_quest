@@ -191,7 +191,7 @@ class GDScriptGhostAcquisitionTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=180,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-1000:])

@@ -5,6 +5,8 @@
 #     detail_button: 先頭の個体のステータスを開くボタン（Button）
 #     status_view: 1体分の状態を表示する子ページ（VBoxContainer）
 #     equipment_view: 装備を選ぶ子ページ（VBoxContainer）
+#     ai_view: 1体分のAIを変える子ページ（VBoxContainer）
+#     rename_view: 1体分の名前を変える子ページ（VBoxContainer）
 #     item_names: 装備IDから表示名への辞書（Dictionary）
 #     _help: 一覧の操作説明（Label）
 #     _actions: 一覧の操作ボタンの行（HBoxContainer）
@@ -22,13 +24,22 @@ signal edit_requested
 signal close_requested
 signal equipment_requested(monster_id: String)
 signal equipment_chosen(monster_id: String, equipment_id: String, digest: String)
+signal ai_requested(monster_id: String)
+signal ai_tactic_chosen(monster_id: String, digest: String)
+signal ai_reset_chosen(monster_id: String, digest: String)
+signal rename_requested(monster_id: String)
+signal rename_chosen(monster_id: String, name: String, digest: String)
 const Style = preload("res://ui/pixel_theme.gd")
 const StatusView = preload("res://ui/status_view.gd")
 const EquipmentView = preload("res://ui/equipment_view.gd")
+const AiView = preload("res://ui/ai_view.gd")
+const RenameView = preload("res://ui/rename_view.gd")
 var edit_button: Button
 var detail_button: Button
 var status_view: StatusView
 var equipment_view: EquipmentView
+var ai_view: AiView
+var rename_view: RenameView
 var item_names: Dictionary = {}
 var _help: Label
 var _actions: HBoxContainer
@@ -94,12 +105,29 @@ func _ready() -> void:
 	status_view.next_requested.connect(func(): _show_record_at(_position + 1))
 	status_view.back_requested.connect(close_detail)
 	status_view.equip_requested.connect(request_equipment)
+	status_view.ai_requested.connect(request_ai)
+	status_view.rename_requested.connect(request_rename)
 	equipment_view = EquipmentView.new()
 	equipment_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	equipment_view.hide()
 	column.add_child(equipment_view)
 	equipment_view.back_requested.connect(close_equipment)
 	equipment_view.chosen.connect(func(id, equipment_id, digest): equipment_chosen.emit(id, equipment_id, digest))
+	# AIの子ページも同じモーダル内に置き、開閉の判定を探索画面へ増やしません。
+	ai_view = AiView.new()
+	ai_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ai_view.hide()
+	column.add_child(ai_view)
+	ai_view.back_requested.connect(close_ai)
+	ai_view.tactic_requested.connect(func(id, digest): ai_tactic_chosen.emit(id, digest))
+	ai_view.reset_requested.connect(func(id, digest): ai_reset_chosen.emit(id, digest))
+	# 名前の子ページも同じモーダル内に置き、入力中は文字を欄へ渡します。
+	rename_view = RenameView.new()
+	rename_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rename_view.hide()
+	column.add_child(rename_view)
+	rename_view.back_requested.connect(close_rename)
+	rename_view.chosen.connect(func(id, name, digest): rename_chosen.emit(id, name, digest))
 
 
 # {
@@ -134,6 +162,97 @@ func show_equipment(options: Dictionary) -> void:
 	status_view.hide()
 	equipment_view.show()
 	equipment_view.show_options(options)
+
+
+# {
+#   責務: [request_ai: 表示中の個体のAIを変える操作を要求します]
+#   処理: [1: 表示中の個体IDを通知します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func request_ai() -> void:
+	if not _records.is_empty():
+		ai_requested.emit(str(_records[_position]["monster"]["id"]))
+
+
+# {
+#   責務: [show_ai: ステータスの代わりにAIの子ページを表示します]
+#   処理: [1: ステータスと装備を隠し、AIの設定を子ページへ渡して表示します]
+#   引数: [options: ai_edit.optionsの成功結果（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func show_ai(options: Dictionary) -> void:
+	status_view.hide()
+	equipment_view.hide()
+	ai_view.show()
+	ai_view.show_options(options)
+
+
+# {
+#   責務: [request_rename: 表示中の個体の名前を変える操作を要求します]
+#   処理: [1: 表示中の個体IDを通知します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func request_rename() -> void:
+	if not _records.is_empty():
+		rename_requested.emit(str(_records[_position]["monster"]["id"]))
+
+
+# {
+#   責務: [show_rename: ステータスの代わりに名前の子ページを表示します]
+#   処理: [1: ステータスと装備とAIを隠し、今の名前を子ページへ渡して表示します]
+#   引数: [options: name_edit.optionsの成功結果（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func show_rename(options: Dictionary) -> void:
+	status_view.hide()
+	equipment_view.hide()
+	ai_view.hide()
+	rename_view.show()
+	rename_view.show_options(options)
+
+
+# {
+#   責務: [close_rename: 名前の子ページを閉じてステータスへ戻します]
+#   処理: [1: 開いていれば閉じ、名前をかえるへフォーカスします]
+#   引数: []
+#   戻り値: [result: 閉じた場合だけtrue（bool）]
+# }
+func close_rename() -> bool:
+	if not rename_view.visible:
+		return false
+	rename_view.hide()
+	status_view.show()
+	if status_view.rename_button.is_visible_in_tree():
+		status_view.rename_button.grab_focus()
+	return true
+
+
+# {
+#   責務: [rename_open: 名前の入力中かを返します]
+#   処理: [1: 名前の子ページが表示中なら真を返します]
+#   引数: []
+#   戻り値: [result: 名前の入力中はtrue（bool）]
+# }
+func rename_open() -> bool:
+	return rename_view.visible
+
+
+# {
+#   責務: [close_ai: AIの子ページを閉じてステータスへ戻します]
+#   処理: [1: 開いていれば閉じ、AIをかえるへフォーカスします]
+#   引数: []
+#   戻り値: [result: 閉じた場合だけtrue（bool）]
+# }
+func close_ai() -> bool:
+	if not ai_view.visible:
+		return false
+	ai_view.hide()
+	status_view.show()
+	if status_view.ai_button.is_visible_in_tree():
+		status_view.ai_button.grab_focus()
+	return true
 
 
 # {
@@ -179,7 +298,7 @@ func reload_detail(snapshot: Dictionary, monster_id: String, message: String) ->
 #   戻り値: [result: 子ページの表示中はtrue（bool）]
 # }
 func detail_open() -> bool:
-	return status_view.visible or equipment_view.visible
+	return status_view.visible or equipment_view.visible or ai_view.visible or rename_view.visible
 
 
 # {
@@ -208,7 +327,7 @@ func show_snapshot(snapshot: Dictionary) -> void:
 		elif entry.get("id") != null:
 			text = "読込不可: " + str(entry["id"])
 		lines.append("%d. %s" % [index + 1, text])
-	lines.append("\n保有個体 / 個体編集はGodot版では未対応です。")
+	lines.append("\n保有個体 / 名前とAIは「くわしく見る」から変えられます。Lv・＋の編集は未対応です。")
 	for id: String in records:
 		var record: Dictionary = records[id]
 		var ai: Dictionary = record["ai"]
@@ -318,6 +437,10 @@ func open_detail() -> void:
 func close_detail() -> bool:
 	if close_equipment():
 		return true
+	if close_ai():
+		return true
+	if close_rename():
+		return true
 	if not status_view.visible:
 		return false
 	_set_detail_visible(false)
@@ -327,7 +450,7 @@ func close_detail() -> bool:
 
 # {
 #   責務: [_set_detail_visible: 一覧の部品と子ページの表示を入れ替えます。]
-#   処理: [1: 一覧の4部品とステータスへ、互いに反対の表示状態を設定し、装備の子ページは隠します。]
+#   処理: [1: 一覧の4部品とステータスへ、互いに反対の表示状態を設定し、装備とAIと名前の子ページは隠します。]
 #   引数: [detail: 子ページを表示する場合はtrue]
 #   戻り値: [result: なし]
 # }
@@ -336,6 +459,8 @@ func _set_detail_visible(detail: bool) -> void:
 		control.visible = not detail
 	status_view.visible = detail
 	equipment_view.visible = false
+	ai_view.visible = false
+	rename_view.visible = false
 
 
 # {
@@ -359,7 +484,7 @@ func _show_record_at(position: int) -> void:
 # {
 #   責務: [handle_key: 表示中のページに応じて、個体の切り替えとスクロールのキーを処理します。]
 #   処理: [
-#     1: 装備の子ページでは何も処理せず、一覧の操作部品へ任せます。ステータスの表示中はステータスへ渡します
+#     1: 装備・AI・名前の子ページでは何も処理せず、一覧の操作部品へ任せます。ステータスの表示中はステータスへ渡します
 #     2: 一覧ではスクロール用のキーだけを処理します
 #   ]
 #   引数: [key: キー（int）]
@@ -367,7 +492,7 @@ func _show_record_at(position: int) -> void:
 # }
 func handle_key(key: int) -> bool:
 	# TabとEnterはGodotの操作部品へ渡し、台帳のボタンもキーボードで押せます。
-	if equipment_view.visible:
+	if equipment_view.visible or ai_view.visible or rename_view.visible:
 		return false
 	if status_view.visible:
 		return status_view.handle_key(key)

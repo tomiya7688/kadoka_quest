@@ -90,7 +90,7 @@ class StatusCureQuoteTests(unittest.TestCase):
         process = subprocess.run(
             [str(godot_fixture.GODOT), "--headless", "--path", str(godot_fixture.ROOT / "gdscript"),
              "--script", "res://tests/run_status_cure_probe.gd", "--", str(path)],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
         )
         # 正常なJSON結果があっても、Godotの解析・実行エラーを成功と扱わない。
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)

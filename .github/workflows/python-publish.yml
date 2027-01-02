@@ -23,11 +23,20 @@ jobs:
         with:
           python-version: "3.10"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            tools/python-trust/requirements.lock
+
+      - name: Install and verify pinned pip and certifi
+        run: |
+          python -I -m pip --isolated install --force-reinstall --require-hashes --only-binary=:all: \
+            -r tools/python-trust/requirements.lock
+          python -I tools/python-trust/script/check_toolchain.py
 
       - name: Build release distributions
         run: |
-          python -m pip install --upgrade pip build twine
+          python -m pip install --upgrade build twine
+          python -I tools/python-trust/script/check_toolchain.py
           python -m build
 
       - name: Check distribution metadata
