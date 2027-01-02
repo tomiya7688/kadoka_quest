@@ -16,6 +16,12 @@
 
 ```
 
+# 169. PyPI公開用ビルドでPythonのCAバンドルを照合する
+    PyPI公開用ビルドはpipとcertifiの公式wheelをハッシュで固定し、buildとTwineの導入前後に版と実CAバンドルを照合します。
+    変更したファイル
+        .github/workflows/python-publish.yml
+        tools/python-trust/README.md
+
 # 168. Godot版で戦闘になる固定モブと戦えるようにする
     interactionがbattleの固定モブに話しかけると、その種族・そのレベルの敵1体との戦闘を始めるようにした
     会話カードと乱数は消費せず、開始後の文言は野生と同じ「（名前） が現れた。」。戦闘中は固定モブを消さない
