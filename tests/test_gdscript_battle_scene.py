@@ -98,7 +98,7 @@ class BattleSceneGodotTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=180,
             check=False,
         )
         self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)

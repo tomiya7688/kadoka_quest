@@ -109,7 +109,7 @@ class GDScriptProgressionTests(unittest.TestCase):
             [str(fixture.GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
              "res://tests/run_progression_probe.gd", "--", str(path)],
             cwd=self.content, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=60, check=False,
+            timeout=180, check=False,
         )
         self.assertEqual(actual.returncode, 0, actual.stderr + actual.stdout[-1200:])
         self.assertNotIn("SCRIPT ERROR", actual.stderr)

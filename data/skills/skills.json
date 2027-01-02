@@ -337,6 +337,30 @@
         "speed_multiplier": 0.75
       },
       "mp_cost": 4
+    },
+    {
+      "id": "root_bind",
+      "display_name": "ねっこしばり",
+      "kind": "status",
+      "mp_cost": 4,
+      "status_effect": {
+        "id": "bind",
+        "display_name": "拘束",
+        "chance": 0.6
+      }
+    },
+    {
+      "id": "sand_attack",
+      "display_name": "すなかけ",
+      "kind": "status",
+      "mp_cost": 3,
+      "status_effect": {
+        "id": "blind",
+        "display_name": "暗闇",
+        "chance": 0.75,
+        "duration": 3,
+        "accuracy_multiplier": 0.75
+      }
     }
   ]
 }

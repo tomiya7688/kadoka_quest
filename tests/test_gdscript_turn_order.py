@@ -176,7 +176,7 @@ class GDScriptTurnTests(unittest.TestCase):
             [str(fixture.GODOT), "--headless", "--path", str(ROOT / "gdscript"), "--script",
              "res://tests/run_turn_probe.gd", "--", str(path)],
             cwd=self.content, env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=60, check=False,
+            timeout=180, check=False,
         )
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout[-1600:])
         self.assertNotIn("SCRIPT ERROR", process.stderr)

@@ -57,16 +57,25 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   処理: [
 #     1: 非破壊で要求と最新状態を検証する
 #     2: 単一claimを取得し実行不可なら取消する
-#     3: MP支払い・HP適用・攻撃倍率の使い切り・finishを同期実行する
+#     3: MP支払い後、暗闇で外れた場合はfinishだけを行う。当たれば HP適用・攻撃倍率の使い切り・finishを同期実行する
 #   ]
-#   引数: [request: ticket/敵target/skill_id/critical_roll/varianceだけを持つ行動要求（Variant）]
+#   引数: [request: ticket/敵target/skill_id/critical_roll/varianceと暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ行動要求（Variant）]
 #   戻り値: [result: 適用結果とSessionコピーまたは拒否（Dictionary）]
 # }
 func resolve(request: Variant) -> Dictionary:
 	# 不正・MP不足はclaim前に返し、同じofferedで別行動を選べるようにする。
-	var checked := _validate(request)
+	# 命中判定値は行動の要求本体と分け、本体は従来のキーだけで検査します。
+	var body: Variant = request
+	if request is Dictionary:
+		body = request.duplicate()
+		body.erase("accuracy_roll")
+	var checked := _validate(body)
 	if not checked["ok"]:
 		return checked
+	# 判定値の不備は予約やMPを変える前に拒否します。
+	var judged: Dictionary = _session.judge_accuracy(request["ticket"], [request.get("accuracy_roll")], 1)
+	if not judged["ok"]:
+		return judged
 	# await・callbackを挟まず、最新検証から適用まで外部変更の入口を作らない。
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
@@ -76,6 +85,9 @@ func resolve(request: Variant) -> Dictionary:
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], checked["numbers"]["mp_cost"])
 	if not paid["ok"]:
 		return _reject("action_payment_failed")  # 取得済みticketを再利用しない。
+	# 外れた場合もMPは支払い済みのまま手番を終え、ダメージや追加効果は起こしません。
+	if judged["missed"][0]:
+		return _session.finish_missed(request["ticket"], request["target"], paid["spent"])
 	var applied: Dictionary = _session.take_damage(request["target"], checked["numbers"]["damage"])
 	if not applied["ok"]:
 		return _reject("action_application_failed")

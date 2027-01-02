@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "default_success_rate": 0.7,
+  "min_success_rate": 0.05,
+  "max_success_rate": 0.98,
+  "fishable_tiles": ["water", "river", "pond", "lake", "sea"],
+  "fishes": {
+    "small_fish": {
+      "name": "小魚",
+      "description": "序盤の川や池で釣りやすい小さな魚。",
+      "weight": 40,
+      "difficulty": 0.15,
+      "min_cm": 8,
+      "max_cm": 20,
+      "uses": ["food", "sell"],
+      "conditions": {}
+    },
+    "river_fish": {
+      "name": "川魚",
+      "description": "河川でよく釣れる標準的な食材の魚。",
+      "weight": 30,
+      "difficulty": 0.3,
+      "min_cm": 18,
+      "max_cm": 38,
+      "uses": ["food", "sell"],
+      "conditions": {}
+    },
+    "lake_fish": {
+      "name": "湖魚",
+      "description": "湖を中心に生息する食べごたえのある魚。",
+      "weight": 25,
+      "difficulty": 0.4,
+      "min_cm": 25,
+      "max_cm": 55,
+      "uses": ["food", "sell", "collection"],
+      "conditions": {}
+    },
+    "sea_fish": {
+      "name": "海魚",
+      "description": "海岸や海で釣れる身の締まった魚。",
+      "weight": 25,
+      "difficulty": 0.45,
+      "min_cm": 22,
+      "max_cm": 60,
+      "uses": ["food", "sell", "collection"],
+      "conditions": {}
+    },
+    "big_fish": {
+      "name": "大魚",
+      "description": "引きが強く釣り上げるのが難しい高価値な魚。",
+      "weight": 10,
+      "difficulty": 0.65,
+      "min_cm": 60,
+      "max_cm": 120,
+      "uses": ["sell", "collection"],
+      "conditions": {}
+    },
+    "rare_fish": {
+      "name": "珍しい魚",
+      "description": "特定の水域で見つかる収集向けの珍しい魚。",
+      "weight": 5,
+      "difficulty": 0.75,
+      "min_cm": 15,
+      "max_cm": 45,
+      "uses": ["collection", "sell"],
+      "conditions": {}
+    }
+  },
+  "water_tables": {
+    "river": [
+      {"fish_id": "small_fish", "weight": 45},
+      {"fish_id": "river_fish", "weight": 35},
+      {"fish_id": "big_fish", "weight": 10},
+      {"fish_id": "rare_fish", "weight": 5}
+    ],
+    "pond": [
+      {"fish_id": "small_fish", "weight": 60},
+      {"fish_id": "river_fish", "weight": 20},
+      {"fish_id": "rare_fish", "weight": 5}
+    ],
+    "lake": [
+      {"fish_id": "small_fish", "weight": 25},
+      {"fish_id": "lake_fish", "weight": 45},
+      {"fish_id": "big_fish", "weight": 18},
+      {"fish_id": "rare_fish", "weight": 12}
+    ],
+    "sea": [
+      {"fish_id": "sea_fish", "weight": 50},
+      {"fish_id": "big_fish", "weight": 25},
+      {"fish_id": "small_fish", "weight": 15},
+      {"fish_id": "rare_fish", "weight": 10}
+    ]
+  },
+  "rods": {
+    "fishing_rod": {
+      "name": "つりざお",
+      "success_bonus": 0.15,
+      "rare_weight_bonus": 1.5,
+      "max_difficulty_bonus": 0.15
+    }
+  }
+}

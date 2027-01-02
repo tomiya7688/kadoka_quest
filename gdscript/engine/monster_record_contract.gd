@@ -102,6 +102,25 @@ static func validate_record(monster: Dictionary, ai: Dictionary, folder_id: Stri
 
 
 # {
+#   責務: [validate_ai: AIの文書が保存できる形かを検査します]
+#   処理: [
+#     1: schema_versionが1でなければ拒否します
+#     2: tacticとprofileがある場合は文字列でなければ拒否します
+#   ]
+#   引数: [ai: AIの文書（Dictionary）]
+#   戻り値: [result: 成功時はok、失敗時はokとmessage（Dictionary）]
+# }
+static func validate_ai(ai: Dictionary) -> Dictionary:
+	if not _version(ai.get("schema_version", 1)):
+		return {"ok": false, "message": "未対応のAI形式"}
+	if ai.has("tactic") and not ai["tactic"] is String:
+		return {"ok": false, "message": "行動指針は文字列です"}
+	if ai.has("profile") and not ai["profile"] is String:
+		return {"ok": false, "message": "AIの傾向は文字列です"}
+	return {"ok": true}
+
+
+# {
 #   責務: [_integer: モンスター・個体レコード・契約のintegerを求める]
 #   処理: [1: モンスター・個体レコード・契約のintegerを求める]
 #   引数: [value: 値（Variant）]

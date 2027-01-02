@@ -126,6 +126,33 @@ func apply(request: Variant) -> Dictionary:
 
 
 # {
+#   責務: [tick_durations: 有限ターン数を持つ状態の残り期間を1減らし、期限切れの状態を除去します]
+#   処理: [1: durationが数値の辞書だけを減算し、0以下を除去して表示名をexpiredへ集めます]
+#   引数: []
+#   戻り値: [result: ok=trueとexpired（解除された表示名の配列）、または未開始拒否（Dictionary）]
+# }
+func tick_durations() -> Dictionary:
+	if not _initialized:
+		return _reject("not_initialized")
+	var remaining: Array = []
+	var expired: Array = []
+	for effect: Variant in _effects:
+		if effect is Dictionary and effect.has("duration") and (effect["duration"] is int or effect["duration"] is float):
+			var turns := int(effect["duration"]) - 1
+			if turns <= 0:
+				var label := str(effect.get("display_name", effect.get("id", "状態異常")))
+				expired.append(label if not label.is_empty() else str(effect.get("id", "状態異常")))
+				continue
+			var updated: Dictionary = effect.duplicate(true)
+			updated["duration"] = turns
+			remaining.append(updated)
+		else:
+			remaining.append(effect)
+	_effects = remaining
+	return {"ok": true, "expired": expired}
+
+
+# {
 #   責務: [_application_request: 状態所有者の開始と付与要求キーを検査し、内部一覧を純粋契約へ渡す専用要求を作ります]
 #   処理: [1: 未開始/辞書以外/未知要求を拒否し、外部要求の浅いコピーへ所有一覧を設定します]
 #   引数: [

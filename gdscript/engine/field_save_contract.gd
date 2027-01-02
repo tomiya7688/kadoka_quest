@@ -12,6 +12,8 @@ const FarmingContract = preload("res://engine/farming_contract.gd")
 const RESOURCES_KEY := "party_resources"
 # 花壇・畑の栽培状態を持つ任意キー。無い場合は空辞書として読み、既存セーブと後方互換を保ちます。
 const FARMING_KEY := FarmingContract.PLOTS_KEY
+# 入り直しても消えたままにする固定モブのキー（地図ID:モブID）を並べる任意キー。無い場合は空として読みます。
+const DESPAWNED_KEY := "despawned_fixed_mobs"
 const DEFAULT_STATE := {
 	"schema_version": Migration.CURRENT,
 	"map_id": "starting_town",
@@ -209,6 +211,28 @@ static func farming_plots(state: Dictionary) -> Dictionary:
 # }
 static func apply_farming_plots(base: Dictionary, plots: Dictionary) -> Dictionary:
 	return FarmingContract.apply_plots(base, plots)
+
+
+# {
+#   責務: [apply_despawned: 消滅した固定モブのキーを、既存のセーブ状態へ一度だけ加えた新しい状態を返します]
+#   処理: [
+#     1: 空でないキーだけを対象にし、すでに同じキーがあれば何も足しません
+#     2: 状態の写しを作り、既存の一覧の順を保ったまま末尾へ足します
+#   ]
+#   引数: [
+#     base: 今のセーブ状態（Dictionary）
+#     key: 消滅した固定モブのキー（地図ID:モブID）（String）
+#   ]
+#   戻り値: [result: 消滅を反映した新しいセーブ状態（Dictionary）]
+# }
+static func apply_despawned(base: Dictionary, key: String) -> Dictionary:
+	var state := base.duplicate(true)
+	var existing: Variant = state.get(DESPAWNED_KEY, [])
+	var listed: Array = existing.duplicate() if existing is Array else []
+	if not key.is_empty() and not listed.has(key):
+		listed.append(key)
+	state[DESPAWNED_KEY] = listed
+	return state
 
 
 # {

@@ -498,6 +498,16 @@ func rest_turn(ticket: Dictionary, status_id: String, wake_roll: float = 0.0) ->
 
 
 # {
+#   責務: [accuracy_multiplier: 呼出元が命中判定値の要否を決めるために、行動者の命中率倍率を返します]
+#   処理: [1: 未開始なら1.0、開始済みならbattle_sessionへ委譲します]
+#   引数: [actor: 行動者のside/id（Dictionary）]
+#   戻り値: [result: 0以上1以下の命中率倍率（float）]
+# }
+func accuracy_multiplier(actor: Dictionary) -> float:
+	return 1.0 if _session == null else _session.accuracy_multiplier(actor)
+
+
+# {
 #   責務: [battle_skills: 指定した個体が覚えていて、この戦闘で実行できる特技の一覧を返します]
 #   処理: [
 #     1: 覚えた特技をbattle_skill_menu.gdで定義だけから選別します
@@ -601,7 +611,7 @@ func apply_end_turn_status(key: Variant) -> Dictionary:
 # {
 #   責務: [resolve_normal_attack: 明示された通常攻撃要求の検証とHPへの反映をnormal_attack_action.gdの行動処理へ委譲します]
 #   処理: [1: 初期化済みのnormal_attack_action.gdの行動処理へ要求を渡し、未初期化なら理由not_initializedを返します]
-#   引数: [request: 通常攻撃の行動予約識別子ticket・対象・スキルID・会心判定値・威力の乱数を含む要求（Variant）]
+#   引数: [request: 通常攻撃の行動予約識別子ticket・対象・スキルID・会心判定値・威力の乱数と、暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を含む要求（Variant）]
 #   戻り値: [result: normal_attack_action.gdの行動処理の実行結果または未初期化の拒否結果（Dictionary）]
 # }
 func resolve_normal_attack(request: Variant) -> Dictionary:
@@ -723,7 +733,7 @@ func effects() -> Dictionary:
 # {
 #   責務: [resolve_physical_skill: 明示されたMP付き単体物理スキル要求の検証・MP消費・HPへの反映をphysical_skill_action.gdの行動処理へ委譲します]
 #   処理: [1: 初期化済みのphysical_skill_action.gdの行動処理へ要求を渡し、未初期化なら理由not_initializedを返します]
-#   引数: [request: 行動予約識別子ticket・対象target・スキルID skill_id・会心判定値critical_roll・威力の乱数varianceを含む要求（Variant）]
+#   引数: [request: 行動予約識別子ticket・対象target・スキルID skill_id・会心判定値critical_roll・威力の乱数variance・暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を含む要求（Variant）]
 #   戻り値: [result: physical_skill_action.gdの行動処理の実行結果または未初期化の拒否結果（Dictionary）]
 # }
 func resolve_physical_skill(request: Variant) -> Dictionary:
@@ -734,7 +744,7 @@ func resolve_physical_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_magic_skill: 明示された単体魔法の検証・MP消費・HP変化を魔法行動処理へ委譲します]
 #   処理: [1: 初期化済みのmagic_skill_action.gdへ要求を渡し、未初期化なら拒否します]
-#   引数: [request: ticket・敵target・skill_id・varianceの4キーを持つ要求（Variant）]
+#   引数: [request: ticket・敵target・skill_id・varianceの4キーと暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ要求（Variant）]
 #   戻り値: [result: 魔法行動の適用結果または未初期化の拒否（Dictionary）]
 # }
 func resolve_magic_skill(request: Variant) -> Dictionary:
@@ -745,7 +755,7 @@ func resolve_magic_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_status_magic_skill: 明示された付与付き単体魔法の検証・MP消費・HP効果・状態付与を専用行動処理へ委譲します]
 #   処理: [1: 初期化済みのstatus_magic_skill_action.gdへ要求を渡し、未初期化なら拒否します]
-#   引数: [request: ticket・敵target・skill_id・varianceと任意status_rollを持つ要求（Variant）]
+#   引数: [request: ticket・敵target・skill_id・varianceと任意status_roll、暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ要求（Variant）]
 #   戻り値: [result: 付与付き単体魔法の適用結果または未初期化の拒否（Dictionary）]
 # }
 func resolve_status_magic_skill(request: Variant) -> Dictionary:
@@ -755,7 +765,7 @@ func resolve_status_magic_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_breath_skill: 明示された敵全体ブレス系スキルの検証・MP消費・各対象HP変化をブレス行動処理へ委譲します]
 #   処理: [1: 初期化済みのbreath_skill_action.gdへ要求を渡し、未初期化なら拒否します]
-#   引数: [request: ticket・skill_id・varianceの3キーを持つ要求（Variant）]
+#   引数: [request: ticket・skill_id・varianceの3キーと、暗闇の時に必須の生存敵順の配列accuracy_rollsを持つ要求（Variant）]
 #   戻り値: [result: ブレス行動の適用結果または未初期化の拒否（Dictionary）]
 # }
 func resolve_breath_skill(request: Variant) -> Dictionary:
@@ -766,7 +776,7 @@ func resolve_breath_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_self_damage_magic_skill: 自傷付き単体魔法の検証・MP消費・敵と術者のHP変化を行動処理へ委譲します]
 #   処理: [1: 自傷専用設定のmagic_skill_action.gdへ要求を渡し、未初期化なら拒否します]
-#   引数: [request: ticket・敵target・skill_id・varianceの4キーを持つ自傷魔法要求（Variant）]
+#   引数: [request: ticket・敵target・skill_id・varianceの4キーと暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ自傷魔法要求（Variant）]
 #   戻り値: [result: 自傷魔法の適用結果または理由付き拒否（Dictionary）]
 # }
 func resolve_self_damage_magic_skill(request: Variant) -> Dictionary:
@@ -777,7 +787,7 @@ func resolve_self_damage_magic_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_drain_mp_skill: 吸MP魔法の予約・習得・資源の検証と敵HP/両者MP更新を、専用区分の魔法行動へ委譲します]
 #   処理: [1: 吸MP専用のmagic_skill_action.gdへ要求を渡し、未初期化なら資源を変更せず拒否します]
-#   引数: [request: ticket・敵target・skill_id・varianceの4キーを持つ吸MP魔法要求（Variant）]
+#   引数: [request: ticket・敵target・skill_id・varianceの4キーと暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ吸MP魔法要求（Variant）]
 #   戻り値: [result: 実MP消費・敵HP/MP喪失・術者MP回復の結果とSession、または理由付き拒否（Dictionary）]
 # }
 func resolve_drain_mp_skill(request: Variant) -> Dictionary:
@@ -921,7 +931,7 @@ func inspect_status_physical_skill(request: Variant) -> Dictionary:
 # {
 #   責務: [resolve_status_physical_skill: 付与付き単体物理の予約検証・状態補正・MP/HP/状態更新を専用行動へ委譲します]
 #   処理: [1: 状態付き開始で構築した行動へ要求を渡し、未設定ならnot_initializedを返します]
-#   引数: [request: ticket/敵target/skill_id/critical_roll/varianceと任意status_rollを持つ行動要求（Variant）]
+#   引数: [request: ticket/敵target/skill_id/critical_roll/varianceと任意status_roll、暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ行動要求（Variant）]
 #   戻り値: [result: 専用行動の適用結果、行動取消、または拒否（Dictionary）]
 # }
 func resolve_status_physical_skill(request: Variant) -> Dictionary:

@@ -73,16 +73,25 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   責務: [resolve: 検証済みの付与付き単体魔法を、予約取得からMP消費・HP効果・任意付与・完了まで同期実行します]
 #   処理: [
 #     1: 最新状態と要求を非消費で検証し、行動不能ならSessionへ取消を委譲します
-#     2: 予約を一回取得し、MP消費とHP効果（吸収は回復）を資源所有者へ渡します
+#     2: 予約を一回取得してMPを支払い、暗闇で外れた場合は効果なしで完了します。当たればHP効果（吸収は回復）を資源所有者へ渡します
 #     3: 正の実ダメージ後も生存する対象だけへ状態一件を適用し、予約完了後の独立結果を返します
 #   ]
-#   引数: [request: ticket・敵target・skill_id・varianceと任意status_rollを持つ要求（Variant）]
+#   引数: [request: ticket・敵target・skill_id・varianceと任意status_roll、暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を持つ要求（Variant）]
 #   戻り値: [result: 実消費MP・HP結果・付与結果・Session/状態コピー、または理由付き拒否（Dictionary）]
 # }
 func resolve(request: Variant) -> Dictionary:
-	var checked := _validate(request)
+	# 命中判定値は行動の要求本体と分け、本体は従来のキーだけで検査します。
+	var body: Variant = request
+	if request is Dictionary:
+		body = request.duplicate()
+		body.erase("accuracy_roll")
+	var checked := _validate(body)
 	if not checked["ok"]:
 		return checked
+	# 判定値の不備は予約やMPを変える前に拒否します。
+	var judged: Dictionary = _session.judge_accuracy(request["ticket"], [request.get("accuracy_roll")], 1)
+	if not judged["ok"]:
+		return judged
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
 		return claimed
@@ -93,6 +102,9 @@ func resolve(request: Variant) -> Dictionary:
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], magic["mp_cost"])
 	if not paid["ok"]:
 		return _failed_update("action_payment_failed")
+	# 外れた場合もMPは支払い済みのまま手番を終え、ダメージや追加効果は起こしません。
+	if judged["missed"][0]:
+		return _session.finish_missed(request["ticket"], request["target"], paid["spent"])
 	var effect_result: Dictionary
 	var dealt := 0
 	if magic["resistance_kind"] == "absorb":
