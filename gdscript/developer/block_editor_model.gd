@@ -75,16 +75,34 @@ static func is_valid_block_id(block_id: String) -> bool:
 
 
 # {
-#   責務: [is_valid_hex_color: 文字列がHexカラー形式（#RGB / #RRGGBB / #RRGGBBAA）か判定します]
-#   処理: [1: 正規表現でHexカラー文字列の書式を検査します]
+#   責務: [is_valid_hex_color: 文字列が入力として受け付けるHexカラー形式（#RGB / #RRGGBB）か判定します]
+#   処理: [1: 正規表現でHexカラー文字列の書式を検査し、Python版が正しく読めないアルファ付きは拒否します]
 #   引数: [color_text: 検査するカラー文字列（String）]
 #   戻り値: [result: 妥当なHexカラーならtrue（bool）]
 # }
 static func is_valid_hex_color(color_text: String) -> bool:
 	var trimmed := color_text.strip_edges()
+	# Python版はアルファを無視し、Godot版は解釈するため、8桁は表示が食い違います
 	var regex := RegEx.new()
-	regex.compile("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+	regex.compile("^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
 	return regex.search(trimmed) != null
+
+
+# {
+#   責務: [normalize_hex_color: 妥当なHexカラー文字列を保存形式の#RRGGBBへそろえます]
+#   処理: [
+#     1: 前後の空白を除きます
+#     2: #RGB形式なら各桁を2回並べて#RRGGBBへ展開し、大文字にします
+#   ]
+#   引数: [color_text: is_valid_hex_colorを通過するカラー文字列（String）]
+#   戻り値: [result: #RRGGBB形式の大文字カラー文字列（String）]
+# }
+static func normalize_hex_color(color_text: String) -> String:
+	var digits := color_text.strip_edges().trim_prefix("#")
+	# Python版の色読込は6桁だけを正しく読むため、短い書き方は展開して保存します
+	if digits.length() == 3:
+		digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2]
+	return "#" + digits.to_upper()
 
 
 # {
@@ -369,7 +387,8 @@ static func format_block_json(data: Dictionary) -> String:
 #   処理: [
 #     1: validate_blockで内容を検証し、不正ならディスクに触らず拒否します
 #     2: 既存ファイルが存在し破損JSONである場合はallow_overwrite_corruptがfalseなら上書きを拒否します
-#     3: 同一ディレクトリの一時ファイルへ書き込み後、rename_absoluteで原子的に置換します
+#     3: 複製した辞書の色指定を#RRGGBBへそろえます
+#     4: 同一ディレクトリの一時ファイルへ書き込み後、rename_absoluteで原子的に置換します
 #   ]
 #   引数: [
 #     data: 保存するブロック定義辞書（Dictionary）
@@ -377,7 +396,7 @@ static func format_block_json(data: Dictionary) -> String:
 #     target_path: 明示的な保存先パス。省略時は<root>/data/blocks/<id>.json（String）
 #     allow_overwrite_corrupt: 破損JSONファイルの上書きを許可するか（bool）
 #   ]
-#   戻り値: [result: ok・errors・written_path・formatted_textを持つ辞書（Dictionary）]
+#   戻り値: [result: ok・errors・written_path・formatted_textと、成功時は保存内容dataを持つ辞書（Dictionary）]
 # }
 static func save_block(
 	data: Dictionary, content_root: String = "", target_path: String = "", allow_overwrite_corrupt: bool = false
@@ -403,7 +422,12 @@ static func save_block(
 				"written_path": "",
 				"formatted_text": "",
 			}
-	var formatted := format_block_json(data)
+	# 呼出元の辞書は変えず、保存する複製だけを保存形式へそろえます
+	var stored: Dictionary = data.duplicate(true)
+	var appearance: Dictionary = stored["appearance"]
+	if String(appearance["type"]) == "color":
+		appearance["value"] = normalize_hex_color(String(appearance["value"]))
+	var formatted := format_block_json(stored)
 	var parent_dir := dest.get_base_dir()
 	var mk_err := DirAccess.make_dir_recursive_absolute(parent_dir)
 	if mk_err != OK:
@@ -449,7 +473,69 @@ static func save_block(
 		"errors": [],
 		"written_path": dest,
 		"formatted_text": formatted,
+		"data": stored,
 	}
+
+
+# {
+#   責務: [save_edited_block: エディタの編集内容を現在のIDに対応するファイルへ、他のブロックを壊さず保存します]
+#   処理: [
+#     1: validate_blockで内容を検証し、不正ならディスクに触らず拒否します
+#     2: 読込元のファイル名がIDと一致すれば読込元、違えば<id>.jsonを保存先にします
+#     3: 保存先が読込元と異なる場合は、IDの衝突を確認して衝突時は何も書かずに拒否します
+#     4: save_blockへ委譲し、IDを変えた元ファイルは削除せず残します
+#   ]
+#   引数: [
+#     data: 保存するブロック定義辞書（Dictionary）
+#     content_root: コンテンツルートの上書き指定（String）
+#     source_path: 編集元として読み込んだファイルの絶対パス。新規下書きは空文字（String）
+#   ]
+#   戻り値: [result: save_blockと同形式の結果辞書（Dictionary）]
+# }
+static func save_edited_block(data: Dictionary, content_root: String = "", source_path: String = "") -> Dictionary:
+	# 不正なIDをパスの組み立てに使わないよう、最初に検証します
+	var validation := validate_block(data)
+	if not bool(validation.get("ok", false)):
+		return {"ok": false, "errors": validation.get("errors", []), "written_path": "", "formatted_text": ""}
+	# 保存先は常に現在のIDから決め、data/blocks/<id>.jsonの対応を保ちます
+	var block_id := String(data["id"]).strip_edges()
+	var source := source_path.replace("\\", "/")
+	var dest := resolve_blocks_dir(content_root).path_join("%s.json" % block_id).replace("\\", "/")
+	if not source.is_empty() and source.get_file().get_basename() == block_id:
+		dest = source
+	if dest != source:
+		var conflict := find_id_conflict(block_id, content_root, source)
+		if not conflict.is_empty():
+			return {"ok": false, "errors": [conflict], "written_path": "", "formatted_text": ""}
+	return save_block(data, content_root, dest, false)
+
+
+# {
+#   責務: [find_id_conflict: 新しい保存先を作るIDが既存のブロックと衝突する理由を返します]
+#   処理: [
+#     1: 読込元と大文字小文字だけが違う保存先は、同じファイルになり得るため拒否します
+#     2: 読込元以外の全ブロックについて、ファイル名と定義内IDを大文字小文字を無視して比較します
+#   ]
+#   引数: [
+#     block_id: 保存しようとしているブロックID（String）
+#     content_root: コンテンツルートの上書き指定（String）
+#     source_path: 読込元ファイルの絶対パス。新規下書きは空文字（String）
+#   ]
+#   戻り値: [result: 衝突の理由。衝突がなければ空文字（String）]
+# }
+static func find_id_conflict(block_id: String, content_root: String, source_path: String) -> String:
+	var wanted := block_id.to_lower()
+	# Windowsでは大文字小文字だけの違いが同じファイルを指すため、改名として扱えません
+	if not source_path.is_empty() and source_path.get_file().get_basename().to_lower() == wanted:
+		return "IDの大文字小文字だけは変更できません（Windowsでは同じファイルになります）: %s" % block_id
+	# 手作業で置かれた、ファイル名と定義内IDが異なるブロックも衝突対象にします
+	for entry in list_blocks(content_root):
+		if String(entry.get("absolute_path", "")).to_lower() == source_path.to_lower():
+			continue
+		var file_id := String(entry.get("file_name", "")).get_basename()
+		if file_id.to_lower() == wanted or String(entry.get("id", "")).to_lower() == wanted:
+			return "ID '%s' は既存のブロック %s で使われています。別のIDを指定してください。" % [block_id, String(entry.get("file_name", ""))]
+	return ""
 
 
 # {

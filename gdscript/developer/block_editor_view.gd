@@ -3,7 +3,7 @@
 #   フィールド: [
 #     _content_root: 対象コンテンツルートパス
 #     _entries: data/blocks配下のブロック概要一覧
-#     _selected_path: 現在選択中のJSON絶対パス
+#     _selected_path: 編集元として読み込んだJSON絶対パス（未保存の新規下書きは空）
 #     _current_data: 現在編集中の元ブロック辞書（未知キー保持用）
 #     _block_list: 左側ブロック一覧UI
 #     _id_edit: ID編集欄
@@ -111,7 +111,8 @@ func reload_blocks(preferred_id: String = "") -> void:
 #   責務: [select_block_by_index: 一覧の指定インデックスにあるブロックを読み込みフォームとプレビューへ反映します]
 #   処理: [
 #     1: 範囲外インデックスを無視します
-#     2: BlockEditorModel.load_blockで読み込み、成功時はフォーム・プレビューを更新します
+#     2: BlockEditorModel.load_blockで読み込み、失敗時はフォームを既定値へ戻してエラーを表示します
+#     3: 成功時はフォーム・プレビューを更新し、内容に誤りがあればエラー表示を残します
 #   ]
 #   引数: [index: 一覧のインデックス（int）]
 #   戻り値: [result: なし]
@@ -125,11 +126,19 @@ func select_block_by_index(index: int) -> void:
 		_block_list.select(index)
 	var loaded := BlockEditorModel.load_block(_selected_path)
 	if not bool(loaded.get("ok", false)):
+		# 前に選んだブロックの内容が残らないよう、フォームを既定値へ戻します
 		_current_data = {}
+		_apply_data_to_form(_current_data)
 		_set_status(String(loaded.get("error", "読込に失敗しました。")), true)
 		return
 	_current_data = (loaded.get("data", {}) as Dictionary).duplicate(true)
 	_apply_data_to_form(_current_data)
+	# フォームは不正な値を表示できないため、ファイル内容の誤りをここで知らせます
+	var validation := BlockEditorModel.validate_block(_current_data)
+	if not bool(validation.get("ok", false)):
+		var errs: Array = validation.get("errors", [])
+		_set_status("要修正: %s: %s" % [String(entry.get("file_name", "")), "; ".join(PackedStringArray(errs))], true)
+		return
 	_set_status("読込完了: %s (%d 件)" % [String(entry.get("file_name", "")), _entries.size()], false)
 
 
@@ -163,7 +172,7 @@ func get_selected_id() -> String:
 #   責務: [create_new_block: 新規ブロック定義を作成し、未保存下書きとしてフォームへ反映します]
 #   処理: [
 #     1: block_id省略時は重複しないnew_block連番IDを生成します
-#     2: 既定辞書をフォームとプレビューへ反映して選択パスを新規保存先に設定します
+#     2: 既定辞書をフォームとプレビューへ反映し、読込元がない下書きとして選択パスを空にします
 #   ]
 #   引数: [
 #     block_id: 新規ブロックID（省略時は自動採番）（String）
@@ -186,7 +195,8 @@ func create_new_block(block_id: String = "", display_name: String = "") -> Dicti
 	if label.is_empty():
 		label = "新しいブロック"
 	_current_data = BlockEditorModel.create_default_block(candidate_id, label)
-	_selected_path = BlockEditorModel.resolve_blocks_dir(_content_root).path_join("%s.json" % candidate_id).replace("\\", "/")
+	# 保存先は保存時のIDから決めるため、下書きには読込元を持たせません
+	_selected_path = ""
 	_apply_data_to_form(_current_data)
 	_set_status("新規ブロックを作成しました（未保存）: %s" % candidate_id, false)
 	return _current_data.duplicate(true)
@@ -252,62 +262,119 @@ func validate_current_block() -> Dictionary:
 
 
 # {
-#   責務: [save_current_block: 現在のフォーム内容を検証・アトミック保存し一覧を再読込します]
+#   責務: [save_current_block: 現在のフォーム内容を現在のIDのファイルへ保存し一覧を再読込します]
 #   処理: [
-#     1: collect_current_dataをBlockEditorModel.save_blockで保存します
-#     2: 成功時は_current_dataを更新し一覧を再読込してステータスを表示します
+#     1: collect_current_dataをBlockEditorModel.save_edited_blockで保存します
+#     2: 成功時は一覧を再読込し、保存したファイルを選択します
+#     3: IDを変えて別ファイルになった場合は、旧ファイルを残したことを表示します
+#     4: 失敗時は拒否理由を表示し、フォーム内容を保ちます
 #   ]
 #   引数: []
 #   戻り値: [result: 保存結果辞書（Dictionary）]
 # }
 func save_current_block() -> Dictionary:
-	var data := collect_current_data()
-	var block_id := String(data.get("id", "")).strip_edges()
-	var target := _selected_path
-	if target.is_empty() and BlockEditorModel.is_valid_block_id(block_id):
-		target = BlockEditorModel.resolve_blocks_dir(_content_root).path_join("%s.json" % block_id).replace("\\", "/")
-	var result := BlockEditorModel.save_block(data, _content_root, target, false)
-	if bool(result.get("ok", false)):
-		_current_data = data.duplicate(true)
-		_selected_path = String(result.get("written_path", target))
-		reload_blocks(block_id)
-		_set_status("保存完了: %s" % _selected_path.get_file(), false)
-	else:
+	var source := _selected_path
+	var result := BlockEditorModel.save_edited_block(collect_current_data(), _content_root, source)
+	if not bool(result.get("ok", false)):
 		var errs: Array = result.get("errors", [])
 		_set_status("保存拒否: %s" % "; ".join(PackedStringArray(errs)), true)
+		return result
+	# 定義内IDが重複するファイルがあっても、保存したファイルを編集対象にします
+	var written := String(result.get("written_path", ""))
+	reload_blocks()
+	_select_block_by_path(written)
+	var message := "保存完了: %s" % written.get_file()
+	# 元ファイルはマップなどから参照され得るため削除せず、利用者へ知らせます
+	if not source.is_empty() and source != written:
+		message += "（旧ファイル %s は残しています。不要なら削除してください。）" % source.get_file()
+	_set_status(message, false)
 	return result
 
 
 # {
-#   責務: [_apply_data_to_form: ブロック定義辞書の内容を各編集コントロールとプレビューへ反映します]
-#   処理: [1: 各入力欄へ値を設定し、_update_previewを呼びます]
+#   責務: [_select_block_by_path: ファイルの絶対パスが一致する一覧項目を選択します]
+#   処理: [1: _entries内からabsolute_path一致項目を探してselect_block_by_indexを呼びます]
+#   引数: [file_path: 選択するJSONの絶対パス（String）]
+#   戻り値: [result: なし]
+# }
+func _select_block_by_path(file_path: String) -> void:
+	for i in range(_entries.size()):
+		if String(_entries[i].get("absolute_path", "")) == file_path:
+			select_block_by_index(i)
+			return
+
+
+# {
+#   責務: [_apply_data_to_form: ブロック定義辞書の内容を型を確かめて各編集コントロールとプレビューへ反映します]
+#   処理: [
+#     1: 文字列・真偽値として正しい値だけを入力欄へ設定し、型が違う値は空欄か既定値にします
+#     2: _update_previewを呼びます
+#   ]
 #   引数: [data: 表示するブロック定義辞書（Dictionary）]
 #   戻り値: [result: なし]
 # }
 func _apply_data_to_form(data: Dictionary) -> void:
+	# 壊れたJSONの値を直接変換すると実行時エラーになるため、型を確かめて取り出します
 	if _id_edit != null:
-		_id_edit.text = String(data.get("id", ""))
+		_id_edit.text = _text_or(data, "id", "")
 	if _name_edit != null:
-		_name_edit.text = String(data.get("display_name", ""))
+		_name_edit.text = _text_or(data, "display_name", "")
 	if _player_walkable_check != null:
-		_player_walkable_check.button_pressed = bool(data.get("player_walkable", true))
+		_player_walkable_check.button_pressed = _flag_or(data, "player_walkable", true)
 	if _enemy_spawnable_check != null:
-		_enemy_spawnable_check.button_pressed = bool(data.get("enemy_spawnable", false))
+		_enemy_spawnable_check.button_pressed = _flag_or(data, "enemy_spawnable", false)
 	if _enemy_walkable_check != null:
-		_enemy_walkable_check.button_pressed = bool(data.get("enemy_walkable", true))
+		_enemy_walkable_check.button_pressed = _flag_or(data, "enemy_walkable", true)
 	var app: Dictionary = data.get("appearance", {}) if data.get("appearance") is Dictionary else {}
-	var app_type := String(app.get("type", "color"))
-	var app_val := String(app.get("value", BlockEditorModel.DEFAULT_COLOR))
+	var app_type := _text_or(app, "type", "color")
+	var app_val := _text_or(app, "value", BlockEditorModel.DEFAULT_COLOR)
 	if _appearance_type_option != null:
 		var type_idx := BlockEditorModel.APPEARANCE_TYPES.find(app_type)
 		_appearance_type_option.select(type_idx if type_idx >= 0 else 0)
+	# 種別が壊れていても選択欄の表示と一致させ、前のブロックの色が残らないようにします
+	var shown_type := app_type if BlockEditorModel.APPEARANCE_TYPES.has(app_type) else "color"
 	if _appearance_value_edit != null:
 		_appearance_value_edit.text = app_val
 	if _color_picker != null:
-		_color_picker.visible = (app_type == "color")
-		if app_type == "color":
+		_color_picker.visible = (shown_type == "color")
+		if shown_type == "color":
 			_color_picker.color = BlockEditorModel.parse_color(app_val)
 	_update_preview()
+
+
+# {
+#   責務: [_text_or: 辞書の値を表示用の文字列として型を確かめて返します]
+#   処理: [
+#     1: キーがなければfallbackを返します
+#     2: 値が文字列ならその値を、型が違えば保存させないため空文字を返します
+#   ]
+#   引数: [
+#     data: 参照する辞書（Dictionary）
+#     key: 参照するキー（String）
+#     fallback: キーがない時の値（String）
+#   ]
+#   戻り値: [result: 表示する文字列（String）]
+# }
+func _text_or(data: Dictionary, key: String, fallback: String) -> String:
+	if not data.has(key):
+		return fallback
+	var value: Variant = data[key]
+	return value if value is String else ""
+
+
+# {
+#   責務: [_flag_or: 辞書の値が真偽値ならその値を、それ以外なら代替値を返します]
+#   処理: [1: キーの値の型を確認して返します]
+#   引数: [
+#     data: 参照する辞書（Dictionary）
+#     key: 参照するキー（String）
+#     fallback: キーがないか真偽値でない時の値（bool）
+#   ]
+#   戻り値: [result: チェック欄へ設定する値（bool）]
+# }
+func _flag_or(data: Dictionary, key: String, fallback: bool) -> bool:
+	var value: Variant = data.get(key, fallback)
+	return value if value is bool else fallback
 
 
 # {

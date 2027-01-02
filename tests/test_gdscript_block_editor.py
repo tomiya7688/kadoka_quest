@@ -15,6 +15,7 @@ import subprocess
 
 import pytest
 
+from kadoka_quest.data.repository import GameRepository
 from test_gdscript_bootstrap import GODOT, ROOT
 
 
@@ -38,7 +39,8 @@ def prepare_temp_blocks_root(tmp_path: Path) -> Path:
 #   処理: [
 #     1: 一時data/blocksコピーを作成し、正規data/は読み取り専用でプローブを実行します
 #     2: stderrにSCRIPT ERROR/ERRORがなくプローブ結果がok=Trueであることを検証します
-#     3: 正規data/blocks/*.jsonが一切変更されていないことを確認します
+#     3: 一時ルートの実ファイルで、保存先の名前と色の保存形式を確認します
+#     4: 正規data/blocks/*.jsonが一切変更されていないことを確認します
 #   ]
 #   引数: [tmp_path: pytestが提供する一時ディレクトリ（Path）]
 #   戻り値: [result: なし]
@@ -78,6 +80,11 @@ def test_block_editor_probe_in_godot(tmp_path: Path) -> None:
             break
     assert result is not None, f"No probe result ({completed.returncode}):\n{completed.stdout}\n{completed.stderr}"
     assert result == {"ok": True, "failures": []}
+    # Python版が読むファイル名と色の形式を、Godotが書いた実ファイルで確かめます。
+    repository = GameRepository(temp_root / "save_case" / "data")
+    assert repository.get_block("draft_new")["id"] == "draft_new"
+    assert not (temp_root / "save_case" / "data" / "blocks" / "draft_old.json").exists()
+    assert repository.get_block("short_color")["appearance"]["value"] == "#FF0000"
     current_files = {p.name: p.read_bytes() for p in sorted((ROOT / "data" / "blocks").glob("*.json"))}
     assert current_files == original_files
 

@@ -24,7 +24,7 @@ func _initialize() -> void:
 #   責務: [_run: 全検証項目を実行し、結果をBase64エンコードしたJSONとして標準出力へ出力します]
 #   処理: [
 #     1: 引数から一時コンテンツルートを受け取ります
-#     2: 正規data/blocks読込、一時コピーのCRUDと未知キー保持、不正入力・破損JSON保護、シーン起動を検証します
+#     2: 正規data/blocks読込、一時コピーのCRUDと未知キー保持、不正入力・破損JSON保護、シーン起動、保存先と衝突、型が壊れたJSONの表示を検証します
 #     3: KADOKA_CONTRACT_RESULT=形式で結果を出力して終了します
 #   ]
 #   引数: []
@@ -41,6 +41,9 @@ func _run() -> void:
 		_verify_temp_crud_and_unknown_keys(temp_root)
 		_verify_invalid_inputs_and_corrupt_protection(temp_root)
 		_verify_scene_startup(temp_root)
+		# 他の検証用ファイルに影響されないよう、専用の空ルートで画面操作を検証します
+		_verify_save_destination_and_conflicts(temp_root.path_join("save_case"))
+		_verify_broken_types_display(temp_root.path_join("broken_case"))
 	var payload := JSON.stringify({"ok": failures.is_empty(), "failures": Array(failures)})
 	print("KADOKA_CONTRACT_RESULT=" + Marshalls.utf8_to_base64(payload))
 	quit(0 if failures.is_empty() else 1)
@@ -199,3 +202,131 @@ func _verify_scene_startup(temp_root: String) -> void:
 	if not bool(draft_val.get("ok", false)):
 		failures.append("BlockEditorシーン上の下書き検証に失敗しました: %s" % str(draft_val.get("errors", [])))
 	editor.queue_free()
+
+
+# {
+#   責務: [_verify_save_destination_and_conflicts: 画面操作で保存先が現在のIDに従い、衝突と短い色指定が正しく扱われることを確認します]
+#   処理: [
+#     1: 新規下書きのIDを変えて保存し、新しい名前のファイルだけができることを確認します
+#     2: 既存ブロックのIDを変えて保存し、旧ファイルが残ることと画面の通知を確認します
+#     3: 衝突・大文字小文字違い・フォルダー外のID・アルファ付き色が拒否され、両ファイルが不変であることを確認します
+#     4: #F00が#FF0000で保存されることを確認します
+#   ]
+#   引数: [case_root: この検証専用の空のコンテンツルート（String）]
+#   戻り値: [result: なし]
+# }
+func _verify_save_destination_and_conflicts(case_root: String) -> void:
+	var editor := _open_editor(case_root)
+	var blocks_dir := BlockEditorModel.resolve_blocks_dir(case_root)
+	var id_edit: LineEdit = editor.find_child("IdEdit", true, false)
+	var value_edit: LineEdit = editor.find_child("AppearanceValueEdit", true, false)
+	var status: Label = editor.find_child("StatusLabel", true, false)
+
+	# 下書き作成後にIDを変えても、作成時の名前のファイルは作られません
+	editor.create_new_block("draft_old", "下書き")
+	id_edit.text = "draft_new"
+	_expect(bool(editor.save_current_block().get("ok", false)), "ID変更した新規ブロックを保存できません。")
+	_expect(FileAccess.file_exists(blocks_dir.path_join("draft_new.json")), "新しいIDのファイルがありません。")
+	_expect(not FileAccess.file_exists(blocks_dir.path_join("draft_old.json")), "古いIDのファイルができています。")
+
+	# 既存ブロックの改名では、参照切れとデータ消失を避けるため旧ファイルを残します
+	id_edit.text = "renamed"
+	_expect(bool(editor.save_current_block().get("ok", false)), "既存ブロックのID変更を保存できません。")
+	_expect(FileAccess.file_exists(blocks_dir.path_join("renamed.json")), "改名後のファイルがありません。")
+	_expect(FileAccess.file_exists(blocks_dir.path_join("draft_new.json")), "改名前のファイルが消えています。")
+	_expect(status.text.contains("draft_new.json"), "旧ファイルを残した通知がありません。")
+
+	# 衝突する保存は、相手と編集元のどちらも変更しません
+	editor.create_new_block("other", "別ブロック")
+	_expect(bool(editor.save_current_block().get("ok", false)), "衝突確認用ブロックを保存できません。")
+	var other_before := FileAccess.get_file_as_bytes(blocks_dir.path_join("other.json"))
+	var renamed_before := FileAccess.get_file_as_bytes(blocks_dir.path_join("renamed.json"))
+	editor.select_block_by_id("other")
+	for bad_id in ["renamed", "RENAMED", "Other", "../evil", "a/b", "a\\b", ".."]:
+		id_edit.text = bad_id
+		_expect(not bool(editor.save_current_block().get("ok", false)), "保存できてはいけないIDです: %s" % bad_id)
+		_expect(status.text.begins_with("保存拒否"), "拒否理由が表示されていません: %s" % bad_id)
+	editor.create_new_block("renamed", "衝突する下書き")
+	_expect(not bool(editor.save_current_block().get("ok", false)), "新規下書きが既存ブロックを上書きしました。")
+	_expect(FileAccess.get_file_as_bytes(blocks_dir.path_join("other.json")) == other_before, "編集元が変化しています。")
+	_expect(FileAccess.get_file_as_bytes(blocks_dir.path_join("renamed.json")) == renamed_before, "衝突相手が変化しています。")
+
+	# 短い色指定は6桁へ展開し、アルファ付きは拒否します
+	editor.create_new_block("short_color", "短い色")
+	value_edit.text = "#FF0000FF"
+	_expect(not bool(editor.save_current_block().get("ok", false)), "アルファ付きの色が保存されました。")
+	value_edit.text = "#F00"
+	_expect(bool(editor.save_current_block().get("ok", false)), "短い色指定を保存できません。")
+	var loaded := BlockEditorModel.load_block_by_id("short_color", case_root)
+	var appearance: Dictionary = (loaded.get("data", {}) as Dictionary).get("appearance", {})
+	_expect(appearance.get("value", "") == "#FF0000", "#F00が#FF0000で保存されていません。")
+	_expect(value_edit.text == "#FF0000", "保存後の入力欄が保存内容と一致しません。")
+	editor.queue_free()
+
+
+# {
+#   責務: [_verify_broken_types_display: 型が壊れたJSONを選んでも安全に表示され、誤りが残ることを確認します]
+#   処理: [
+#     1: 正常なブロックと、数値のid・表示名・外観や非辞書の外観を持つJSONを作成します
+#     2: 壊れた項目を選び、前の内容が残らないことと誤りの表示を確認します
+#   ]
+#   引数: [case_root: この検証専用の空のコンテンツルート（String）]
+#   戻り値: [result: なし]
+# }
+func _verify_broken_types_display(case_root: String) -> void:
+	_expect(bool(BlockEditorModel.create_and_save_block("a_good", "正常", case_root).get("ok", false)), "正常ブロックを作成できません。")
+	var broken := {
+		"z_numbers": {"id": 5, "display_name": 7, "player_walkable": "yes", "appearance": {"type": 3, "value": 9}},
+		"z_scalar": {"id": 6, "display_name": null, "enemy_walkable": null, "appearance": 4},
+	}
+	var blocks_dir := BlockEditorModel.resolve_blocks_dir(case_root)
+	for file_id in broken:
+		var file := FileAccess.open(blocks_dir.path_join("%s.json" % file_id), FileAccess.WRITE)
+		if file == null:
+			failures.append("型が壊れたJSONを作成できません: %s" % file_id)
+			return
+		file.store_string(JSON.stringify(broken[file_id]))
+		file.close()
+
+	var editor := _open_editor(case_root)
+	var id_edit: LineEdit = editor.find_child("IdEdit", true, false)
+	var name_edit: LineEdit = editor.find_child("DisplayNameEdit", true, false)
+	var status: Label = editor.find_child("StatusLabel", true, false)
+	# 正常な項目の表示後に壊れた項目を選び、残留を検出します
+	for file_id in broken:
+		editor.select_block_by_id("a_good")
+		_expect(editor.select_block_by_id(file_id), "壊れた項目を選択できません: %s" % file_id)
+		_expect(id_edit.text == "" and name_edit.text == "", "前の内容が残っています: %s" % file_id)
+		_expect(status.text.contains("'id'") and status.text.contains("'display_name'"), "誤りが表示されていません: %s" % file_id)
+	editor.queue_free()
+
+
+# {
+#   責務: [_open_editor: 指定ルートを参照するブロックエディタ画面を生成してツリーへ追加します]
+#   処理: [
+#     1: blocksディレクトリを用意します
+#     2: シーンを生成し、ルートを設定してツリーへ追加します
+#   ]
+#   引数: [case_root: 画面が参照するコンテンツルート（String）]
+#   戻り値: [result: 生成した画面ノード（Node）]
+# }
+func _open_editor(case_root: String) -> Node:
+	DirAccess.make_dir_recursive_absolute(BlockEditorModel.resolve_blocks_dir(case_root))
+	var editor := BlockEditorScene.instantiate()
+	editor.set_content_root(case_root)
+	root.add_child(editor)
+	return editor
+
+
+# {
+#   責務: [_expect: 条件が偽なら失敗メッセージを記録します]
+#   処理: [1: conditionを確認してfailuresへ追加します]
+#   引数: [
+#     condition: 成立すべき条件（bool）
+#     message: 不成立時の記録内容（String）
+#   ]
+#   戻り値: [result: なし]
+# }
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
