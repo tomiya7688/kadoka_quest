@@ -417,6 +417,59 @@ ai.json
 {"schema_version": 1, "items": {"antidote_herb": {"name": "どくけし草", "hp_rate": 0.0, "mp_rate": 0.0, "cures": ["poison"]}}}
 ```
 
+## GDScript版の戦闘用消耗品（data/items/battle_consumables.json）
+
+`data/items/battle_consumables.json` は、戦闘中の一時強化・弱体化と、逃走・遭遇の補助に使う消耗品の定義を置くJSONオブジェクトです。読込と検査は `gdscript/engine/battle_consumable_contract.gd` の `parse_catalog` が行い、`CATALOG_PATH` がこのファイルの位置を表します。この契約は純粋なデータ変換だけで、所持数の保存や描画は行いません。
+
+- `schema_version` は1で書きます。整数の1とJSON由来の1.0だけを受け付けます。欠落・2・真偽値・文字列・NANなどは、1件も読まずに文書全体を失敗にします（`items` は空で、警告は `schema_version` を含む1件です）。
+- `items` は辞書で、キーが消耗品IDです。IDが空文字・非文字列の行は警告を残して読み飛ばします。定義が辞書でない行も同様です。
+- 文書の `items` が辞書でない時は、読込全体が失敗します。個々の行の不正は、その行だけを除外して `warnings` に残し、全体は成功として返します。除外された消耗品は、使用時に `unknown_item` として拒否されます。
+
+共通の項目は次のとおりです。
+
+| 項目 | 既定値 | 許される値・検査 |
+|---|---|---|
+| `category` | なし（必須） | `stat_buff` / `stat_debuff` / `escape_assist` / `encounter_assist` |
+| `name` | ID | 文字列へ変換して使います（検査なし） |
+| `usage_scope` | `battle_only` | `battle_only` / `field_only` / `field_or_battle` |
+| `target` | `ally_single` | `ally_single` / `enemy_single` / `party` / `self` |
+| `stack_rule` | `max_multiplier_and_extend` | 下の組合せ表の規則だけ。既定値のまま使うと、逃走補助と弱体化は拒否されるので必ず書きます |
+| `duration` | 0 | 0以上の整数。小数でも小数部が0なら受け付けます |
+| `boss_blocked` | false | 真偽値へ変換します（検査なし）。真ならボス戦で使用を拒否します |
+| `description` | 空文字 | 文字列へ変換します（検査なし） |
+
+分類ごとの項目は次のとおりです。
+
+- `stat_buff`（味方の能力を上げる）: `stat` は `attack` / `defense` / `speed` / `magic` のいずれか。`multiplier` は有限な数で1.0より大きいこと。`duration` は1以上。
+- `stat_debuff`（敵の能力を下げる）: `stat` は同じ4種。`multiplier` は有限な数で0より大きく1.0未満。`duration` は1以上。
+- `escape_assist`（逃走を補助する）: `escape_bonus` は有限な数で0より大きいこと。持続は使わず、`duration` は0を書きます（0以外も受け付けますが、効果には使われません）。
+- `encounter_assist`（遭遇率を変える）: `encounter_rate_multiplier` は有限な数で0より大きいこと（上限の検査はありません）。`duration` は1以上。
+
+期間の単位は、契約の中では `remaining_turns` のターン数として扱います。どの場面で減らすか（戦闘のターンか、フィールドの歩数か）は、この契約では定義していません。フィールドでの減算は、呼び出し側で決めてください。
+
+分類と `stack_rule` の許される組合せは次のとおりです。表にない組合せは、読込時に拒否します。
+
+| 分類 | 許される `stack_rule` | 理由 |
+|---|---|---|
+| `stat_buff` | `max_multiplier_and_extend` / `refresh` | 強化は倍率を上げる向きなので最大値を採ります。 |
+| `stat_debuff` | `min_multiplier_and_extend` / `refresh` | 弱体化は倍率を下げる向きなので最小値を採ります。 |
+| `encounter_assist` | `max_multiplier_and_extend` / `refresh` | 遭遇率の補助は倍率を上げる向きです。 |
+| `escape_assist` | `instant` だけ | 持続を持たず、`apply_stack_rule` が常に即時効果として返すためです。 |
+
+`instant` は逃走補助以外に付けると拒否します。`escape_assist` に継続用の規則を付けた時も拒否します。
+重ね掛けは、分類と `stat` が両方同じ効果だけに統合します。違う能力の効果や違う分類の効果とは混ぜず、消耗品自身の倍率と持続を返します。`stat` を持たない遭遇補助は、分類が同じなら統合します。
+
+使う側の注意は次のとおりです。
+
+- 読込の結果の `warnings` を確かめてください。警告のある行は、カタログに入りません。
+- `use_item` は、呼び出し側の所持品辞書を書き換えません。拒否された時は所持数が減らず、`inventory` を返しません。
+- 効果は `effect` の純粋なデータとして返します。保存と適用は呼び出し側の仕事です。
+- JSONではNANや無限大を書けません。コードから渡す値も、有限でない数は拒否されます。
+
+```json
+{"schema_version": 1, "items": {"disrupt_powder": {"name": "じゃまの粉", "category": "stat_debuff", "usage_scope": "battle_only", "target": "enemy_single", "stat": "defense", "multiplier": 0.85, "duration": 3, "stack_rule": "min_multiplier_and_extend", "boss_blocked": false, "description": "敵1体の防御力を3ターンのあいだ0.85倍に下げる。"}}}
+```
+
 ## 頼みごと（マップのイベント `request`）
 
 Godot版が、道具を渡すと報酬を1回だけもらえるイベントとして扱います。Python版はこの種類を扱いません。
