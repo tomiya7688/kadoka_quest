@@ -11,6 +11,26 @@ const VALID_TARGETS := ["ally_single", "enemy_single", "party", "self"]
 const VALID_STACK_RULES := ["max_multiplier_and_extend", "min_multiplier_and_extend", "refresh", "instant"]
 const VALID_STATS := ["attack", "defense", "speed", "magic"]
 
+# {
+#   責務: [ALLOWED_STACK_RULES_BY_CATEGORY: 分類ごとに正しく扱える重ね掛け規則の一覧を定義します]
+#   処理: [
+#     1: 強化・弱体化・遭遇補助の継続効果は、倍率の向きが合う規則だけを許します
+#     2: 逃走補助は即時効果の規則だけを許します
+#   ]
+#   引数: []
+#   戻り値: [result: 分類をキーに許可規則の配列を返す定数辞書（Dictionary）]
+# }
+const ALLOWED_STACK_RULES_BY_CATEGORY := {
+	# 強化は倍率を上げる向きなので最大値を採用する。上書きのrefreshも継続効果として正しく扱える。
+	"stat_buff": ["max_multiplier_and_extend", "refresh"],
+	# 弱体化は倍率を下げる向きなので最小値を採用する。min以外を許すと弱体化が弱まるため拒否する。
+	"stat_debuff": ["min_multiplier_and_extend", "refresh"],
+	# 逃走補助は持続を持たず、apply_stack_ruleが常に即時効果として返すため instant 以外は拒否する。
+	"escape_assist": ["instant"],
+	# 遭遇率の補助は倍率を上げる向きなので最大値を採用する。
+	"encounter_assist": ["max_multiplier_and_extend", "refresh"],
+}
+
 
 # {
 #   責務: [parse_catalog: 戦闘用消耗品カタログのJSON文書を検証・正規化します]
@@ -24,6 +44,7 @@ const VALID_STATS := ["attack", "defense", "speed", "magic"]
 static func parse_catalog(document: Variant) -> Dictionary:
 	var items := {}
 	var warnings: Array[String] = []
+	# 文書全体が壊れている場合は1件も読まず、呼び出し側に失敗を返す。
 	if not document is Dictionary:
 		warnings.append("battle_consumables文書が辞書ではありません。")
 		return {"ok": false, "items": items, "warnings": warnings}
@@ -31,6 +52,7 @@ static func parse_catalog(document: Variant) -> Dictionary:
 	if not raw_items is Dictionary:
 		warnings.append("items辞書が見つかりません。")
 		return {"ok": false, "items": items, "warnings": warnings}
+	# 1件の不正で全体を止めず、その行だけ警告して除外する。除外された定義は使用時にunknown_itemになる。
 	for item_id: Variant in raw_items:
 		if not item_id is String or str(item_id).is_empty():
 			warnings.append("空または非文字列の消耗品IDを無視しました。")
@@ -47,7 +69,8 @@ static func parse_catalog(document: Variant) -> Dictionary:
 #   責務: [_normalize_item: 1件の戦闘用消耗品定義を検証・正規化します]
 #   処理: [
 #     1: カテゴリ・使用場面・対象・重ね掛け規則の妥当性を確認します
-#     2: カテゴリ別の数値パラメータ（倍率・逃走補助・持続ターン）を検証して辞書化します
+#     2: カテゴリと重ね掛け規則の組合せを分類ごとの許可表と照合し、表にない組合せを拒否します
+#     3: カテゴリ別の数値パラメータを型・有限性・範囲の順に検証して辞書化します
 #   ]
 #   引数: [
 #     item_id: 消耗品ID（String）
@@ -70,6 +93,10 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 	var stack_rule := str(entry.get("stack_rule", "max_multiplier_and_extend"))
 	if stack_rule not in VALID_STACK_RULES:
 		return {"ok": false, "message": "stack_ruleが不正です: " + item_id}
+	# 組合せを先に確かめる。逃走補助に継続用の規則を付けた定義などを通すと、使用時に効果が消えたまま成功するため。
+	var allowed_rules: Array = ALLOWED_STACK_RULES_BY_CATEGORY[category]
+	if stack_rule not in allowed_rules:
+		return {"ok": false, "message": "stack_ruleがcategoryに対して許されない組合せです: " + item_id}
 	var raw_duration: Variant = entry.get("duration", 0)
 	if not _non_negative_integer(raw_duration):
 		return {"ok": false, "message": "durationが不正です: " + item_id}
@@ -85,12 +112,13 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 		"boss_blocked": bool(entry.get("boss_blocked", false)),
 		"description": str(entry.get("description", "")),
 	}
+	# 小数の効果値は、NANや無限大が範囲の比較を素通りするため、範囲の検査より前に型と有限性を確かめる。
 	if category == "stat_buff" or category == "stat_debuff":
 		var stat := str(entry.get("stat", ""))
 		if stat not in VALID_STATS:
 			return {"ok": false, "message": "statが不正です: " + item_id}
 		var raw_mult: Variant = entry.get("multiplier", null)
-		if not (raw_mult is int or raw_mult is float) or float(raw_mult) <= 0.0:
+		if not _is_finite_number(raw_mult) or float(raw_mult) <= 0.0:
 			return {"ok": false, "message": "multiplierが不正です: " + item_id}
 		if duration <= 0:
 			return {"ok": false, "message": "バフ/デバフのdurationは1以上が必要です: " + item_id}
@@ -103,12 +131,12 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 		item["multiplier"] = mult
 	elif category == "escape_assist":
 		var raw_bonus: Variant = entry.get("escape_bonus", null)
-		if not (raw_bonus is int or raw_bonus is float) or float(raw_bonus) <= 0.0:
+		if not _is_finite_number(raw_bonus) or float(raw_bonus) <= 0.0:
 			return {"ok": false, "message": "escape_bonusが不正です: " + item_id}
 		item["escape_bonus"] = float(raw_bonus)
 	elif category == "encounter_assist":
 		var raw_rate: Variant = entry.get("encounter_rate_multiplier", null)
-		if not (raw_rate is int or raw_rate is float) or float(raw_rate) <= 0.0:
+		if not _is_finite_number(raw_rate) or float(raw_rate) <= 0.0:
 			return {"ok": false, "message": "encounter_rate_multiplierが不正です: " + item_id}
 		if duration <= 0:
 			return {"ok": false, "message": "encounter_assistのdurationは1以上が必要です: " + item_id}
@@ -131,6 +159,7 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 #   戻り値: [result: ok=trueとitem、またはok=false・error・message（Dictionary）]
 # }
 static func can_use(item_id: Variant, catalog: Dictionary, inventory: Dictionary, context: Dictionary = {}) -> Dictionary:
+	# 不正なIDは辞書の検索に使う前に弾く。型の違う値を検索へ渡すと呼び出し側の誤りが未登録IDと区別できなくなるため、専用の拒否で返す。
 	if not item_id is String or str(item_id).is_empty():
 		return _reject("invalid_item_id", "消耗品IDが不正です。")
 	var id := str(item_id)
@@ -140,15 +169,18 @@ static func can_use(item_id: Variant, catalog: Dictionary, inventory: Dictionary
 	var owned := int(inventory.get(id, 0))
 	if owned < 1:
 		return _reject("insufficient_item", "所持数が不足しています: " + id)
+	# 使用場面の制限は、戦闘中と戦闘外で効果の意味が変わるため、所持数の次に確認する。
 	var in_battle := bool(context.get("in_battle", true))
 	var usage_scope := str(item.get("usage_scope", "battle_only"))
 	if usage_scope == "battle_only" and not in_battle:
 		return _reject("battle_only", "戦闘中のみ使用できます: " + id)
 	if usage_scope == "field_only" and in_battle:
 		return _reject("field_only", "フィールド中のみ使用できます: " + id)
+	# ボス戦では逃走補助を使わせない。ボスからの逃走を消耗品で成立させないための制限。
 	var is_boss_battle := bool(context.get("is_boss_battle", false))
 	if bool(item.get("boss_blocked", false)) and is_boss_battle:
 		return _reject("boss_escape_blocked", "ボス戦では使用できません: " + id)
+	# 対象が戦闘不能なら、味方・敵の単体対象への使用を拒否する。対象情報が無い呼び出しは検査を省く。
 	var target := str(item.get("target", "ally_single"))
 	if (target == "ally_single" or target == "enemy_single") and context.has("target_alive"):
 		if not bool(context.get("target_alive", true)):
@@ -171,6 +203,7 @@ static func can_use(item_id: Variant, catalog: Dictionary, inventory: Dictionary
 static func apply_stack_rule(existing_effect: Dictionary, item: Dictionary) -> Dictionary:
 	var category := str(item.get("category", ""))
 	var stack_rule := str(item.get("stack_rule", "max_multiplier_and_extend"))
+	# 逃走補助は持続を持たないため、規則に関係なく即時効果として返す。
 	if stack_rule == "instant" or category == "escape_assist":
 		return {
 			"category": category,
@@ -181,12 +214,14 @@ static func apply_stack_rule(existing_effect: Dictionary, item: Dictionary) -> D
 		}
 	var new_turns := int(item.get("duration", 0))
 	var new_mult := float(item.get("multiplier", item.get("encounter_rate_multiplier", 1.0)))
+	# 同じ分類の既存効果があるときだけ統合する。別分類の効果とは混ぜない。
 	var has_existing := not existing_effect.is_empty() and str(existing_effect.get("category", "")) == category
 	var final_mult := new_mult
 	var final_turns := new_turns
 	if has_existing:
 		var old_mult := float(existing_effect.get("multiplier", new_mult))
 		var old_turns := int(existing_effect.get("remaining_turns", 0))
+		# 倍率は規則の向きで強い方を残し、持続は長い方を残す。再使用で効果が縮まないようにするため。
 		if stack_rule == "max_multiplier_and_extend":
 			final_mult = maxf(old_mult, new_mult)
 			final_turns = maxi(old_turns, new_turns)
@@ -194,6 +229,7 @@ static func apply_stack_rule(existing_effect: Dictionary, item: Dictionary) -> D
 			final_mult = minf(old_mult, new_mult)
 			final_turns = maxi(old_turns, new_turns)
 		elif stack_rule == "refresh":
+			# refreshは既存値を捨てて新規値で置き換える。
 			final_mult = new_mult
 			final_turns = new_turns
 	var effect := {
@@ -224,11 +260,13 @@ static func apply_stack_rule(existing_effect: Dictionary, item: Dictionary) -> D
 #   戻り値: [result: ok=true・item_id・item・inventory・consumed・effect・stack_rule、または理由付き拒否（Dictionary）]
 # }
 static func use_item(item_id: Variant, catalog: Dictionary, inventory: Dictionary, context: Dictionary = {}) -> Dictionary:
+	# 拒否時は所持品に触らず返す。検査の前に減らすと、使えなかった消耗品が消えるため。
 	var check := can_use(item_id, catalog, inventory, context)
 	if not check["ok"]:
 		return check
 	var id := str(item_id)
 	var item: Dictionary = check["item"]
+	# 呼び出し側の所持品を書き換えないよう複製してから1個減らす。0個になったキーは残さない。
 	var next_inventory := inventory.duplicate(true)
 	var remaining := int(next_inventory.get(id, 0)) - 1
 	if remaining > 0:
@@ -260,6 +298,24 @@ static func use_item(item_id: Variant, catalog: Dictionary, inventory: Dictionar
 # }
 static func _reject(error_code: String, message: String) -> Dictionary:
 	return {"ok": false, "error": error_code, "message": message}
+
+
+# {
+#   責務: [_is_finite_number: 値が有限な数値（整数または有限の小数）か判定します]
+#   処理: [
+#     1: intはそのまま有限な数値として扱います
+#     2: floatは NAN・無限大を除外して判定します
+#     3: それ以外の型（null・文字列など）は数値でないとして拒否します
+#   ]
+#   引数: [value: 検証対象（Variant）]
+#   戻り値: [result: 有限な数値ならtrue（bool）]
+# }
+static func _is_finite_number(value: Variant) -> bool:
+	if value is int:
+		return true
+	if value is float:
+		return is_finite(value)
+	return false
 
 
 # {
