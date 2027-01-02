@@ -74,7 +74,7 @@ def test_developer_hub_probe_in_godot(tmp_path: Path) -> None:
         encoding="utf-8",
         errors="replace",
         capture_output=True,
-        timeout=60,
+        timeout=180,
         check=False,
     )
     assert "SCRIPT ERROR" not in completed.stderr, completed.stderr

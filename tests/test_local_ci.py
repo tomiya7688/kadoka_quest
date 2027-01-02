@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/python-app.yml"
 SETUP_PREFIXES = (
     "python -m pip",
+    "python -I -m pip --isolated install ",
     "python -m venv",
     ".package-venv/",
     "cd ",

@@ -97,7 +97,7 @@ class PhysicalSkillQuoteTests(unittest.TestCase):
         process = subprocess.run(
             [str(fixture.GODOT), "--headless", "--path", str(fixture.ROOT / "gdscript"),
              "--script", "res://tests/run_physical_skill_probe.gd", "--", str(path)],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            cwd=self.folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
         )
         # 結果が出ていてもエンジン診断を成功として扱わない。
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)

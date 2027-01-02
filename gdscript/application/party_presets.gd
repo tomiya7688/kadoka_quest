@@ -88,6 +88,55 @@ func save_new(name: String, members: Array) -> Dictionary:
 
 
 # {
+#   責務: [update_existing: 既存のプリセットの名前を保ったまま、内容を渡された編成で置き換えます]
+#   処理: [
+#     1: 対象のプリセットを読み、無い・壊れている場合は断ります
+#     2: 編成の下書きと同じ規則で、重複と所有していない個体を確かめます
+#     3: 元の名前のまま、同じファイルへ新しい内容を書きます
+#   ]
+#   引数: [
+#     filename: 上書きするプリセットのファイル名（String）
+#     members: 置き換える4枠の個体IDと空き枠（Array）
+#   ]
+#   戻り値: [result: 成功時はok・filename・name、失敗時はok・message（Dictionary）]
+# }
+func update_existing(filename: String, members: Array) -> Dictionary:
+	var profile := _profile()
+	if not profile["ok"]:
+		return profile
+	var store := Store.new(profile["path"])
+	# 上書き対象が無い時は、新規作成せずに理由を返します（ファイルの確認はデータ層へ任せます）。
+	if not store.has_document(filename):
+		return {"ok": false, "message": "上書きするプリセットがありません: " + filename}
+	var existing: Dictionary = store.read_document(filename)
+	if not existing["ok"]:
+		return existing
+	var valid := Contract.validate(existing["value"])
+	if not valid["ok"]:
+		return valid
+	var roster: Dictionary = persistence.read_owned_roster()
+	if not roster["ok"]:
+		return roster
+	var draft = Selection.new()
+	valid = draft.start(members)
+	if not valid["ok"]:
+		return valid
+	valid = draft.validate(roster["records"])
+	if not valid["ok"]:
+		return valid
+	var name := str(existing["value"]["name"])
+	var document := Contract.create(name, members)
+	if not document["ok"]:
+		return document
+	# Contract.create は名前の前後の空白を消すため、今の名前を戻して、保存する内容と戻り値の名前を一致させます。
+	document["value"]["name"] = name
+	var written: Dictionary = store.update_document(filename, document["value"])
+	if not written["ok"]:
+		return written
+	return {"ok": true, "filename": filename, "name": name}
+
+
+# {
 #   責務: [load_draft: 下書きを読み込む]
 #   処理: [1: 下書きを読み込む]
 #   引数: [

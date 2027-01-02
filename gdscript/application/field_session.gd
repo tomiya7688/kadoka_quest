@@ -89,6 +89,28 @@ func move_player(dx: int, dy: int) -> Dictionary:
 
 
 # {
+#   責務: [despawn_fixed_mob: 固定モブをこのマップの表示から取り除き、入り直しても消えたままにする記録を残します]
+#   処理: [
+#     1: 固定モブの管理へ取り除きを任せ、見つからなければその失敗を返します
+#     2: 入り直しても消えたままの個体だけ、消滅したキーを重複なく記録します
+#     3: マップに残る個体は変えません
+#   ]
+#   引数: [npc: 取り除く固定モブの辞書（Dictionary）]
+#   戻り値: [result: 成功時はok・id・key・persistent・recorded、見つからない時はok・error・message（Dictionary）]
+# }
+func despawn_fixed_mob(npc: Dictionary) -> Dictionary:
+	var result: Dictionary = fixed_mobs.despawn(npc)
+	if not result["ok"]:
+		return result
+	var recorded := false
+	if result["persistent"] and not despawned_fixed_mobs.has(result["key"]):
+		despawned_fixed_mobs.append(result["key"])
+		recorded = true
+	result["recorded"] = recorded
+	return result
+
+
+# {
 #   責務: [interact: フィールド・セッションのinteractを求める]
 #   処理: [1: フィールド・セッションのinteractを求める]
 #   引数: []

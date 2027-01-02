@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "preference_multipliers": {
+    "super_favorite": 1.5,
+    "favorite": 1.25,
+    "normal": 1.0,
+    "dislike": 0.6
+  },
+  "items": {
+    "bread": {
+      "name": "パン",
+      "hp_heal": 24,
+      "mp_heal": 0,
+      "tags": ["food", "grain", "human_food"],
+      "description": "ふんわり焼き上げた素朴なパン。HPを回復する。"
+    },
+    "cheese": {
+      "name": "チーズ",
+      "hp_heal": 22,
+      "mp_heal": 0,
+      "buff": {"stat": "defense", "amount": 2, "turns": 3},
+      "tags": ["food", "dairy", "human_food"],
+      "description": "コクのある濃厚なチーズ。HPを回復し、少しの間まもりが上がる。"
+    },
+    "meat": {
+      "name": "焼いた肉",
+      "hp_heal": 40,
+      "mp_heal": 0,
+      "buff": {"stat": "attack", "amount": 2, "turns": 3},
+      "tags": ["food", "meat", "human_food"],
+      "description": "香ばしく焼き上げたお肉。HPを大きく回復し、少しの間こうげきが上がる。"
+    },
+    "grilled_fish": {
+      "name": "焼き魚",
+      "hp_heal": 32,
+      "mp_heal": 4,
+      "tags": ["food", "fish", "human_food"],
+      "description": "塩をふって焼いたお魚。HPと少しのMPを回復する。"
+    },
+    "egg": {
+      "name": "たまご",
+      "hp_heal": 20,
+      "mp_heal": 5,
+      "tags": ["food", "egg", "human_food"],
+      "description": "栄養たっぷりなたまご。HPと少しのMPを回復する。"
+    },
+    "honey": {
+      "name": "はちみつ",
+      "hp_heal": 24,
+      "mp_heal": 8,
+      "tags": ["food", "sweet", "human_food"],
+      "description": "とろりと甘いはちみつ。HPとMPをやさしく回復する。"
+    },
+    "cake": {
+      "name": "ケーキ",
+      "hp_heal": 36,
+      "mp_heal": 10,
+      "tags": ["food", "sweet", "human_food"],
+      "description": "とっておきの甘いケーキ。HPとMPを回復する。"
+    },
+    "onigiri": {
+      "name": "おにぎり",
+      "hp_heal": 30,
+      "mp_heal": 0,
+      "tags": ["food", "grain", "human_food"],
+      "description": "愛情こもった握りたてのおにぎり。HPを安定して回復する。"
+    },
+    "mushroom_dish": {
+      "name": "きのこ料理",
+      "hp_heal": 26,
+      "mp_heal": 0,
+      "cure_status": ["poison"],
+      "tags": ["food", "mushroom", "vegetable"],
+      "description": "森のきのこを香りよく炒めた一皿。HPを回復し、どくを消す。"
+    },
+    "veggie_soup": {
+      "name": "野菜スープ",
+      "hp_heal": 28,
+      "mp_heal": 6,
+      "cure_status": ["poison"],
+      "tags": ["food", "vegetable", "soup", "human_food"],
+      "description": "コトコト煮込んだ温かいスープ。HPと少しのMPを回復し、どくを消す。"
+    }
+  },
+  "species_preferences": {
+    "kadoka": {
+      "onigiri": "super_favorite",
+      "cake": "super_favorite",
+      "bread": "favorite",
+      "egg": "favorite",
+      "veggie_soup": "favorite",
+      "grilled_fish": "favorite",
+      "meat": "favorite",
+      "honey": "favorite",
+      "cheese": "normal",
+      "mushroom_dish": "normal"
+    },
+    "maru": {
+      "cake": "super_favorite",
+      "honey": "super_favorite",
+      "bread": "favorite",
+      "onigiri": "favorite",
+      "egg": "favorite",
+      "veggie_soup": "favorite",
+      "cheese": "favorite",
+      "grilled_fish": "normal",
+      "meat": "normal",
+      "mushroom_dish": "dislike"
+    },
+    "hidaneko": {
+      "meat": "super_favorite",
+      "grilled_fish": "super_favorite",
+      "egg": "favorite",
+      "cheese": "favorite",
+      "veggie_soup": "dislike",
+      "mushroom_dish": "dislike"
+    },
+    "hane_nezumi": {
+      "cheese": "super_favorite",
+      "bread": "favorite",
+      "honey": "favorite",
+      "cake": "favorite",
+      "grilled_fish": "dislike"
+    },
+    "kokedama": {
+      "veggie_soup": "super_favorite",
+      "mushroom_dish": "super_favorite",
+      "honey": "favorite",
+      "meat": "dislike"
+    },
+    "kusakaburi": {
+      "mushroom_dish": "super_favorite",
+      "veggie_soup": "favorite",
+      "honey": "favorite",
+      "meat": "dislike"
+    },
+    "tsunomame": {
+      "veggie_soup": "super_favorite",
+      "onigiri": "favorite",
+      "bread": "favorite",
+      "cheese": "dislike"
+    },
+    "slime": {
+      "honey": "super_favorite",
+      "cake": "favorite",
+      "veggie_soup": "favorite",
+      "meat": "dislike"
+    },
+    "ball_slime": {
+      "cake": "super_favorite",
+      "honey": "favorite",
+      "onigiri": "favorite",
+      "grilled_fish": "dislike"
+    },
+    "dice_slime": {
+      "egg": "super_favorite",
+      "cheese": "favorite",
+      "bread": "favorite",
+      "mushroom_dish": "dislike"
+    },
+    "metal_slime": {
+      "cheese": "super_favorite",
+      "honey": "favorite",
+      "bread": "normal",
+      "veggie_soup": "dislike"
+    },
+    "ghost": {
+      "cake": "super_favorite",
+      "mushroom_dish": "favorite",
+      "honey": "favorite",
+      "meat": "dislike"
+    }
+  }
+}

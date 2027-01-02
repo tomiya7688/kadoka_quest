@@ -16,6 +16,141 @@
 
 ```
 
+# 169. PyPI公開用ビルドでPythonのCAバンドルを照合する
+    PyPI公開用ビルドはpipとcertifiの公式wheelをハッシュで固定し、buildとTwineの導入前後に版と実CAバンドルを照合します。
+    変更したファイル
+        .github/workflows/python-publish.yml
+        tools/python-trust/README.md
+
+# 168. Godot版で戦闘になる固定モブと戦えるようにする
+    interactionがbattleの固定モブに話しかけると、その種族・そのレベルの敵1体との戦闘を始めるようにした
+    会話カードと乱数は消費せず、開始後の文言は野生と同じ「（名前） が現れた。」。戦闘中は固定モブを消さない
+    勝利してフィールドへ戻る時、despawn_after_interactionの設定がある個体だけ取り除き、respawn_on_map_enterが偽なら記録を保存する
+    実Godotのprobeで、実フィールド画面から話しかけて戦闘が始まること、勝利後に消えること、消える設定が無ければ残ることを確認した
+    あわせてワークフローへレビュー範囲の効率化を追記した（小規模な独立変更はPRのCIとCodeRabbitで完了、データ形式・セーブ互換・戦闘ルール・アーキテクチャ・複数機能にまたがる変更は従来の複数AIレビュー）
+    変更したファイル
+        gdscript/engine/fixed_mob_controller.gd
+        gdscript/application/field_application.gd
+        gdscript/data/json_documents.gd
+        gdscript/README.md
+        docs/GDScript固定モブ会話契約.md
+        docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/tests/run_fixed_mob_battle_probe.gd
+        tests/test_gdscript_fixed_mob_battle.py
+        docs/verification/2027-01-01-GDScript固定モブ戦闘.md
+
+# 167. Godot版で個体の名前を変えられるようにする
+    ステータス画面に「名前をかえる」を追加し、1体の名前だけを検査してmonster.jsonへ保存できるようにした
+    前後の空白は除いて保存し、空・空白だけ・制御文字・12文字を超える名前は理由付きで拒否する
+    書くのはmonster.jsonの名前だけで、Lv・＋・装備の項目とai.json・state.jsonは変えない。古いdigestとセーブ無しでは書かない
+    実Godotのprobeで、保存・同じ名前の非書込み・検証・拒否を確認した。実ウィンドウでの入力操作は未確認
+    あわせてワークフロー手順7へ、Godotのprobeを含むテストは同時に複数走らせない（CPU競合でタイムアウトする）旨を追記した
+    テストのGodot起動タイムアウトを60秒から180秒へ広げ、負荷の高い環境でタイムアウトを失敗と取り違えないようにした
+    変更したファイル
+        gdscript/data/monster_store.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        gdscript/ui/status_view.gd
+        gdscript/ui/roster_view.gd
+        gdscript/README.md
+        tests/test_gdscript_ranch.py
+        docs/README.md
+        docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/name_edit_contract.gd
+        gdscript/application/name_edit.gd
+        gdscript/ui/rename_view.gd
+        gdscript/tests/run_rename_probe.gd
+        tests/test_gdscript_rename.py
+        docs/GDScript個体名変更設計.md
+        docs/verification/2027-01-01-GDScript個体名変更.md
+
+# 166. Godot版の編成プリセットに上書き保存を追加する
+    編成画面のプリセット一覧で選んだプリセットへ、「選択を上書き保存」で現在の下書きを書き込めるようにした
+    ファイル名と元の表示名はそのまま残し、内容だけを置き換える（Python版のPartyStore.updateと同じ）
+    無いファイル・知らない個体・重複・5枠以上は理由付きで拒否し、ファイルを書かない。セーブが無い時も書かない
+    実Godotのprobeで、上書き・他のファイルの不変・各種の拒否を確認した。実ウィンドウでのボタン操作は未確認
+    上書きが中断して一時ファイルだけが残ったプリセットは、次の一覧・読込・上書きで復旧するようにした
+    あわせてワークフローの検証手順を見直し、1作業ごとの全ヘッドレステストを必須から外し、関連テストと影響範囲のテストを基本にした
+    変更したファイル
+        gdscript/data/party_preset_store.gd
+        gdscript/application/party_presets.gd
+        gdscript/ui/party_preset_view.gd
+        gdscript/application/field_application.gd
+        gdscript/README.md
+        tests/test_gdscript_presets.py
+        docs/CODEMAP.md
+        docs/ワークフロー/ワークフロー.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/tests/run_preset_update_probe.gd
+        tests/test_gdscript_preset_update.py
+        docs/verification/2027-01-01-GDScript編成プリセット上書き.md
+
+# 165. Godot版で会話の後に消える固定モブを実際に取り除く
+    会話の後に消える設定（despawn_after_interaction）の固定モブを、会話の終わりにマップから取り除くようにした
+    入り直しても消えたままの個体だけ、地図ID:モブIDのキーをdespawned_fixed_mobsへ重複なく記録し、state.jsonへ保存する
+    入り直すと戻る設定の個体は記録せず、再入場でまた現れる。セーブが無い時は保存だけ失敗し、その場の除去は残す
+    実Godotのprobeで、除去・再入場・保存・重複防止・保存なしの失敗を確認した。実ウィンドウでの会話操作は未確認
+    保存できなかった消滅（セーブ無し・書込み失敗）は、次の手動保存で一緒に書くようにした
+    変更したファイル
+        gdscript/engine/fixed_mob_controller.gd
+        gdscript/engine/field_save_contract.gd
+        gdscript/application/field_session.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        gdscript/README.md
+        tests/test_gdscript_dialogue.py
+        docs/GDScript固定モブ会話契約.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/application/fixed_mob_despawn.gd
+        gdscript/tests/run_fixed_mob_despawn_probe.gd
+        tests/test_gdscript_fixed_mob_despawn.py
+        docs/verification/2027-01-01-GDScript固定モブ消滅.md
+
+# 164. Godot版の牧場台帳から個体のAIを変えられるようにする
+    個体の行動指針を、Python正本と同じ順（バランス→積極的→慎重→多彩）に一周させて切り替えられるようにした
+    個体のAIを、種族のAI傾向に合わせた初期状態へ戻せるようにした。行動指針は残し、名前・Lv・＋・装備は変えない
+    書くのはai.jsonだけで、monster.jsonとstate.jsonは書き換えない。読んだ後に別の変更があれば書かずに理由を返す
+    実Godotのprobeで、一周する切り替え、Pythonのdefault_aiとの一致、古いダイジェストと破損・欠損の拒否を確認した
+    変更したファイル
+        gdscript/engine/monster_record_contract.gd
+        gdscript/data/monster_store.gd
+        gdscript/application/field_persistence.gd
+        gdscript/application/field_application.gd
+        gdscript/ui/status_view.gd
+        gdscript/ui/roster_view.gd
+        gdscript/README.md
+        tests/test_gdscript_ranch.py
+        docs/README.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/ai_edit_contract.gd
+        gdscript/application/ai_edit.gd
+        gdscript/ui/ai_view.gd
+        gdscript/tests/run_ai_edit_probe.gd
+        tests/test_gdscript_ai_edit.py
+        docs/GDScript個体AI変更設計.md
+        docs/verification/2027-01-01-GDScript個体AI変更.md
+
+# 163. Linuxの品質CIでPythonのCAバンドルを照合する
+    LinuxのPython quality CIは固定版pip・certifiと両方のCAファイルをテスト、構造検査、パッケージ検査の各ジョブで照合します。
+    ローカルCIは準備済みのPythonと、パッケージ導入用に新しく作る仮想環境の両方を照合します。
+    変更したファイル
+        .github/workflows/python-app.yml
+        tools/local-ci/script/run_local_ci.py
+        tests/test_local_ci.py
+        tools/python-trust/README.md
+        tools/README.md
+
 # 162. Windows配布CIでPythonのCAバンドルを照合する
     Windows配布CIはpipとcertifiの公式wheelをハッシュで固定し、ビルド依存導入の前後で各CAファイルを照合します。
     Windowsの専用Python 3.10環境で旧pipからの導入と依存導入後の照合を確認しました。

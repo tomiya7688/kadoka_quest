@@ -29,7 +29,7 @@ def test_real_godot_battle_view_layout_and_commands(tmp_path):
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=180,
         check=False,
     )
     assert imported.returncode == 0, imported.stdout + imported.stderr

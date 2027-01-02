@@ -12,6 +12,7 @@ extends PanelContainer
 ## Preset list/name input and semantic signals only; no files or party mutation.
 
 signal save_requested(name: String)
+signal update_requested(filename: String)
 signal load_requested(filename: String)
 signal refresh_requested
 signal back_requested
@@ -53,13 +54,16 @@ func _ready() -> void:
 	var actions := HBoxContainer.new()
 	column.add_child(actions)
 	_button(actions, "save", "下書きを追加保存", func(): save_requested.emit(name_input.text))
+	_button(actions, "update", "選択を上書き保存", request_update)
 	_button(actions, "load", "選択を下書きへ読込", request_load)
 	_button(actions, "refresh", "一覧更新", func(): refresh_requested.emit())
 	_button(actions, "back", "編成へ戻る", func(): back_requested.emit())
 	message = Label.new()
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(message)
-	var order: Array[Control] = [listing, name_input, buttons["save"], buttons["load"], buttons["refresh"], buttons["back"]]
+	var order: Array[Control] = [
+		listing, name_input, buttons["save"], buttons["update"], buttons["load"], buttons["refresh"], buttons["back"]
+	]
 	Style.cycle_focus(order)
 
 
@@ -123,6 +127,20 @@ func show_catalog(catalog: Dictionary, focus_list: bool = false, prefer: String 
 		message.text = "注意%d件: %s" % [catalog["warnings"].size(), str(catalog["warnings"][0])]
 	if focus_list:
 		listing.grab_focus.call_deferred()
+
+
+# {
+#   責務: [request_update: 一覧で選んでいるプリセットへの上書き保存を、ファイル名つきで通知します]
+#   処理: [1: 選択が無ければ理由を表示し、あれば選択中のファイル名で通知します]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func request_update() -> void:
+	var selected := listing.get_selected_items()
+	if selected.is_empty():
+		message.text = "上書きするプリセットを選択してください。"
+		return
+	update_requested.emit(str(listing.get_item_metadata(selected[0])))
 
 
 # {

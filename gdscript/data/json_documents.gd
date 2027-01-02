@@ -131,7 +131,8 @@ static func temporary_path(path: String) -> String:
 #   責務: [find_interrupted: 保存の途中で本体だけが消えた時に、書き終えた一時ファイルを探します。ファイルは動かしません]
 #   処理: [
 #     1: 本体のフォルダを隠しファイルを含めて開き、本体名の「.名前.」で始まり「.tmp」で終わる通常ファイルを集めます。リンクは除きます
-#     2: JSONの辞書として読めたものだけを候補にし、更新時刻が最も新しいものを選びます。同じ時刻は名前の大きい方を選び、結果を決まった順にします
+#     2: 「.名前.」と「.tmp」を除いた残り（token）に「.」を含むものは、名前に「.」を含む別の本体（例: party.json.extra.json）の一時ファイルなので除きます。tokenは乱数の16進数で「.」を含みません
+#     3: JSONの辞書として読めたものだけを候補にし、更新時刻が最も新しいものを選びます。同じ時刻は名前の大きい方を選び、結果を決まった順にします
 #   ]
 #   引数: [path: 本体のパス（String）]
 #   戻り値: [result: 戻せる一時ファイルのパス。無ければ空文字（String）]
@@ -147,6 +148,9 @@ static func find_interrupted(path: String) -> String:
 	var best_time := -1
 	for filename in directory.get_files():
 		if not filename.begins_with(prefix) or not filename.ends_with(".tmp") or directory.is_link(filename):
+			continue
+		# 本体名に「.」が含まれると前方一致で別の本体の一時ファイルを拾うため、tokenに「.」があるものは飛ばします。
+		if filename.trim_prefix(prefix).trim_suffix(".tmp").contains("."):
 			continue
 		var candidate := folder.path_join(filename)
 		if not read_object(candidate)["ok"]:
