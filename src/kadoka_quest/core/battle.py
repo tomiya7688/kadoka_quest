@@ -8,11 +8,11 @@ import random
 from typing import Any
 
 from kadoka_quest.core.ai import get_command_obedience
+from kadoka_quest.core.battle_context import describe_battle_context
+from kadoka_quest.core.battle_decision_explanation import BattleDecisionExplanation
 from kadoka_quest.core.battle_dialogue import select_battle_dialogue
 from kadoka_quest.core.battle_inference import BattleInference
 from kadoka_quest.core.battle_learning import BattleLearning
-from kadoka_quest.core.battle_context import describe_battle_context
-from kadoka_quest.core.battle_decision_explanation import BattleDecisionExplanation
 from kadoka_quest.core.combatant import Combatant
 from kadoka_quest.core.monster import MonsterRecord
 from kadoka_quest.core.status_effects import (
@@ -20,12 +20,10 @@ from kadoka_quest.core.status_effects import (
     has_status,
     status_accuracy_multiplier,
     status_apply_chance,
-    status_effect_id,
     tick_status_durations,
 )
 from kadoka_quest.data.battle_data import BattleDataLoader
 from kadoka_quest.data.repository import GameRepository
-
 
 RESISTANCE_MULTIPLIER = {
     "absorb": -0.5,
@@ -594,7 +592,11 @@ class BattleEngine:
                     actor_id = self._combatant_id(actor)
                     if actor_id is not None:
                         plan = indexed_plans.get(actor_id)
-                self._take_action(actor, self._living(foes), self._living(friends), command_plan=plan)
+                # 命令計画が無い時は従来の3引数呼出しを保ち、計画がある時だけcommand_planを渡す。
+                if plan is None:
+                    self._take_action(actor, self._living(foes), self._living(friends))
+                else:
+                    self._take_action(actor, self._living(foes), self._living(friends), command_plan=plan)
             self._check_end()
             if self.outcome:
                 break
@@ -650,7 +652,7 @@ class BattleEngine:
     # {
     #   責務: [_resolve_action_choice: 個別命令の受諾・拒否・実行不能フォールバックを判定し、最終行動スキルと優先対象を決めます]
     #   処理: [
-    #     1: 命令なし・auto・敵・actor_id不一致時は通常AI推論を行います
+    #     1: 命令なし・auto・敵（同一オブジェクトで判定）・actor_id不一致時は通常AI推論を行います
     #     2: commanded時は実行可否を確認し、不可ならログを出して通常AIへフォールバックします
     #     3: 主人公は乱数なしで100%受諾し、主人公以外の仲間はcommand_obedienceで抽選し、拒否時は指定対象を破棄して通常AIへ委ねます
     #   ]
@@ -673,7 +675,8 @@ class BattleEngine:
         command_plan: dict[str, Any] | None,
     ) -> tuple[dict[str, Any] | None, str | None, str]:
         ai = getattr(actor.record, "ai", {})
-        is_enemy = actor in getattr(self, "enemies", ())
+        # dataclassの==は内容比較になり敵と同内容の味方を誤判定するため、同一オブジェクトかで敵を判定する。
+        is_enemy = any(actor is enemy for enemy in getattr(self, "enemies", ()))
         if not is_enemy and isinstance(command_plan, dict):
             plan_actor_id = command_plan.get("actor_id")
             actor_id = self._combatant_id(actor)

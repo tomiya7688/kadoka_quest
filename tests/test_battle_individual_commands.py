@@ -4,10 +4,10 @@
 # }
 from __future__ import annotations
 
-from pathlib import Path
 import random
 import sys
 import unittest
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -352,6 +352,62 @@ class BattleIndividualCommandsTests(unittest.TestCase):
         executed_skill = engine_refuse.allies[0].action_history[0]
         self.assertIn(executed_skill, ally_refuse.ai["action_preferences"])
         self.assertEqual(ally_refuse.ai["command_obedience"], 0.0)
+
+    # {
+    #   責務: [test_ally_equal_in_content_to_enemy_still_accepts_command: 敵と内容が等しい味方でも個別命令が受諾されることを検証する]
+    #   処理: [
+    #     1: 味方と敵に同じ内容のMonsterRecordを与え、両者が==で等しいことを確認する
+    #     2: 味方へcommanded計画を渡して_take_actionを呼び、命令受諾ログと指定技の実行を確認する
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_ally_equal_in_content_to_enemy_still_accepts_command(self) -> None:
+        ally = _make_record("slime", "same_1", "おなじ", level=15, ai=default_ai(command_obedience=1.0))
+        twin = _make_record("slime", "same_1", "おなじ", level=15, ai=default_ai(command_obedience=1.0))
+        engine = BattleEngine(self.repository, [ally], [twin], rng=random.Random(5), learning_enabled=False)
+        self.assertEqual(engine.allies[0], engine.enemies[0])
+        engine._take_action(
+            engine.allies[0],
+            engine._living(engine.enemies),
+            engine._living(engine.allies),
+            command_plan={"actor_id": "same_1", "mode": "commanded", "skill_id": "defend", "target_id": None},
+        )
+        self.assertEqual(engine.allies[0].action_history, ["defend"])
+        self.assertTrue(any("命令" in line and "受諾" in line for line in engine.log), engine.log)
+
+    # {
+    #   責務: [test_run_round_without_plans_uses_three_argument_take_action: 命令計画がない時にrun_roundが3引数の_take_actionを呼ぶことを検証する]
+    #   処理: [
+    #     1: _take_actionを3引数だけを受け取る代役に差し替える
+    #     2: 命令なしでrun_roundを1回実行し、代役が生存者全員分呼ばれ、ラウンドログが返ることを確認する
+    #   ]
+    #   引数: [self: 処理対象インスタンス]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_run_round_without_plans_uses_three_argument_take_action(self) -> None:
+        hero = _make_record("hero", "hero_1", "主人公", level=15)
+        enemy = _make_record("slime", "enemy_1", "スライム", level=10)
+        engine = BattleEngine(self.repository, [hero], [enemy], rng=random.Random(3), learning_enabled=False)
+        calls: list[str] = []
+
+        # {
+        #   責務: [stub_take_action: 3引数だけを受け取り、行動した個体名を記録する代役]
+        #   処理: [1: 行動個体の名前をcallsへ追加し、command_planを受け取れば TypeError になる]
+        #   引数: [
+        #     actor: 行動個体（Combatant）
+        #     foes: 敵候補列（list[Combatant]）
+        #     friends: 友軍候補列（list[Combatant]）
+        #   ]
+        #   戻り値: [result: なし（None）]
+        # }
+        def stub_take_action(actor, foes, friends):
+            calls.append(actor.name)
+
+        engine._take_action = stub_take_action
+        logs = engine.run_round()
+        self.assertEqual(sorted(calls), ["スライム", "主人公"])
+        self.assertTrue(any("1ターン" in line for line in logs), logs)
 
 
 if __name__ == "__main__":
