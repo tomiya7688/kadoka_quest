@@ -35,8 +35,9 @@ const ALLOWED_STACK_RULES_BY_CATEGORY := {
 # {
 #   責務: [parse_catalog: 戦闘用消耗品カタログのJSON文書を検証・正規化します]
 #   処理: [
-#     1: 文書とitems辞書を確認し、不正な行は警告を記録して読み飛ばします
-#     2: 各消耗品定義のカテゴリ・対象・倍率・持続・重ね掛け規則を正規化します
+#     1: 文書の形と schema_version（1のみ）を確認し、不正なら1件も読まず文書全体を失敗にします
+#     2: items辞書を確認し、不正な行は警告を記録して読み飛ばします
+#     3: 各消耗品定義のカテゴリ・対象・倍率・持続・重ね掛け規則を正規化します
 #   ]
 #   引数: [document: 読み込んだbattle_consumables.json相当の値（Variant）]
 #   戻り値: [result: ok・items（正規化済み消耗品辞書）・warnings（警告一覧）（Dictionary）]
@@ -47,6 +48,10 @@ static func parse_catalog(document: Variant) -> Dictionary:
 	# 文書全体が壊れている場合は1件も読まず、呼び出し側に失敗を返す。
 	if not document is Dictionary:
 		warnings.append("battle_consumables文書が辞書ではありません。")
+		return {"ok": false, "items": items, "warnings": warnings}
+	# 版の違う文書は項目の意味が変わりうるため、行を読む前に全体を拒否する。警告は1件に絞り、理由を項目名で示す。
+	if not _is_schema_version_one(document.get("schema_version")):
+		warnings.append("schema_versionが1ではありません。")
 		return {"ok": false, "items": items, "warnings": warnings}
 	var raw_items: Variant = document.get("items")
 	if not raw_items is Dictionary:
@@ -192,7 +197,8 @@ static func can_use(item_id: Variant, catalog: Dictionary, inventory: Dictionary
 #   責務: [apply_stack_rule: 既存効果と新規消耗品効果に重ね掛け規則を適用し、新しい効果辞書を返します]
 #   処理: [
 #     1: instant規則は持続なしの即時効果辞書を返します
-#     2: 既存効果がある場合は規則（max/min倍率と期間延長またはrefresh）で統合します
+#     2: 分類とstatが両方一致する既存効果がある場合だけ、規則（max/min倍率と期間延長またはrefresh）で統合します
+#     3: 一致しない既存効果は無視し、消耗品自身の倍率と持続を返します（遭遇補助はstatを持たないため分類だけで一致します）
 #   ]
 #   引数: [
 #     existing_effect: 同じ対象に適用中の同種効果辞書（なければ空）（Dictionary）
@@ -214,8 +220,13 @@ static func apply_stack_rule(existing_effect: Dictionary, item: Dictionary) -> D
 		}
 	var new_turns := int(item.get("duration", 0))
 	var new_mult := float(item.get("multiplier", item.get("encounter_rate_multiplier", 1.0)))
-	# 同じ分類の既存効果があるときだけ統合する。別分類の効果とは混ぜない。
-	var has_existing := not existing_effect.is_empty() and str(existing_effect.get("category", "")) == category
+	# 分類だけでは、攻撃強化と防御の粉のように別の能力の効果が混ざるため、statも一致する時だけ統合する。
+	# 遭遇補助はstatを持たないので、両方とも空文字で一致し、従来どおり統合される。
+	var has_existing := (
+		not existing_effect.is_empty()
+		and str(existing_effect.get("category", "")) == category
+		and str(existing_effect.get("stat", "")) == str(item.get("stat", ""))
+	)
 	var final_mult := new_mult
 	var final_turns := new_turns
 	if has_existing:
@@ -298,6 +309,25 @@ static func use_item(item_id: Variant, catalog: Dictionary, inventory: Dictionar
 # }
 static func _reject(error_code: String, message: String) -> Dictionary:
 	return {"ok": false, "error": error_code, "message": message}
+
+
+# {
+#   責務: [_is_schema_version_one: 文書の版が1（整数の1、またはJSON由来の1.0）か判定します]
+#   処理: [
+#     1: intは1と等しいかだけを確認します
+#     2: floatは有限であることを確かめてから1.0と等しいかを確認します
+#     3: null（欠落）・真偽値・文字列などは版として認めず拒否します
+#   ]
+#   引数: [value: 文書のschema_version（Variant）]
+#   戻り値: [result: 版が1ならtrue（bool）]
+# }
+static func _is_schema_version_one(value: Variant) -> bool:
+	# 真偽値はGDScriptでint・floatのどちらでもないため、下の判定で拒否される。trueを1とみなさないための前提。
+	if value is int:
+		return value == 1
+	if value is float:
+		return is_finite(value) and value == 1.0
+	return false
 
 
 # {

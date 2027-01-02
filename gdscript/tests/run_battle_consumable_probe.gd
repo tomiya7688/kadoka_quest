@@ -24,8 +24,8 @@ func _initialize() -> void:
 #   責務: [_run: 各戦闘用消耗品検査を実行し、結果をBase64のJSONで出力します]
 #   処理: [
 #     1: 実ファイルのbattle_consumables.jsonを読み込んで全7種を検査します
-#     2: 正常系・重ね掛け規則・使用不能拒否・動的拡張・上限なし・セーブ/ロード整合性を検査します
-#     3: 有限でない数値と許されない組合せの拒否、拒否時に所持数が減らないことを検査します
+#     2: 正常系・重ね掛け規則（統合と別stat・別分類の分離を含む）・使用不能拒否・動的拡張・上限なし・セーブ/ロード整合性を検査します
+#     3: schema_versionの版、有限でない数値と許されない組合せの拒否、拒否時に所持数が減らないことを検査します
 #   ]
 #   引数: []
 #   戻り値: [result: なし（void）]
@@ -42,10 +42,12 @@ func _run() -> void:
 	if not catalog.is_empty():
 		_check_all_seven_normal_cases(catalog)
 		_check_stack_rules(catalog)
+		_check_stack_stat_separation(catalog)
 		_check_rejections(catalog)
 		_check_no_arbitrary_cap(catalog)
 		_check_inventory_save_roundtrip(catalog, user_args[1])
 	# 以下は実ファイルに依存しない合成定義の検査。実ファイルの読込失敗とは独立に必ず実行する。
+	_check_schema_version()
 	_check_dynamic_catalog_validation()
 	_check_invalid_numeric_values()
 	_check_stack_combinations()
@@ -202,6 +204,104 @@ func _check_stack_rules(catalog: Dictionary) -> void:
 	_check(
 		is_equal_approx(float(refreshed["multiplier"]), 1.2) and int(refreshed["remaining_turns"]) == 3, "refresh規則は新規値で更新する"
 	)
+
+
+# {
+#   責務: [_check_stack_stat_separation: 分類またはstatが違う既存効果とは統合せず、消耗品自身の倍率と持続を返すことを検査します]
+#   処理: [
+#     1: 防御の強化に攻撃の強化を重ね、倍率と持続が既存値と混ざらないことを確かめます
+#     2: 速さの弱体化に防御の弱体化を重ねる場合と、分類の違う強化に弱体化を重ねる場合を確かめます
+#     3: 遭遇補助は分類が同じなら統合し、強い既存値と長い持続を残すことを確かめます
+#   ]
+#   引数: [catalog: 正規化済み消耗品辞書（Dictionary）]
+#   戻り値: [result: なし（void）]
+# }
+func _check_stack_stat_separation(catalog: Dictionary) -> void:
+	# 別statの既存強化は倍率も持続も混ざらないことを確かめる。防御の1.4倍や5ターンを攻撃に持ち込むと誤った効果になるため。
+	var defense_buff := {"category": "stat_buff", "stat": "defense", "multiplier": 1.4, "remaining_turns": 5}
+	var attack_res := BattleConsumableContract.apply_stack_rule(defense_buff, catalog["power_powder"])
+	_check(
+		is_equal_approx(float(attack_res["multiplier"]), 1.2) and int(attack_res["remaining_turns"]) == 3,
+		"別statの強化は統合されず自分の倍率と持続になる"
+	)
+	_check(str(attack_res.get("stat", "")) == "attack", "別statの強化の結果はstatが新規の能力になる")
+
+	# 別statの既存弱体化も、最小倍率と長い持続を持ち込まないことを確かめる。速さの0.6倍を防御の弱体化へ混ぜないため。
+	var debuff_item: Dictionary = catalog["disrupt_powder"]
+	var speed_debuff := {"category": "stat_debuff", "stat": "speed", "multiplier": 0.6, "remaining_turns": 8}
+	var debuff_res := BattleConsumableContract.apply_stack_rule(speed_debuff, debuff_item)
+	_check(
+		(
+			is_equal_approx(float(debuff_res["multiplier"]), float(debuff_item["multiplier"]))
+			and int(debuff_res["remaining_turns"]) == int(debuff_item["duration"])
+		),
+		"別statの弱体化は統合されず自分の倍率と持続になる"
+	)
+
+	# 分類が違えばstatが同じでも統合しないことを確かめる。強化の防御と弱体化の防御を混ぜると向きが逆になるため。
+	var mixed_category := {"category": "stat_buff", "stat": "defense", "multiplier": 1.4, "remaining_turns": 5}
+	var mixed_res := BattleConsumableContract.apply_stack_rule(mixed_category, debuff_item)
+	_check(
+		(
+			str(mixed_res["category"]) == "stat_debuff"
+			and is_equal_approx(float(mixed_res["multiplier"]), float(debuff_item["multiplier"]))
+		),
+		"分類の違う既存効果とは統合されない"
+	)
+
+	# 遭遇補助はstatを持たないため、分類が同じなら従来どおり統合されることを確かめる。statの比較で外れると遭遇補助が統合されなくなるため。
+	var strong_assist := {"category": "encounter_assist", "multiplier": 2.0, "remaining_turns": 20}
+	var strong_res := BattleConsumableContract.apply_stack_rule(strong_assist, catalog["scent_bomb"])
+	_check(
+		is_equal_approx(float(strong_res["multiplier"]), 2.0) and int(strong_res["remaining_turns"]) == 20,
+		"遭遇補助の重ね掛けは強い倍率と長い持続を残す"
+	)
+	var weak_assist := {"category": "encounter_assist", "multiplier": 1.2, "remaining_turns": 2}
+	var weak_res := BattleConsumableContract.apply_stack_rule(weak_assist, catalog["scent_bomb"])
+	_check(
+		is_equal_approx(float(weak_res["multiplier"]), 1.5) and int(weak_res["remaining_turns"]) == 10,
+		"遭遇補助の弱い既存効果は新規の倍率と持続で統合される"
+	)
+
+
+# {
+#   責務: [_check_schema_version: カタログの schema_version が1（整数または1.0）だけを受け入れ、それ以外は文書全体を拒否することを検査します]
+#   処理: [
+#     1: 欠落・2・false・文字列"1"・NANの文書を渡し、ok=false・items空・項目名入りの警告1件を確かめます
+#     2: 整数の1とJSON由来の1.0の文書を渡し、受理されることを確かめます
+#   ]
+#   引数: []
+#   戻り値: [result: なし（void）]
+# }
+func _check_schema_version() -> void:
+	var entry: Dictionary = _base_entries()["buff"]
+	var items := {"ok_item": entry}
+	# 正しい行が入っていても、版が合わなければ行を読まずに全体を失敗にすることを確かめる。版の違う文書の項目は意味が変わりうるため。
+	var rejected_docs := [
+		["欠落", {"items": items}],
+		["2", {"schema_version": 2, "items": items}],
+		["false", {"schema_version": false, "items": items}],
+		["文字列1", {"schema_version": "1", "items": items}],
+		["NAN", {"schema_version": NAN, "items": items}],
+	]
+	for spec: Array in rejected_docs:
+		var parsed := BattleConsumableContract.parse_catalog(spec[1])
+		_check(
+			(
+				not parsed["ok"]
+				and parsed["items"].is_empty()
+				and parsed["warnings"].size() == 1
+				and str(parsed["warnings"][0]).contains("schema_version")
+			),
+			"schema_versionが不正なら文書全体を拒否する: " + spec[0]
+		)
+	# 整数の1とJSONで読まれる1.0は、同じ版として受け入れることを確かめる。
+	for good_version: Variant in [1, 1.0]:
+		var parsed := BattleConsumableContract.parse_catalog({"schema_version": good_version, "items": items})
+		_check(
+			parsed["ok"] and parsed["items"].has("ok_item") and parsed["warnings"].is_empty(),
+			"schema_version=" + str(good_version) + "は受け入れる"
+		)
 
 
 # {
