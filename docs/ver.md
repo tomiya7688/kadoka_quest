@@ -31,6 +31,7 @@
     変更したファイル
         gdscript/engine/fixed_mob_controller.gd
         gdscript/application/field_application.gd
+        gdscript/data/json_documents.gd
         gdscript/README.md
         docs/GDScript固定モブ会話契約.md
         docs/CODEMAP.md

@@ -62,8 +62,9 @@ func _ready() -> void:
 # {
 #   責務: [show_options: 今の名前を入力欄へ入れ、選んだ状態で入力できるようにします]
 #   処理: [
-#     1: 個体IDとダイジェストを控え、見出しと入力欄の上限を設定します
+#     1: 個体IDとダイジェストを控え、見出しを設定します
 #     2: 今の名前を入れ、全体を選んでから入力欄へフォーカスします
+#     3: 入力欄に上限（max_length）は設けません。前後の空白込みで切ると有効な名前が短く保存されるため、超過は決定時にname_editが理由つきで拒否します
 #   ]
 #   引数: [options: name_edit.optionsの成功結果（Dictionary）]
 #   戻り値: [result: なし（void）]
@@ -72,7 +73,6 @@ func show_options(options: Dictionary) -> void:
 	monster_id = str(options["monster_id"])
 	digest = str(options["digest"])
 	heading.text = "%sの名前（%d文字まで）" % [str(options["name"]), int(options["max_length"])]
-	input.max_length = int(options["max_length"])
 	input.text = str(options["name"])
 	input.select_all()
 	note.text = ""

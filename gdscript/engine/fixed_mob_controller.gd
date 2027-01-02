@@ -157,7 +157,7 @@ func talk(npc: Dictionary, player_direction: String) -> Dictionary:
 #   処理: [
 #     1: 同じ辞書の個体を一覧から探し、見つからなければ何も変えずに失敗を返します
 #     2: 個体・会話の状態・移動の記録から同じ位置の項目を除きます
-#     3: 消滅を記録するキーと、入り直しても消えたままかを返します
+#     3: 消滅を記録するキーと、入り直しても消えたままかを返します。元のidが無い個体は、キーが「地図ID:」で終わり同じキーの他の個体まで巻き込むため、入り直しても消えたままにはせず記録しません（persistentは偽）
 #   ]
 #   引数: [npc: 取り除く固定モブの辞書。find_at や npcs の要素を渡します（Dictionary）]
 #   戻り値: [result: 成功時はok・id・key・persistent、見つからない時はok・error・message（Dictionary）]
@@ -172,7 +172,9 @@ func despawn(npc: Dictionary) -> Dictionary:
 	if index < 0:
 		return {"ok": false, "error": "not_present", "message": "対象の固定モブがいません。"}
 	var key := str(keys[index])
-	var persistent := not bool(npc.get("respawn_on_map_enter", true))
+	# 元のidが無い固定モブのキーは「地図ID:」で終わります。これを記録すると同じ地図のid無しの個体が全部消えるため、記録しません。
+	# その場では消えますが、入り直すと戻ります（設計の「idの無い固定モブは記録せず、入り直すと戻ります」）。
+	var persistent := not bool(npc.get("respawn_on_map_enter", true)) and not key.ends_with(":")
 	npcs.remove_at(index)
 	dialogue_states.remove_at(index)
 	movements.remove_at(index)

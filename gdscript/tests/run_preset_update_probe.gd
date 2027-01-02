@@ -9,6 +9,7 @@ const SaveStore = preload("res://data/field_save_store.gd")
 const Persistence = preload("res://application/field_persistence.gd")
 const Presets = preload("res://application/party_presets.gd")
 const Editor = preload("res://application/party_editor.gd")
+const Store = preload("res://data/party_preset_store.gd")
 
 
 # {
@@ -44,7 +45,28 @@ func _initialize() -> void:
 				results.append(presets.update_existing(str(action["filename"]), action["members"]))
 			"save":
 				results.append(presets.save_new(str(action["name"]), action["members"]))
+			"document":
+				results.append(_document(presets, str(action["filename"])))
 			_:
 				results.append({"ok": false, "message": "unknown_action"})
 	print("KADOKA_PRESET_UPDATE_RESULT=" + Marshalls.utf8_to_base64(JSON.stringify(results)))
 	quit(0)
+
+
+# {
+#   責務: [_document: 指定のプリセットを、一覧と同じ入口（中断の復旧を含む）で読み、内容を返します]
+#   処理: [
+#     1: 保存先の場所を求め、取れなければその理由を返します
+#     2: 保存先のread_documentで、中断した書込みを戻してから文書を読みます
+#   ]
+#   引数: [
+#     presets: 編成プリセットの窓口（RefCounted）
+#     filename: 読むプリセットのファイル名（String）
+#   ]
+#   戻り値: [result: 読んだ文書の結果（Dictionary）]
+# }
+func _document(presets: RefCounted, filename: String) -> Dictionary:
+	var profile: Dictionary = presets._profile()
+	if not profile["ok"]:
+		return profile
+	return Store.new(profile["path"]).read_document(filename)

@@ -128,6 +128,8 @@ func update_existing(filename: String, members: Array) -> Dictionary:
 	var document := Contract.create(name, members)
 	if not document["ok"]:
 		return document
+	# Contract.create は名前の前後の空白を消すため、今の名前を戻して、保存する内容と戻り値の名前を一致させます。
+	document["value"]["name"] = name
 	var written: Dictionary = store.update_document(filename, document["value"])
 	if not written["ok"]:
 		return written

@@ -169,6 +169,50 @@ class GDScriptFixedMobDespawnTests(unittest.TestCase):
         self.assertEqual((self.profile / "state.json").read_text(encoding="utf-8"), before)
 
     # {
+    #   責務: [test_mob_without_id_is_not_recorded_and_both_return: 元のidが無い固定モブを消しても記録せず、同じ地図の他のid無しの個体を巻き込まず、入り直すと2体とも戻ることを確認します]
+    #   処理: [
+    #     1: 入り直すと戻る設定のid無しの固定モブを2体足した地図で、一方だけを消します
+    #     2: 記録が空で、残りの1体が消えた後も、入り直すと2体とも居ることを確かめます
+    #     3: state.jsonが変わらないことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_mob_without_id_is_not_recorded_and_both_return(self):
+        self.seed_state(current_party=[])
+        before = (self.profile / "state.json").read_text(encoding="utf-8")
+        result = self.run_probe(
+            [
+                {
+                    "kind": "scene",
+                    "map_id": MAP_ID,
+                    "persist": True,
+                    "mob": {
+                        "species_id": "slime",
+                        "x": 18,
+                        "y": 14,
+                        "despawn_after_interaction": True,
+                        "respawn_on_map_enter": False,
+                    },
+                    "extra_mob": {
+                        "species_id": "slime",
+                        "x": 19,
+                        "y": 14,
+                        "despawn_after_interaction": True,
+                        "respawn_on_map_enter": False,
+                    },
+                }
+            ]
+        )[0]
+        self.assertTrue(result["applied"]["ok"], result["applied"])
+        self.assertFalse(result["applied"]["persistent"])
+        self.assertEqual(len(result["before"]), 2)
+        self.assertEqual(len(result["after"]), 1)
+        self.assertEqual(result["despawned"], [])
+        self.assertEqual(result["reenter"], result["before"])
+        self.assertEqual((self.profile / "state.json").read_text(encoding="utf-8"), before)
+
+    # {
     #   責務: [test_save_without_profile_reports_reason_and_keeps_despawn: セーブが無い時は保存できず、消滅自体は続くことを確認します]
     #   処理: [
     #     1: セーブを作らずに、保存ありの消滅を実行します

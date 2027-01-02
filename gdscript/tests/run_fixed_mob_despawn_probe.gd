@@ -73,7 +73,7 @@ func _initialize() -> void:
 # {
 #   責務: [_scene: 正規の地図へ試し用の固定モブを足して1体消し、残りの個体と入り直した後の一覧を返します]
 #   処理: [
-#     1: 指定の地図を読み、試し用の固定モブを一覧の末尾へ足します
+#     1: 指定の地図を読み、試し用の固定モブ（extra_mobがあればその後ろにも1体）を一覧の末尾へ足します
 #     2: 地図へ入り、足した個体を消して、残った個体・記録・保存の結果を集めます
 #     3: 同じ入り口でもう一度入り、消えたままの個体を確かめられる一覧を返します
 #     4: 手動保存を求められた時は、保存して読み直した記録で新しい場面へ入り、その一覧も返します
@@ -92,6 +92,9 @@ func _scene(action: Dictionary, repository: RefCounted, persistence: RefCounted)
 	var mobs: Array = world.get("fixed_mobs", []).duplicate(true) if world.get("fixed_mobs", []) is Array else []
 	var index := mobs.size()
 	mobs.append(action["mob"])
+	# 同じ地図に、もう1体の試し用の固定モブを足す時は、消す個体の後ろへ並べます。
+	if action.has("extra_mob"):
+		mobs.append(action["extra_mob"])
 	world["fixed_mobs"] = mobs
 	var blocks: Dictionary = repository.load_blocks()
 	var entry: Dictionary = action.get("entry", {})

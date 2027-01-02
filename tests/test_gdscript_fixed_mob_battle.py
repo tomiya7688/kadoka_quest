@@ -142,6 +142,8 @@ class GDScriptFixedMobBattleTests(unittest.TestCase):
         actual = self.run_probe()
         self.assertTrue(actual["battle_open"])
         self.assertTrue(actual["finished"])
+        self.assertEqual(actual["winner"], "allies")
+        self.assertTrue(actual["closed"])
         self.assertEqual(actual["mobs_after_return"], ["maru_home", "kadoka_home"])
         self.assertEqual(actual["despawned"], [])
         saved = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))

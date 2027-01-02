@@ -38,7 +38,7 @@ interactionがtalk以外なら理由付き未移植で、会話カード/RNGを�
 
 正本はPython `Game.despawn_fixed_mob`・`FieldProgressStore.mark_despawned`。map.jsonの固定モブに `despawn_after_interaction`（旧名 `despawn_after_talk`）があると、会話の後にそのモブをマップから取り除きます。
 
-- `engine/fixed_mob_controller.gd` の `despawn` は、参照が同じ個体を一覧・会話の状態・移動の記録から同じ位置のまま取り除き、消滅のキー（`地図ID:モブID`）と、入り直しても消えたままかを返します。
+- `engine/fixed_mob_controller.gd` の `despawn` は、参照が同じ個体を一覧・会話の状態・移動の記録から同じ位置のまま取り除き、消滅のキー（`地図ID:モブID`）と、入り直しても消えたままかを返します。idの無い固定モブは記録せず、入り直すと戻ります（キーが `地図ID:` で終わり、同じ地図の他のid無しの個体まで消えるのを防ぐため）。
 - `application/field_session.gd` の `despawn_fixed_mob` は、`respawn_on_map_enter` が偽の個体だけ、キーを `despawned_fixed_mobs` へ重複なく加えます。残るモブには触れません。
 - `application/fixed_mob_despawn.gd` の `apply` が、セッションの除去と、`field_persistence.save_despawned` による保存を仲介します。保存ができない時（セーブがまだ無いなど）も、その場の除去は取り消しません。保存できなかった消滅は次の手動保存で一緒に書きます。
 - `engine/field_save_contract.gd` の `apply_despawned` は、既存の一覧の順を保って末尾へ足し、同じキーを重ねません。他の項目は保持します。

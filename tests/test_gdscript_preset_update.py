@@ -258,6 +258,66 @@ class GDScriptPresetUpdateTests(unittest.TestCase):
         self.assertFalse(results[2]["ok"])
         self.assertEqual(self.files(), before)
 
+    # {
+    #   責務: [test_update_keeps_existing_name_with_surrounding_spaces: 前後に空白がある既存の名前を、上書きでも書き換えず、戻り値と保存内容を一致させることを確認します]
+    #   処理: [
+    #     1: 前後に空白がある名前のプリセットを用意し、同じ名前のまま上書きします
+    #     2: 戻り値の名前と、保存された名前が元の名前と同じことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_update_keeps_existing_name_with_surrounding_spaces(self):
+        self.seed_state(current_party=["a"])
+        self.seed_record("a")
+        self.write("parties/party.json", {"schema_version": 1, "name": " 初期編成 ", "members": ["a", None, None, None]})
+        results = self.run_probe(
+            [
+                {"kind": "update", "filename": "party.json", "members": ["a", None, None, None]},
+                {"kind": "catalog"},
+            ]
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["name"], " 初期編成 ")
+        written = json.loads(self.files()["parties/party.json"])
+        self.assertEqual(written["name"], " 初期編成 ")
+        self.assertEqual(results[1]["entries"][0]["name"], " 初期編成 ")
+
+    # {
+    #   責務: [test_interrupted_candidate_with_dot_in_token_is_skipped: 別のプリセット名の一時ファイルを、本体の復旧で拾わないことを確認します]
+    #   処理: [
+    #     1: 本体が無く、party.jsonの一時ファイルと、その後に書かれたparty.json.extra.jsonの一時ファイルを置きます
+    #     2: party.jsonを読むと、一時ファイルの中から自分の内容を選び、別の一時ファイルは残ることを確かめます
+    #     3: 一覧で、残っていた別の一時ファイルも本体へ戻ることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_interrupted_candidate_with_dot_in_token_is_skipped(self):
+        self.seed_state(current_party=["a"])
+        self.seed_record("a")
+        self.seed_record("b")
+        folder = self.profile / "parties"
+        folder.mkdir(parents=True, exist_ok=True)
+        own = {"schema_version": 1, "name": "自分", "members": ["a", None, None, None]}
+        other = {"schema_version": 1, "name": "別物", "members": ["b", None, None, None]}
+        older = folder / ".party.json.0123456789abcdef01234567.tmp"
+        newer = folder / ".party.json.extra.json.0123456789abcdef01234567.tmp"
+        older.write_text(json.dumps(own, ensure_ascii=False), encoding="utf-8")
+        newer.write_text(json.dumps(other, ensure_ascii=False), encoding="utf-8")
+        # 更新時刻で選ばれるように、別の一時ファイルを新しくします。
+        os.utime(older, (1_700_000_000, 1_700_000_000))
+        os.utime(newer, (1_700_000_100, 1_700_000_100))
+        results = self.run_probe([{"kind": "document", "filename": "party.json"}])
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["value"], own)
+        self.assertTrue(newer.exists())
+        self.assertFalse(older.exists())
+        results = self.run_probe([{"kind": "catalog"}])
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertFalse(newer.exists())
+        self.assertEqual(json.loads(self.files()["parties/party.json.extra.json"]), other)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -219,6 +219,24 @@ class GDScriptRenameTests(unittest.TestCase):
         self.assertEqual(written["name"], "一度目")
 
     # {
+    #   責務: [test_pasted_name_with_spaces_is_passed_whole: 画面の入力欄へ前後に空白のある12文字の名前を入れて決定すると、切り詰められず全部が渡ることを確認します]
+    #   処理: [
+    #     1: 個体を用意し、前後に2文字ずつ空白がある12文字の名前を入力欄へ挿入します
+    #     2: 入力欄の文字と、決定で通知された名前が挿入した文字列と同じことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_pasted_name_with_spaces_is_passed_whole(self):
+        self.seed_state(current_party=["a"])
+        self.seed_record("a", name="個体a")
+        text = "  " + "あ" * 12 + "  "
+        result = self.run_probe([{"kind": "view", "id": "a", "text": text}])[0]
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["input"], text)
+        self.assertEqual(result["chosen"], [text])
+
+    # {
     #   責務: [test_rename_without_save_is_refused: セーブがまだ無い時は理由を返し、ファイルを作らないことを確認します]
     #   処理: [1: セーブを作らずに名前の表示と変更を求め、失敗することとファイルが無いことを確かめます]
     #   引数: [self: テストケース]
