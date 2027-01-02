@@ -24,3 +24,4 @@ imports/simulation/*/
 
 # 開発者向け文書のうち、ローカル専用の追加規約と調査だけを公開対象から除外します。
 /docs/開発者向け/ローカル専用/
+.claude/handoff.md

@@ -16,6 +16,22 @@
 
 ```
 
+# 175. Godot版の隠れ敵の出現契約を追加する
+    Python版の隠れ敵の出現で使う、出現候補・置けるマス・数の上限・1枠の出現抽選・フィールドAI抽選を純粋契約にした
+    出現候補はball_slimeを除きrequires_flagで絞り、置けるマスはenemy_spawnable/enemy_walkableの両方と主人公以外。上限はmax(12,min(24,w*h//60))
+    抽選は事前に引いた乱数値だけで決め、出現率100ではpopの乱数を使わず、不正な率・範囲では出現させない。フィールドAIは最初に使える重み表、無ければ既定70/25/5
+    実Godotのprobeで、正規の森の地図の置けるマスと抽選結果をPython側の計算と照合した。フィールドへの配置・移動・接触は未接続
+    変更したファイル
+        docs/README.md
+        docs/CODEMAP.md
+        docs/verification/README.md
+    追加したファイル
+        gdscript/engine/hidden_enemy_contract.gd
+        gdscript/tests/run_hidden_enemy_probe.gd
+        tests/test_gdscript_hidden_enemy.py
+        docs/GDScript隠れ敵出現契約.md
+        docs/verification/2027-01-02-GDScript隠れ敵出現.md
+
 # 174. フィールド用消耗品6種の定義と契約を追加する
     帰り石・明かり石・探しものベル・虫よけ草・呼び寄せ草・野営セットのデータと、GDScriptの純粋な契約を追加した（Issue #317）
     帰還先が無い時は使用を拒否し、所持数を減らさない。壊れた保存値は、その効果だけを取り除く
