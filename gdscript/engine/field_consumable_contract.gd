@@ -22,13 +22,24 @@ const SUPPORTED_EFFECT_TYPES: Array[String] = [
 	"lure_enemies",
 	"party_camp_heal",
 ]
+# 真偽値でなければならない項目。値がある時に bool 以外なら定義を拒否する（bool() で丸めない）
+const BOOL_ITEM_KEYS: Array[String] = [
+	"field_only",
+	"consumes",
+	"escape_blocked_forbidden",
+	"guarantees_rare",
+	"safe_zone_only",
+]
+# JSONで安全に往復できる整数の上限（2^53-1）。これを超える歩数は整数として扱えない
+const MAX_SAFE_INTEGER := 9007199254740991
 
 
 # {
 #   責務: [parse_catalog: 探索・フィールド用消耗品JSON文書を検証・正規化して返します]
 #   処理: [
-#     1: 文書とitems辞書を確認し、不正な行は警告を記録して読み飛ばします
-#     2: 効果種別ごとの必須フィールドを検証して正規化済み辞書を組み立てます
+#     1: 文書の形とschema_versionを確認し、版が1でなければ1件も読まず文書全体を失敗にします
+#     2: items辞書を確認し、不正な行は警告を記録して読み飛ばします
+#     3: 効果種別ごとの必須フィールドを検証して正規化済み辞書を組み立てます
 #   ]
 #   引数: [document: 読み込んだfield_consumables.json相当の値（Variant）]
 #   戻り値: [result: ok・items（正規化済み消耗品辞書）・warnings（警告一覧）（Dictionary）]
@@ -38,6 +49,10 @@ static func parse_catalog(document: Variant) -> Dictionary:
 	var warnings: Array[String] = []
 	if not document is Dictionary:
 		warnings.append("field_consumables文書が辞書ではありません。")
+		return {"ok": false, "items": items, "warnings": warnings}
+	# 版が1（整数の1、またはJSON由来の1.0）でなければ、中身を読まず文書全体を失敗にする
+	if not _is_schema_version_one(document.get("schema_version")):
+		warnings.append("schema_versionが1ではありません。")
 		return {"ok": false, "items": items, "warnings": warnings}
 	var raw_items: Variant = document.get("items")
 	if not raw_items is Dictionary:
@@ -67,6 +82,10 @@ static func parse_catalog(document: Variant) -> Dictionary:
 static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 	if not entry is Dictionary:
 		return {"ok": false, "message": "消耗品定義が辞書ではありません: " + item_id}
+	# 真偽値の項目が値を持つのにboolでない定義は、丸めずに拒否する
+	for bool_key: String in BOOL_ITEM_KEYS:
+		if entry.has(bool_key) and not entry[bool_key] is bool:
+			return {"ok": false, "message": "真偽値の項目が不正です: " + item_id + "." + bool_key}
 	var effect_type: Variant = entry.get("effect_type")
 	if not effect_type is String or not SUPPORTED_EFFECT_TYPES.has(str(effect_type)):
 		return {"ok": false, "message": "effect_typeが不正です: " + item_id}
@@ -130,7 +149,8 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 			var hp_rate: Variant = entry.get("hp_rate", 1.0)
 			var mp_rate: Variant = entry.get("mp_rate", 1.0)
 			var revive_rate: Variant = entry.get("revive_rate", 0.0)
-			if not _non_negative_number(hp_rate) or not _non_negative_number(mp_rate) or not _non_negative_number(revive_rate):
+			# 回復率は0.0〜1.0の範囲に限る（範囲外は回復量が意図しない値になるため拒否）
+			if not _is_unit_rate(hp_rate) or not _is_unit_rate(mp_rate) or not _is_unit_rate(revive_rate):
 				return {"ok": false, "message": "回復率が不正です: " + item_id}
 			item["safe_zone_only"] = bool(entry.get("safe_zone_only", true))
 			item["hp_rate"] = float(hp_rate)
@@ -154,6 +174,7 @@ static func _normalize_item(item_id: String, entry: Variant) -> Dictionary:
 #   戻り値: [result: ok・error・reason（Dictionary）]
 # }
 static func can_use(item_id: String, catalog: Dictionary, inventory: Dictionary, context: Dictionary = {}) -> Dictionary:
+	# 使用可否の判定はここで行い、帰還先の有無も含めて拒否理由を決める
 	if item_id.is_empty() or not catalog.has(item_id):
 		return {"ok": false, "error": "unknown_item", "reason": "不明な消耗品IDです: " + item_id}
 	var item: Dictionary = catalog[item_id]
@@ -166,6 +187,9 @@ static func can_use(item_id: String, catalog: Dictionary, inventory: Dictionary,
 	if effect_type == "return_to_safe_point" and bool(item.get("escape_blocked_forbidden", true)):
 		if bool(context.get("escape_blocked", false)):
 			return {"ok": false, "error": "escape_blocked", "reason": "この領域では帰還できません。"}
+	# 帰還先が登録済み教会にも安全拠点にも無い時は、架空の行き先を作らず拒否する（脱出禁止の判定の後に行う）
+	if effect_type == "return_to_safe_point" and not bool(_resolve_return_destination(context)["ok"]):
+		return {"ok": false, "error": "no_return_destination", "reason": "帰還先がありません。"}
 	if effect_type == "party_camp_heal" and bool(item.get("safe_zone_only", true)):
 		if not bool(context.get("safe_zone", false)):
 			return {"ok": false, "error": "not_safe_zone", "reason": "安全地帯でのみ使用できます。"}
@@ -250,16 +274,12 @@ static func _apply_effect(item: Dictionary, context: Dictionary, next_party: Arr
 	var effect_type := str(item.get("effect_type", ""))
 	match effect_type:
 		"return_to_safe_point":
-			var destination: Variant = context.get("registered_church")
-			var dest_kind := "church"
-			if not destination is Dictionary or destination.is_empty():
-				destination = context.get("safe_hub", {"map_id": "starting_hub", "x": 0, "y": 0})
-				dest_kind = "safe_hub"
+			# 行き先は can_use と同じ解決関数で決める（無い時は can_use が先に拒否している）
+			var route := _resolve_return_destination(context)
 			return {
 				"type": effect_type,
-				"destination_kind": dest_kind,
-				"destination":
-				destination.duplicate(true) if destination is Dictionary else {"map_id": "starting_hub", "x": 0, "y": 0},
+				"destination_kind": str(route["kind"]),
+				"destination": route["destination"],
 			}
 		"light_boost":
 			var vision_mult := float(item.get("vision_multiplier", 1.5))
@@ -318,6 +338,57 @@ static func _apply_effect(item: Dictionary, context: Dictionary, next_party: Arr
 		"party_camp_heal":
 			return _apply_camp_heal(item, next_party)
 	return {"type": effect_type}
+
+
+# {
+#   責務: [_resolve_return_destination: 帰り石の行き先を登録済み教会、安全拠点の順に決めます]
+#   処理: [
+#     1: registered_churchが有効な行き先ならそれを採用します
+#     2: 無効ならsafe_hubが有効な行き先ならそれを採用します
+#     3: どちらも無ければ行き先なしとして返します（架空の拠点は作りません）
+#   ]
+#   引数: [context: 現在状況。registered_church・safe_hubを含む場合がある（Dictionary）]
+#   戻り値: [result: ok・kind（church / safe_hub / 空）・destination（map_id・x・yの複製。無ければ空）（Dictionary）]
+# }
+static func _resolve_return_destination(context: Dictionary) -> Dictionary:
+	# 登録済み教会を最優先する
+	var church: Variant = context.get("registered_church")
+	if _is_valid_destination(church):
+		return {"ok": true, "kind": "church", "destination": _copy_destination(church)}
+	# 教会が無効なら安全拠点を使う
+	var hub: Variant = context.get("safe_hub")
+	if _is_valid_destination(hub):
+		return {"ok": true, "kind": "safe_hub", "destination": _copy_destination(hub)}
+	return {"ok": false, "kind": "", "destination": {}}
+
+
+# {
+#   責務: [_is_valid_destination: 行き先が有効か判定します]
+#   処理: [1: 辞書で、map_idが空でないStringかつxとyが有限の数値なら有効とします]
+#   引数: [value: 判定対象の行き先候補（Variant）]
+#   戻り値: [result: 有効な行き先ならtrue（bool）]
+# }
+static func _is_valid_destination(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	var map_id: Variant = value.get("map_id")
+	if not map_id is String or str(map_id).is_empty():
+		return false
+	return _is_number(value.get("x")) and _is_number(value.get("y"))
+
+
+# {
+#   責務: [_copy_destination: 有効な行き先からmap_id・x・yだけを取り出した複製を作ります]
+#   処理: [1: 余分なキーを除き、xとyを小数に揃えて返します]
+#   引数: [value: 有効と判定済みの行き先（Dictionary）]
+#   戻り値: [result: map_id・x・yの辞書（Dictionary）]
+# }
+static func _copy_destination(value: Dictionary) -> Dictionary:
+	return {
+		"map_id": str(value.get("map_id")),
+		"x": float(value.get("x")),
+		"y": float(value.get("y")),
+	}
 
 
 # {
@@ -461,37 +532,83 @@ static func advance_steps(active_effects: Dictionary, steps: int = 1) -> Diction
 
 
 # {
+#   責務: [advance_seconds: 経過秒に伴って時間制限のある有効効果（明かり石）の残り秒数を減算します]
+#   処理: [
+#     1: 生の辞書を検査し、secondsが有限の正数でなければ時間を進めずに返します
+#     2: remaining_secondsが0より大きい効果だけを減らし、0以下になった効果を削除します（0.0は時間制限なし）
+#     3: 歩数（advance_steps）と秒のうち先に尽きた方で効果が切れます。両方の減算を順に行うことで表現します
+#   ]
+#   引数: [
+#     active_effects: 現在の有効効果辞書（Dictionary）
+#     seconds: 経過秒（float）
+#   ]
+#   戻り値: [result: 更新後の有効効果辞書（Dictionary）]
+# }
+static func advance_seconds(active_effects: Dictionary, seconds: float) -> Dictionary:
+	var next := deserialize_effects(active_effects)
+	# 有限の正数でない経過時間では何も変えない（NAN・無限大・0・負数を含む）
+	if not _positive_number(seconds):
+		return next
+	var to_remove: Array[String] = []
+	for key: Variant in next:
+		var entry: Dictionary = next[key]
+		if not entry.has("remaining_seconds"):
+			continue
+		var limit := float(entry["remaining_seconds"])
+		# 0.0は時間の制限なしを表すので減らさない
+		if limit <= 0.0:
+			continue
+		var remaining := limit - seconds
+		if remaining <= 0.0:
+			to_remove.append(str(key))
+		else:
+			entry["remaining_seconds"] = remaining
+	for key: String in to_remove:
+		next.erase(key)
+	return next
+
+
+# {
 #   責務: [get_vision_multiplier: 現在有効な明かり石効果による視界倍率を返します]
-#   処理: [1: light効果が残っていればそのvision_multiplier、なければ1.0を返します]
+#   処理: [
+#     1: 生の辞書をdeserialize_effectsで検査し、壊れた値を除いた結果を使います
+#     2: light効果が残っていればそのvision_multiplier、なければ1.0を返します
+#   ]
 #   引数: [active_effects: 有効効果辞書（Dictionary）]
 #   戻り値: [result: 視界倍率（float）]
 # }
 static func get_vision_multiplier(active_effects: Dictionary) -> float:
-	var raw: Variant = active_effects.get("light")
-	if raw is Dictionary and int(raw.get("remaining_steps", 0)) > 0:
-		return float(raw.get("vision_multiplier", 1.0))
+	# 保存データ由来の壊れた値で実行時エラーや不正な倍率を出さないよう、検査済みの値だけを読む
+	var effects := deserialize_effects(active_effects)
+	if effects.has("light"):
+		return float(effects["light"]["vision_multiplier"])
 	return 1.0
 
 
 # {
 #   責務: [get_enemy_ai_modifiers: 現在有効な虫よけ草・呼び寄せ草による索敵・遭遇率倍率を返します]
-#   処理: [1: repelまたはlureが有効ならその倍率を、いずれもなければ1.0を返します]
+#   処理: [
+#     1: 生の辞書をdeserialize_effectsで検査し、壊れた値を除いた結果を使います
+#     2: repelが残っていればそれを、無ければlureが残っていればそれを、いずれもなければ1.0を返します（repelが優先）
+#   ]
 #   引数: [active_effects: 有効効果辞書（Dictionary）]
 #   戻り値: [result: chase_range_multiplier・encounter_rate_multiplier・source（Dictionary）]
 # }
 static func get_enemy_ai_modifiers(active_effects: Dictionary) -> Dictionary:
-	var repel: Variant = active_effects.get("repel")
-	if repel is Dictionary and int(repel.get("remaining_steps", 0)) > 0:
+	# 検査済みの効果だけを読み、repelをlureより優先する
+	var effects := deserialize_effects(active_effects)
+	if effects.has("repel"):
+		var repel: Dictionary = effects["repel"]
 		return {
-			"chase_range_multiplier": float(repel.get("chase_range_multiplier", 1.0)),
-			"encounter_rate_multiplier": float(repel.get("encounter_rate_multiplier", 1.0)),
+			"chase_range_multiplier": float(repel["chase_range_multiplier"]),
+			"encounter_rate_multiplier": float(repel["encounter_rate_multiplier"]),
 			"source": "repel",
 		}
-	var lure: Variant = active_effects.get("lure")
-	if lure is Dictionary and int(lure.get("remaining_steps", 0)) > 0:
+	if effects.has("lure"):
+		var lure: Dictionary = effects["lure"]
 		return {
-			"chase_range_multiplier": float(lure.get("chase_range_multiplier", 1.0)),
-			"encounter_rate_multiplier": float(lure.get("encounter_rate_multiplier", 1.0)),
+			"chase_range_multiplier": float(lure["chase_range_multiplier"]),
+			"encounter_rate_multiplier": float(lure["encounter_rate_multiplier"]),
 			"source": "lure",
 		}
 	return {
@@ -513,7 +630,10 @@ static func serialize_effects(active_effects: Dictionary) -> Dictionary:
 
 # {
 #   責務: [deserialize_effects: セーブデータから有効なフィールド効果を安全に復元します]
-#   処理: [1: 欠損・不正なキーや残り歩数0以下の項目を安全に除外します]
+#   処理: [
+#     1: light・repel・lureの各効果を型・有限性・範囲の検査付きで復元し、不正な効果はその効果だけ取り除きます
+#     2: repelとlureが両方有効なら、get_enemy_ai_modifiersの優先順に合わせてrepelだけを残します
+#   ]
 #   引数: [raw: 保存されていた値（Variant）]
 #   戻り値: [result: 正規化済み有効効果辞書（Dictionary）]
 # }
@@ -521,34 +641,105 @@ static func deserialize_effects(raw: Variant) -> Dictionary:
 	var result := {}
 	if not raw is Dictionary:
 		return result
-	for key: Variant in ["light", "repel", "lure"]:
-		var entry: Variant = raw.get(key)
-		if not entry is Dictionary:
-			continue
-		var remaining := int(entry.get("remaining_steps", 0))
-		if remaining <= 0:
-			continue
-		match str(key):
-			"light":
-				result["light"] = {
-					"vision_multiplier": float(entry.get("vision_multiplier", 1.0)),
-					"remaining_steps": remaining,
-					"remaining_seconds": max(0.0, float(entry.get("remaining_seconds", 0.0))),
-				}
-			"repel":
-				result["repel"] = {
-					"chase_range_multiplier": float(entry.get("chase_range_multiplier", 1.0)),
-					"encounter_rate_multiplier": float(entry.get("encounter_rate_multiplier", 1.0)),
-					"remaining_steps": remaining,
-				}
-			"lure":
-				result["lure"] = {
-					"chase_range_multiplier": float(entry.get("chase_range_multiplier", 1.0)),
-					"encounter_rate_multiplier": float(entry.get("encounter_rate_multiplier", 1.0)),
-					"remaining_steps": remaining,
-					"guarantees_rare": bool(entry.get("guarantees_rare", false)),
-				}
+	var light := _normalize_light_entry(raw.get("light"))
+	if not light.is_empty():
+		result["light"] = light
+	var repel := _normalize_repel_entry(raw.get("repel"))
+	if not repel.is_empty():
+		result["repel"] = repel
+	# repelが有効な時はlureを捨てる（get_enemy_ai_modifiersはrepelを優先するため、保存データもそれに合わせる）
+	if repel.is_empty():
+		var lure := _normalize_lure_entry(raw.get("lure"))
+		if not lure.is_empty():
+			result["lure"] = lure
 	return result
+
+
+# {
+#   責務: [_normalize_light_entry: 明かり効果1件を検査して復元用の辞書にします]
+#   処理: [
+#     1: remaining_stepsは正の整数、vision_multiplierは正の有限数であることを確認します
+#     2: remaining_secondsは欠けていれば0.0（時間制限なし）、あれば0以上の有限数であることを確認します
+#     3: 1つでも外れたら空辞書を返し、その効果だけ取り除かれるようにします
+#   ]
+#   引数: [entry: 保存されていた明かり効果（Variant）]
+#   戻り値: [result: 検査済みの明かり効果（空なら無効）（Dictionary）]
+# }
+static func _normalize_light_entry(entry: Variant) -> Dictionary:
+	if not entry is Dictionary:
+		return {}
+	if not _positive_integer(entry.get("remaining_steps")):
+		return {}
+	if not _positive_number(entry.get("vision_multiplier")):
+		return {}
+	# 欠けた残り秒数は時間制限なしの0.0とする。あるのに不正なら効果を捨てる
+	var seconds: Variant = 0.0
+	if entry.has("remaining_seconds"):
+		seconds = entry["remaining_seconds"]
+		if not _non_negative_number(seconds):
+			return {}
+	return {
+		"vision_multiplier": float(entry["vision_multiplier"]),
+		"remaining_steps": int(entry["remaining_steps"]),
+		"remaining_seconds": float(seconds),
+	}
+
+
+# {
+#   責務: [_normalize_repel_entry: 虫よけ効果1件を検査して復元用の辞書にします]
+#   処理: [
+#     1: remaining_stepsは正の整数、2つの倍率は正の有限数であることを確認します
+#     2: 欠けた倍率や歩数は効果ごと無効にします（既定値で補わない）
+#   ]
+#   引数: [entry: 保存されていた虫よけ効果（Variant）]
+#   戻り値: [result: 検査済みの虫よけ効果（空なら無効）（Dictionary）]
+# }
+static func _normalize_repel_entry(entry: Variant) -> Dictionary:
+	if not entry is Dictionary:
+		return {}
+	if not _positive_integer(entry.get("remaining_steps")):
+		return {}
+	if not _positive_number(entry.get("chase_range_multiplier")):
+		return {}
+	if not _positive_number(entry.get("encounter_rate_multiplier")):
+		return {}
+	return {
+		"chase_range_multiplier": float(entry["chase_range_multiplier"]),
+		"encounter_rate_multiplier": float(entry["encounter_rate_multiplier"]),
+		"remaining_steps": int(entry["remaining_steps"]),
+	}
+
+
+# {
+#   責務: [_normalize_lure_entry: 呼び寄せ効果1件を検査して復元用の辞書にします]
+#   処理: [
+#     1: remaining_stepsは正の整数、2つの倍率は正の有限数であることを確認します
+#     2: guarantees_rareは欠けていればfalse、あればboolであることを確認します
+#   ]
+#   引数: [entry: 保存されていた呼び寄せ効果（Variant）]
+#   戻り値: [result: 検査済みの呼び寄せ効果（空なら無効）（Dictionary）]
+# }
+static func _normalize_lure_entry(entry: Variant) -> Dictionary:
+	if not entry is Dictionary:
+		return {}
+	if not _positive_integer(entry.get("remaining_steps")):
+		return {}
+	if not _positive_number(entry.get("chase_range_multiplier")):
+		return {}
+	if not _positive_number(entry.get("encounter_rate_multiplier")):
+		return {}
+	# レア保証は欠けていればfalse。あるのにboolでなければ効果ごと拒否する
+	var guarantees: Variant = false
+	if entry.has("guarantees_rare"):
+		guarantees = entry["guarantees_rare"]
+		if not guarantees is bool:
+			return {}
+	return {
+		"chase_range_multiplier": float(entry["chase_range_multiplier"]),
+		"encounter_rate_multiplier": float(entry["encounter_rate_multiplier"]),
+		"remaining_steps": int(entry["remaining_steps"]),
+		"guarantees_rare": bool(guarantees),
+	}
 
 
 # {
@@ -656,13 +847,42 @@ static func _non_negative_number(value: Variant) -> bool:
 
 # {
 #   責務: [_positive_integer: 値が正の整数（または整数値float）か判定します]
-#   処理: [1: 数値で0より大きく小数部がないことを確認します]
+#   処理: [1: 数値で0より大きく、小数部がなく、JSONで安全に扱える上限以下であることを確認します]
 #   引数: [value: 判定対象の値（Variant）]
 #   戻り値: [result: 正の整数か（bool）]
 # }
 static func _positive_integer(value: Variant) -> bool:
 	if value is int:
-		return value > 0
+		return value > 0 and value <= MAX_SAFE_INTEGER
 	if value is float and not is_nan(value) and not is_inf(value):
-		return value > 0.0 and is_equal_approx(value, floor(value))
+		return value > 0.0 and value <= float(MAX_SAFE_INTEGER) and is_equal_approx(value, floor(value))
+	return false
+
+
+# {
+#   責務: [_is_unit_rate: 値が0.0以上1.0以下の有限数値（回復率）か判定します]
+#   処理: [1: _is_numberかつ0.0以上1.0以下であることを確認します]
+#   引数: [value: 判定対象の値（Variant）]
+#   戻り値: [result: 回復率として有効ならtrue（bool）]
+# }
+static func _is_unit_rate(value: Variant) -> bool:
+	return _is_number(value) and float(value) >= 0.0 and float(value) <= 1.0
+
+
+# {
+#   責務: [_is_schema_version_one: 文書の版が1（整数の1、またはJSON由来の1.0）か判定します]
+#   処理: [
+#     1: intは1と等しいかだけを確認します
+#     2: floatは有限であることを確かめてから1.0と等しいかを確認します
+#     3: null（欠落）・真偽値・文字列などは版として認めず拒否します
+#   ]
+#   引数: [value: 文書のschema_version（Variant）]
+#   戻り値: [result: 版が1ならtrue（bool）]
+# }
+static func _is_schema_version_one(value: Variant) -> bool:
+	# 真偽値はGDScriptでint・floatのどちらでもないため、下の判定で拒否される。trueを1とみなさないための前提。
+	if value is int:
+		return value == 1
+	if value is float:
+		return is_finite(value) and value == 1.0
 	return false
