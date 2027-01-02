@@ -54,15 +54,26 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   処理: [
 #     1: 最新状態と要求を資源更新なしで検証し、各生存敵ごとの予測値を計算します
 #     2: 予約を取得してMPを一度だけ支払います
-#     3: 各生存敵の耐性に応じてダメージまたは吸収回復を適用し、予約を完了します
+#     3: 暗闇で外れた敵は効果量を0にし、当たった各生存敵の耐性に応じてダメージまたは吸収回復を適用し、予約を完了します
 #   ]
-#   引数: [request: ticket・skill_id・varianceの3キーを持つ要求（Variant）]
-#   戻り値: [result: 実行結果とSessionコピー、または理由付き拒否（Dictionary）]
+#   引数: [request: ticket・skill_id・varianceの3キーと、暗闇の時に必須の生存敵順の判定値配列accuracy_rollsを持つ要求（Variant）]
+#   戻り値: [result: 実行結果(外れた敵と、全対象が外れた行動はmissed)とSessionコピー、または理由付き拒否（Dictionary）]
 # }
 func resolve(request: Variant) -> Dictionary:
-	var checked := _validate(request)
+	# 命中判定値は行動の要求本体と分け、本体は従来のキーだけで検査します。
+	var body: Variant = request
+	if request is Dictionary:
+		body = request.duplicate()
+		body.erase("accuracy_rolls")
+	var checked := _validate(body)
 	if not checked["ok"]:
 		return checked
+	# 判定値の不備は予約やMPを変える前に拒否します。
+	var judged: Dictionary = _session.judge_accuracy(
+		request["ticket"], request.get("accuracy_rolls"), checked.get("targets", []).size()
+	)
+	if not judged["ok"]:
+		return judged
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
 		return claimed
@@ -74,9 +85,20 @@ func resolve(request: Variant) -> Dictionary:
 	var paid: Dictionary = _session.pay_mp(request["ticket"]["actor"], mp_cost)
 	if not paid["ok"]:
 		return _reject("action_payment_failed")
-	for entry: Dictionary in targets:
+	var missed_count := 0
+	for index in targets.size():
+		var entry: Dictionary = targets[index]
 		var target_key: Dictionary = entry["target"]
 		var numbers: Dictionary = entry["numbers"]
+		# 外れた対象は効果量を0にして印を付け、HPを変えません。
+		if judged["missed"][index]:
+			for field: String in ["damage", "dealt", "healed", "raw_damage"]:
+				numbers[field] = 0
+			var team: Array = _session.snapshot()["teams"][target_key["side"]]
+			numbers["remaining_hp"] = _member(team, target_key["id"])["hp"]
+			entry["missed"] = true
+			missed_count += 1
+			continue
 		var applied: Dictionary
 		if numbers["resistance_kind"] == "absorb":
 			applied = _session.heal(target_key, numbers["recovery"])
@@ -87,7 +109,7 @@ func resolve(request: Variant) -> Dictionary:
 	var finished: Dictionary = _session.finish(request["ticket"])
 	if not finished["ok"]:
 		return _reject("action_finish_failed")
-	return {
+	var result := {
 		"ok": true,
 		"executed": true,
 		"scope": "explicit_breath_skill_only",
@@ -97,6 +119,10 @@ func resolve(request: Variant) -> Dictionary:
 		"spent_mp": paid["spent"],
 		"session": finished["session"],
 	}
+	# 全対象に外れた時だけ、行動全体を外れとして返します。
+	if missed_count == targets.size():
+		result["missed"] = true
+	return result
 
 
 # {

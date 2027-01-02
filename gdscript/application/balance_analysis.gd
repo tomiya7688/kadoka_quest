@@ -31,6 +31,7 @@ const StatusTurn = preload("res://engine/status_turn_action.gd")
 const MemoRepository = preload("res://application/balance_memo_repository.gd")
 const PICKS_PER_SKILL := 3
 const EXTRA_PICKS := 2
+const ACCURACY_RESOLVERS := ["attack", "physical", "status_physical", "magic", "self_magic", "drain"]
 var _repository: RefCounted
 var _root: String = ""
 var _skills: Dictionary = {}
@@ -686,7 +687,7 @@ func _resolver_of(skill_id: String) -> String:
 
 # {
 #   責務: [_resolve: 選んだスキルを対応するSession入口へ、乱数と対象を添えて解決させます]
-#   処理: [1: 区分ごとの要求辞書を組み立て、既存のresolve入口を一回だけ呼びます]
+#   処理: [1: 行動者が暗闇の攻撃なら命中の判定値を引いて添え、区分ごとの要求辞書で既存のresolve入口を一回だけ呼びます]
 #   引数: [
 #     session: 戦闘Session application（RefCounted）
 #     rng: 戦闘の乱数（RandomNumberGenerator）
@@ -700,6 +701,11 @@ func _resolve(
 	session: RefCounted, rng: RandomNumberGenerator, ticket: Dictionary, skill_id: String, foe: Dictionary
 ) -> Dictionary:
 	var self_key: Dictionary = ticket["actor"].duplicate()
+	var resolver := _resolver_of(skill_id)
+	# 暗闇の攻撃だけ、他の乱数より先に命中の判定値を引きます。暗闇でない戦闘の乱数の順は変えません。
+	var accuracy_roll := -1.0
+	if resolver in ACCURACY_RESOLVERS and session.accuracy_multiplier(ticket["actor"]) < 1.0:
+		accuracy_roll = minf(rng.randf(), 0.99999999)
 	var variance := lerpf(Numbers.VARIANCE_MIN, Numbers.VARIANCE_MAX, rng.randf())
 	var strike := {
 		"ticket": ticket,
@@ -709,7 +715,10 @@ func _resolve(
 		"variance": variance
 	}
 	var spell := {"ticket": ticket, "target": foe, "skill_id": skill_id, "variance": variance}
-	match _resolver_of(skill_id):
+	if accuracy_roll >= 0.0:
+		strike["accuracy_roll"] = accuracy_roll
+		spell["accuracy_roll"] = accuracy_roll
+	match resolver:
 		"attack":
 			return session.resolve_normal_attack(strike)
 		"defend":

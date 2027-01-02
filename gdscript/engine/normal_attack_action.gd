@@ -54,21 +54,33 @@ func start(teams: Variant, skills: Variant) -> Dictionary:
 #   処理: [
 #     1: 要求・ticket・最新生存状態・攻撃数値をclaim前に検証する
 #     2: 行動権を一度だけ取得し、実行不能なら攻撃せず取消結果を返す
-#     3: 対象の実HPを減らし、攻撃倍率を使い切ってfinishする。適用失敗時は取得済み行動権を再利用しない
+#     3: 暗闇で外れた場合は倍率を残してfinishする。当たれば対象の実HPを減らし、攻撃倍率を使い切ってfinishする。適用失敗時は取得済み行動権を再利用しない
 #   ]
-#   引数: [request: 要求（Variant）]
-#   戻り値: [result: ok/executedと数値・Sessionの写し、またはreason付き拒否結果]
+#   引数: [request: 要求。暗闇の時に必須の命中判定値accuracy_roll(0以上1未満)を追加できます（Variant）]
+#   戻り値: [result: ok/executedと数値(外れはmissed)・Sessionの写し、またはreason付き拒否結果]
 # }
 func resolve(request: Variant) -> Dictionary:
-	var checked := _validate(request)
+	# 命中判定値は行動の要求本体と分け、本体は従来のキーだけで検査します。
+	var body: Variant = request
+	if request is Dictionary:
+		body = request.duplicate()
+		body.erase("accuracy_roll")
+	var checked := _validate(body)
 	if not checked["ok"]:
 		return checked
+	# 判定値の不備は予約やMPを変える前に拒否します。
+	var judged: Dictionary = _session.judge_accuracy(request["ticket"], [request.get("accuracy_roll")], 1)
+	if not judged["ok"]:
+		return judged
 	# No await/callback between the latest eligibility check, claim, HP update and finish.
 	var claimed: Dictionary = _session.claim(request["ticket"])
 	if not claimed["ok"]:
 		return claimed
 	if not claimed["can_execute"]:
 		return {"ok": true, "executed": false, "reason": claimed["reason"], "session": claimed["session"]}
+	# 外れた攻撃は攻撃倍率も使わず、手番だけを終えます。
+	if judged["missed"][0]:
+		return _session.finish_missed(request["ticket"], request["target"], 0)
 	var applied: Dictionary = _session.take_damage(request["target"], checked["numbers"]["damage"])
 	if not applied["ok"]:
 		return _failure("action_application_failed")  # Claim stays consumed; never retry the attack.

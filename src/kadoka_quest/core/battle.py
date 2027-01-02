@@ -17,8 +17,10 @@ from kadoka_quest.core.monster import MonsterRecord
 from kadoka_quest.core.status_effects import (
     end_turn_status_damage,
     has_status,
+    status_accuracy_multiplier,
     status_apply_chance,
     status_effect_id,
+    tick_status_durations,
 )
 from kadoka_quest.data.battle_data import BattleDataLoader
 from kadoka_quest.data.repository import GameRepository
@@ -340,6 +342,25 @@ class BattleEngine:
             del target.timed_buff_turns[attribute]
 
     # {
+    #   責務: [_tick_timed_statuses: 戦闘個体の有限ターン状態異常の残り期間を1減らし、期限切れを解除してログへ記録します]
+    #   処理: [1: tick_status_durationsで残存一覧と解除名を求め、対象の状態一覧を更新してログを追加します]
+    #   引数: [
+    #     self: 戦闘ログを所有するBattleEngine
+    #     target: 状態異常一覧を持つ戦闘個体（Combatant）
+    #   ]
+    #   戻り値: [result: なし（None）]
+    # }
+    def _tick_timed_statuses(self, target: Combatant) -> None:
+        status_effects = getattr(target, "status_effects", None)
+        if not status_effects:
+            return
+        remaining, expired = tick_status_durations(status_effects)
+        if expired or remaining != status_effects:
+            target.status_effects = remaining
+        for name in expired:
+            self.log.append(f"{target.name}の{name}が解けた。")
+
+    # {
     #   責務: [_is_single_target_attack: スキルの範囲指定が、かばう対象にできる単体形式か判定します]
     #   処理: [1: 全体指定フラグと既知の複数対象名を除外し、対象指定の省略はsingleとして扱います]
     #   引数: [skill: aoe/target_all/all_targetsとtargetを任意で持つスキル定義（dict[str, Any]）]
@@ -509,6 +530,7 @@ class BattleEngine:
             if member.physical_locked:
                 member.physical_locked -= 1
             self._tick_timed_buffs(member)
+            self._tick_timed_statuses(member)
         return self.log[start_index:]
 
     # {
@@ -767,6 +789,11 @@ class BattleEngine:
             actual_kind = str(skill.get("roll_kind", "physical"))
             self.log.append(f"{actor.name}のサイコロは{roll}！")
         element = str(skill.get("element", "physical"))
+        # 暗闇など命中率低下状態がある場合のみ乱数を引き、外れた時はダメージや追加効果を発生させない。
+        accuracy = status_accuracy_multiplier(getattr(actor, "status_effects", ()))
+        if accuracy < 1.0 and self.rng.random() >= accuracy:
+            self.log.append(f"{actor.name}の{skill['display_name']}は外れた。")
+            return 0.0
         if actual_kind == "physical" and target.evade_physical:
             if target.record.species_id in {"maru", "kadoka"}:
                 message = f"{target.name}は{skill['display_name']}をすり抜けた。"
