@@ -34,6 +34,12 @@ JSONにはpygameの `Rect`、`Surface`、キーコードなどの実装固有値
 
 `appearance.type` は `color` または `path`。`path` の値は `assets/` からの相対パスです。内蔵ドットエディターで新規作成した画像は既定で `assets/appearance/blocks/<id>.png`（64×64）へ保存されます。
 
+Godot版のブロックエディタ（`gdscript/developer/block_editor_model.gd`）は、次の規則で保存します。
+
+- 保存先は、いつも今の `id` から決めた `data/blocks/<id>.json` です。IDを変えて保存すると新しいファイルを作り、元のファイルは残して画面で知らせます。
+- 他のブロックがファイル名か `id` で使っているIDと、大文字小文字だけを変えたIDは、何も書かずに拒否します。Windowsでは大文字小文字だけの違いが同じファイルになるためです。
+- 色は `#RGB` と `#RRGGBB` を受け付け、大文字の `#RRGGBB` にそろえて保存します。アルファ付きの8桁は、Python版が正しく表示できないため拒否します。
+
 ## Map
 
 「出現テーブル」内の「マップ全体 / AI」タブで `pop_rate` とマップ直下の `field_ai_weights` を編集できます。継承を明示すると `null` を保存し、未編集の旧マップの省略キーは保持します。詳しくは [マップポップ率AI編集機能説明書.md](マップポップ率AI編集機能説明書.md) を参照してください。
