@@ -13,6 +13,23 @@ const FixedMobDespawn = preload("res://application/fixed_mob_despawn.gd")
 
 
 # {
+#   責務: [FailingDespawnPersistence: 消滅の記録の書込みだけが失敗するfield_persistenceです]
+#   フィールド: []
+# }
+class FailingDespawnPersistence:
+	extends "res://application/field_persistence.gd"
+
+	# {
+	#   責務: [save_despawned: 何も書かずに、書込み失敗を返します]
+	#   処理: [1: 失敗の結果を返します]
+	#   引数: [_key: 消滅した固定モブのキー（String）]
+	#   戻り値: [result: okがfalseの失敗結果（Dictionary）]
+	# }
+	func save_despawned(_key: String) -> Dictionary:
+		return {"ok": false, "error": "write_failed", "message": "検査用の保存失敗"}
+
+
+# {
 #   責務: [_initialize: 要求ファイルの操作を順に実行し、結果を一行で出力します]
 #   処理: [1: 要求を読み、操作ごとの結果を集めてbase64のJSONで出力して終了します]
 #   引数: []
@@ -38,7 +55,13 @@ func _initialize() -> void:
 			"contract":
 				results.append(SaveContract.apply_despawned(action["base"], str(action["key"])))
 			"scene":
-				results.append(_scene(action, repository, persistence))
+				var writer: RefCounted = persistence
+				# 消滅の書込みだけを失敗させる時は、手動保存が本物のままの代わりを使います。
+				if bool(action.get("fail_despawn_save", false)):
+					writer = FailingDespawnPersistence.new(
+						repository, persistence.store, persistence.blocks, persistence.profile_name
+					)
+				results.append(_scene(action, repository, writer))
 			"save":
 				results.append(persistence.save_despawned(str(action["key"])))
 			_:
@@ -53,9 +76,10 @@ func _initialize() -> void:
 #     1: 指定の地図を読み、試し用の固定モブを一覧の末尾へ足します
 #     2: 地図へ入り、足した個体を消して、残った個体・記録・保存の結果を集めます
 #     3: 同じ入り口でもう一度入り、消えたままの個体を確かめられる一覧を返します
+#     4: 手動保存を求められた時は、保存して読み直した記録で新しい場面へ入り、その一覧も返します
 #   ]
 #   引数: [
-#     action: 地図ID・試し用の固定モブ・入り口・保存するかを持つ要求（Dictionary）
+#     action: 地図ID・試し用の固定モブ・入り口・保存するか・手動保存するかを持つ要求（Dictionary）
 #     repository: 地図を読むデータ取得先（RefCounted）
 #     persistence: セーブの窓口（RefCounted）
 #   ]
@@ -84,13 +108,24 @@ func _scene(action: Dictionary, repository: RefCounted, persistence: RefCounted)
 	var despawned: Array = session.despawned_fixed_mobs.duplicate()
 	# 入り直して、消えたままの個体が復活しないことを確かめられるようにします。
 	session.enter_map(world, blocks, entry)
-	return {
+	var result := {
 		"before": before,
 		"applied": applied,
 		"after": after,
 		"despawned": despawned,
 		"reenter": _ids(session),
 	}
+	if bool(action.get("manual_save", false)):
+		result["manual"] = persistence.save_position(session)
+		# 読み直しは、読込と同じく保存された一覧だけを新しい場面へ渡します。
+		var loaded: Dictionary = persistence.load_position()
+		var restored = Session.new()
+		if loaded["ok"]:
+			restored.despawned_fixed_mobs = loaded["value"].get("despawned_fixed_mobs", []).duplicate()
+		restored.enter_map(world, blocks, entry)
+		result["loaded_ok"] = loaded["ok"]
+		result["reloaded"] = _ids(restored)
+	return result
 
 
 # {

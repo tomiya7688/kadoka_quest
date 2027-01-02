@@ -31,39 +31,44 @@ class GDScriptFixedMobBattleTests(unittest.TestCase):
     seed_state = fixture.GDScriptRosterTests.seed_state
 
     # {
-    #   責務: [set_maru: 住処のまるを、指定の設定の戦闘モブへ書き換えます]
+    #   責務: [set_maru: 住処のまるを、指定の設定と強さの戦闘モブへ書き換えます]
     #   処理: [1: 複製した地図の1体目（まる）へ、interaction・level・消滅の設定を入れます]
     #   引数: [
     #     self: テストケース
     #     despawns: 勝利後に消える設定にするか（bool）
+    #     level: 戦闘モブのレベル（int、既定は3）
     #   ]
     #   戻り値: [result: なし（None）]
     # }
-    def set_maru(self, despawns):
+    def set_maru(self, despawns, level=3):
         path = self.content / "data/maps/ghost_home/map.json"
         source = json.loads(path.read_text(encoding="utf-8"))
         source["fixed_mobs"][0]["interaction"] = "battle"
-        source["fixed_mobs"][0]["level"] = 3
+        source["fixed_mobs"][0]["level"] = level
         source["fixed_mobs"][0]["despawn_after_interaction"] = despawns
         source["fixed_mobs"][0]["respawn_on_map_enter"] = not despawns
         path.write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
 
     # {
-    #   責務: [run_probe: 専用の内容と保存先で実Godotのprobeを実行し、観測結果を取り出します]
+    #   責務: [run_probe: 専用の内容と保存先で実Godotのprobeを実行し、指定の結末の観測結果を取り出します]
     #   処理: [
-    #     1: 実Godotのprobeを起動します
+    #     1: 実Godotのprobeを、指定の結末（victory/escape/defeat）を環境変数で渡して起動します
     #     2: スクリプトエラーが無いことと終了コード0を確かめます
     #     3: 結果行を復号して返します
     #   ]
-    #   引数: [self: テストケース]
+    #   引数: [
+    #     self: テストケース
+    #     mode: 戦闘の結末（str、既定はvictory）
+    #   ]
     #   戻り値: [result: 観測結果（dict）]
     # }
-    def run_probe(self):
+    def run_probe(self, mode="victory"):
         environment = dict(
             os.environ,
             KADOKA_CONTENT_ROOT=str(self.content),
             KADOKA_GDSCRIPT_SAVE_ROOT=str(self.saves),
             KADOKA_GDSCRIPT_SAVE_NAME="default",
+            KADOKA_FIXED_MOB_BATTLE_MODE=mode,
         )
         result = subprocess.run(
             [
@@ -141,6 +146,53 @@ class GDScriptFixedMobBattleTests(unittest.TestCase):
         self.assertEqual(actual["despawned"], [])
         saved = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))
         self.assertNotIn(KEY, saved.get("despawned_fixed_mobs", []))
+
+    # {
+    #   責務: [test_battle_mob_escape_keeps_both_mobs: 消える設定の戦闘モブから逃走しても、固定モブ2体が残り、消滅の記録が無いことを確認します]
+    #   処理: [
+    #     1: 消える設定の戦闘モブへ書き換え、逃走の結末でprobeを実行します
+    #     2: 戦闘が始まり、逃走で閉じ、勝敗の無い終わり方であることを確かめます
+    #     3: 固定モブ2体が残り、セッションの消滅の記録が空で、state.jsonにキーが無いことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_battle_mob_escape_keeps_both_mobs(self):
+        self.seed_state(current_party=[])
+        self.set_maru(True)
+        actual = self.run_probe("escape")
+        self.assertTrue(actual["battle_open"])
+        self.assertEqual(actual["end_kind"], "escape")
+        self.assertTrue(actual["escaped"])
+        self.assertEqual(actual["winner"], "")
+        self.assertTrue(actual["closed"])
+        self.assertEqual(actual["mobs_after_return"], ["maru_home", "kadoka_home"])
+        self.assertEqual(actual["despawned"], [])
+        saved = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))
+        self.assertNotIn("despawned_fixed_mobs", saved)
+
+    # {
+    #   責務: [test_battle_mob_defeat_keeps_mobs_and_despawn_record_empty: 消える設定の戦闘モブに全滅しても、固定モブは消えず消滅の記録が無いことを確認します]
+    #   処理: [
+    #     1: 消える設定で高レベルの戦闘モブへ書き換え、味方を低レベルにして全滅の結末でprobeを実行します
+    #     2: 戦闘が始まり、敵の勝利で決着して閉じたことを確かめます
+    #     3: セッションの消滅の記録が空で、state.jsonにキーが無いことを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_battle_mob_defeat_keeps_mobs_and_despawn_record_empty(self):
+        self.seed_state(current_party=[])
+        self.set_maru(True, level=30)
+        actual = self.run_probe("defeat")
+        self.assertTrue(actual["battle_open"])
+        self.assertEqual(actual["end_kind"], "defeat")
+        self.assertEqual(actual["winner"], "enemies")
+        self.assertTrue(actual["finished"])
+        self.assertTrue(actual["closed"])
+        self.assertEqual(actual["despawned"], [])
+        saved = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))
+        self.assertNotIn("despawned_fixed_mobs", saved)
 
 
 if __name__ == "__main__":

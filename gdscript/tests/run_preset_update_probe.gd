@@ -8,6 +8,7 @@ const Repository = preload("res://data/content_repository.gd")
 const SaveStore = preload("res://data/field_save_store.gd")
 const Persistence = preload("res://application/field_persistence.gd")
 const Presets = preload("res://application/party_presets.gd")
+const Editor = preload("res://application/party_editor.gd")
 
 
 # {
@@ -36,6 +37,9 @@ func _initialize() -> void:
 		match str(action["kind"]):
 			"catalog":
 				results.append(presets.read_catalog())
+			"load":
+				var editor = Editor.new(persistence)
+				results.append(presets.load_draft(str(action["filename"]), editor))
 			"update":
 				results.append(presets.update_existing(str(action["filename"]), action["members"]))
 			"save":

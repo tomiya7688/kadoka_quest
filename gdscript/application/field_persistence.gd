@@ -108,7 +108,10 @@ func _relocate(loaded: Dictionary, world: Dictionary, refusal: Dictionary) -> Di
 
 # {
 #   責務: [save_position: 座標を保存する。栽培区画がある場合は1回の保存でまとめて反映する]
-#   処理: [1: 座標を反映し、栽培区画がある場合のみ同一状態へ含めて1回で保存する]
+#   処理: [
+#     1: 座標を反映し、栽培区画がある場合のみ同一状態へ含める
+#     2: セッションが持つ消滅した固定モブのキーを重複なく足し、1回で保存する（一覧が空なら記録の形は変えない）
+#   ]
 #   引数: [
 #     session: セッション（RefCounted）
 #     farming_plots: 栽培区画状態（省略時は既存値を保持または未付与、Dictionary）
@@ -123,6 +126,11 @@ func save_position(session: RefCounted, farming_plots: Variant = null) -> Dictio
 	var snapshot := Contract.capture(base, session.world["id"], session.x, session.y, session.direction)
 	if farming_plots is Dictionary and (not farming_plots.is_empty() or snapshot.has(Contract.FARMING_KEY)):
 		snapshot = Contract.apply_farming_plots(snapshot, farming_plots)
+	# 消滅の書込みに失敗した分やセーブ前に消えた分を、手動保存で一緒に書きます。一覧を持たない代わりのsessionは空扱いです。
+	var despawned: Variant = session.get("despawned_fixed_mobs")
+	if despawned is Array:
+		for key: Variant in despawned:
+			snapshot = Contract.apply_despawned(snapshot, str(key))
 	var valid := Contract.validate_location(snapshot, session.world, blocks, session.visible_characters)
 	if not valid["ok"]:
 		return valid

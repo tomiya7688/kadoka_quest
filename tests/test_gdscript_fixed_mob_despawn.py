@@ -202,6 +202,72 @@ class GDScriptFixedMobDespawnTests(unittest.TestCase):
         self.assertFalse((self.profile / "state.json").exists())
 
     # {
+    #   責務: [manual_save_after_despawn: 消える固定モブを消した後に手動保存し、読み直すまでを実行します]
+    #   処理: [1: 手動保存つきの消滅の操作を組み立て、probeの結果を返します]
+    #   引数: [
+    #     self: テストケース
+    #     extra: 操作へ足す指定（dict）
+    #   ]
+    #   戻り値: [result: 場面の実行結果（dict）]
+    # }
+    def manual_save_after_despawn(self, **extra):
+        return self.run_probe(
+            [
+                {
+                    "kind": "scene",
+                    "map_id": MAP_ID,
+                    "persist": True,
+                    "manual_save": True,
+                    "mob": {
+                        "id": TEST_MOB_ID,
+                        "species_id": "slime",
+                        "x": 18,
+                        "y": 14,
+                        "despawn_after_interaction": True,
+                        "respawn_on_map_enter": False,
+                    },
+                    **extra,
+                }
+            ]
+        )[0]
+
+    # {
+    #   責務: [assert_despawn_survives_manual_save: 保存できなかった消滅が手動保存で書かれ、読み直しても戻らないことを確かめます]
+    #   処理: [1: 消滅時は保存できず、手動保存の後はstate.jsonにキーがあり、読み直した場面にモブが居ないことを確かめます]
+    #   引数: [
+    #     self: テストケース
+    #     result: 場面の実行結果（dict）
+    #   ]
+    #   戻り値: [result: なし（None）]
+    # }
+    def assert_despawn_survives_manual_save(self, result):
+        self.assertFalse(result["applied"]["saved"], result["applied"])
+        self.assertTrue(result["manual"]["ok"], result["manual"])
+        self.assertTrue(result["loaded_ok"])
+        self.assertEqual(result["reloaded"], [])
+        saved = json.loads((self.profile / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["despawned_fixed_mobs"], [TEST_KEY])
+
+    # {
+    #   責務: [test_manual_save_records_despawn_made_without_save: セーブ無しで消したモブが、手動保存の後の読み直しでも戻らないことを確認します]
+    #   処理: [1: セーブを作らずに消滅させてから手動保存し、読み直した結果を確かめます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_manual_save_records_despawn_made_without_save(self):
+        self.assert_despawn_survives_manual_save(self.manual_save_after_despawn())
+
+    # {
+    #   責務: [test_manual_save_records_despawn_after_failed_write: 消滅の書込みだけが失敗しても、手動保存で記録されることを確認します]
+    #   処理: [1: セーブを用意して消滅の書込みを失敗させ、手動保存して読み直した結果を確かめます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_manual_save_records_despawn_after_failed_write(self):
+        self.seed_state(current_party=[])
+        self.assert_despawn_survives_manual_save(self.manual_save_after_despawn(fail_despawn_save=True))
+
+    # {
     #   責務: [test_contract_and_repeat_save_do_not_duplicate: 同じキーの記録が重複せず、順番を保つことを確認します]
     #   処理: [
     #     1: 記録の無い状態と、既に一覧を持つ状態へ別のキーを足す計画を確かめます

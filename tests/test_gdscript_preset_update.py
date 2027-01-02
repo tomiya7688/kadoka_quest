@@ -175,6 +175,89 @@ class GDScriptPresetUpdateTests(unittest.TestCase):
         self.assertTrue(result.get("message"))
         self.assertFalse((self.profile / "state.json").exists())
 
+    # {
+    #   責務: [seed_interrupted: 個体2体と、上書きの中断で残る一時ファイルを用意します]
+    #   処理: [1: 個体とstateを作り、指定の内容を隠し一時ファイルへ書きます]
+    #   引数: [
+    #     self: テストケース
+    #     text: 一時ファイルへ書く文字列（str）
+    #   ]
+    #   戻り値: [result: 一時ファイルの場所（pathlib.Path）]
+    # }
+    def seed_interrupted(self, text):
+        self.seed_state(current_party=["a"])
+        self.seed_record("a")
+        self.seed_record("b")
+        folder = self.profile / "parties"
+        folder.mkdir(parents=True, exist_ok=True)
+        temporary = folder / ".party.json.0123456789abcdef01234567.tmp"
+        temporary.write_text(text, encoding="utf-8")
+        return temporary
+
+    # {
+    #   責務: [test_interrupted_write_is_recovered_by_each_entrance: 本体が無く一時ファイルだけの状態から、一覧・読込・上書きの各操作が復旧することを確認します]
+    #   処理: [
+    #     1: 操作ごとに一時ファイルだけの状態を作り直します
+    #     2: その操作を最初に実行し、成功して本体が戻り、一時ファイルが無くなることを確かめます
+    #   ]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_interrupted_write_is_recovered_by_each_entrance(self):
+        document = {"schema_version": 1, "name": "初期編成", "members": ["a", None, None, None]}
+        steps = {
+            "catalog": {"kind": "catalog"},
+            "load": {"kind": "load", "filename": "party.json"},
+            "update": {"kind": "update", "filename": "party.json", "members": ["b", None, None, None]},
+        }
+        for label, step in steps.items():
+            with self.subTest(label):
+                temporary = self.seed_interrupted(json.dumps(document, ensure_ascii=False))
+                body = temporary.parent / "party.json"
+                body.unlink(missing_ok=True)
+                result = self.run_probe([step])[0]
+                self.assertTrue(result["ok"], result)
+                self.assertTrue(body.exists())
+                self.assertFalse(temporary.exists())
+                if label == "catalog":
+                    self.assertEqual([entry["filename"] for entry in result["entries"]], ["party.json"])
+
+    # {
+    #   責務: [test_existing_body_is_not_replaced_by_temporary_file: 本体がある時は一時ファイルで上書きしないことを確認します]
+    #   処理: [1: 本体と一時ファイルを置いて一覧と読込を行い、どちらのファイルも変わらないことを確かめます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_existing_body_is_not_replaced_by_temporary_file(self):
+        self.seed_interrupted(json.dumps({"schema_version": 1, "name": "中断", "members": ["b", None, None, None]}))
+        self.write("parties/party.json", {"schema_version": 1, "name": "本体", "members": ["a", None, None, None]})
+        before = self.files()
+        results = self.run_probe([{"kind": "catalog"}, {"kind": "load", "filename": "party.json"}])
+        self.assertEqual(results[0]["entries"][0]["members"], ["a", None, None, None])
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(self.files(), before)
+
+    # {
+    #   責務: [test_broken_temporary_file_is_not_recovered: 壊れた一時ファイルは本体へ戻さないことを確認します]
+    #   処理: [1: 壊れた一時ファイルだけを置いて一覧・読込・上書きを行い、失敗とファイル不変を確かめます]
+    #   引数: [self: テストケース]
+    #   戻り値: [result: なし（None）]
+    # }
+    def test_broken_temporary_file_is_not_recovered(self):
+        self.seed_interrupted('{"schema_version": 1,')
+        before = self.files()
+        results = self.run_probe(
+            [
+                {"kind": "catalog"},
+                {"kind": "load", "filename": "party.json"},
+                {"kind": "update", "filename": "party.json", "members": ["a", None, None, None]},
+            ]
+        )
+        self.assertEqual(results[0]["entries"], [])
+        self.assertFalse(results[1]["ok"])
+        self.assertFalse(results[2]["ok"])
+        self.assertEqual(self.files(), before)
+
 
 if __name__ == "__main__":
     unittest.main()
